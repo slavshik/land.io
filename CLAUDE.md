@@ -217,3 +217,6 @@ Game loop and UI are decoupled via `GameEvents` (extends EventTarget):
 - Preact NEVER reads WASM memory directly in render. Always through hooks that throttle/debounce.
 - Game loop NEVER triggers Preact rerenders on every frame.
 - Events flow one way: WASM → game loop → EventBus → Preact
+
+## Worker Thread Strategy
+WASM `tick()` runs on **main thread** for Phase 0-1. When tick becomes heavy (multiplayer, many bots), move to Web Worker with SharedArrayBuffer. Architecture already supports this — flat buffers translate directly. Note: SharedArrayBuffer requires Cross-Origin-Isolation headers (COOP/COEP), verify platform support (Yandex Games, FB Instant) before migrating.
