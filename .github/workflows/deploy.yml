@@ -35,4 +35,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy web/dist --project-name=paper-io
+          preCommands: |
+            npx wrangler pages project create paper-io --production-branch=main 2>/dev/null || true
+          command: pages deploy web/dist --project-name=paper-io --commit-dirty=true
