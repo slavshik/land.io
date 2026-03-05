@@ -118,3 +118,26 @@ This project has a knowledge bridge:
 - **docs/DECISIONS.md:** Append-only. Write here when you make choices.
 - **docs/STATUS.md:** Update when completing tasks or hitting blockers.
 - An external agent (Bunny) reads these files and syncs to Notion for the human.
+
+## Old Codebase Reference
+
+The original Paper.io implementation lives at:
+- **GitHub:** https://github.com/slavshik/flime-paper-io
+- **Local clone:** `../source/` (relative to repo root, in the workspace)
+
+**When to reference it:**
+- Before implementing any game logic module, check the corresponding old file for battle-tested algorithms
+- The geometry/math utils are especially valuable — they handle edge cases discovered in production
+- Bot AI patterns (expand/return/hunt) are proven and should be ported, not reinvented
+
+**Key files to study:**
+| New module | Old reference | What to look for |
+|-----------|---------------|-----------------|
+| `grid.rs` | `src/game/model/PGrid.ts` | Cell line rasterization, spawn logic |
+| `collision.rs` | `src/game/model/PCell.ts` | Head-on, trail, closure detection |
+| `zone.rs` | `src/game/model/PZone.ts` | Polygon union/cut, cell tracking |
+| `trail.rs` | `src/game/model/PTrail.ts` | Waypoint optimization, cell ranges |
+| `geometry.rs` | `src/utils/Geometry.ts` | ALL math — intersections, point-in-polygon, area |
+| `bot.rs` | `src/game/character/components/movement/ai/` | State machines, pathfinding integration |
+
+**Rule:** Don't blindly port — the old code is BabylonJS 3D with inversify DI. Extract the *algorithms*, not the framework glue.
