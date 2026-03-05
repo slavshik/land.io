@@ -141,3 +141,47 @@ The original Paper.io implementation lives at:
 | `bot.rs` | `src/game/character/components/movement/ai/` | State machines, pathfinding integration |
 
 **Rule:** Don't blindly port — the old code is BabylonJS 3D with inversify DI. Extract the *algorithms*, not the framework glue.
+
+## Data Model — 2D Foundation
+
+**Everything in Rust is 2D.** The grid is the foundation. Three.js reads 2D data and projects to 3D — game logic never touches 3D.
+
+### Grid
+- NxN flat `u8[]` array, owner_id per cell (0=free)
+- The grid IS the game world — all spatial queries go through it
+- Each cell tracks: zone ownership, trail segments passing through
+
+### Player
+- `(x: f32, y: f32)` — 2D position
+- `dir: Direction` (Up/Down/Left/Right), `speed: f32`, `alive: bool`
+
+### Trail
+- `points: Vec<(f32, f32)>` — ordered 2D waypoints
+- **Trails have WIDTH** — not just a line, but a thick path
+  - Width matters for collision detection (thick line intersection)
+  - Width matters for bot AI raycasting (visibility checks against rectangular segments)
+- Tracked per-cell: each cell stores `startIdx..endIdx` ranges into the points array
+- Collinear optimization: merge segments going the same direction
+
+### Zone (Territory)
+- `boundary: Vec<(f32, f32)>` — 2D polygon outline
+- `cells: HashSet<u32>` — which grid cells are inside
+- `area: f32` — shoelace formula
+
+### Bot AI Raycasting
+- Bots cast rays in 2D to detect obstacles (trails, zone boundaries, map edge)
+- Rays intersect with **thick** trail segments (rectangles, not thin lines)
+- Used for: evasion, pathfinding, attack decisions
+
+### 2D → 3D Mapping (JS only)
+| Rust 2D | Three.js 3D |
+|---------|-------------|
+| `grid cell (i, j)` | colored plane at `(i, 0, j)` |
+| `player (x, y)` | cube at `(x, 0.5, y)` |
+| `trail (x, y) + width` | ribbon/tube mesh at `(x, h, y)` |
+| `zone polygon [(x,y)]` | flat mesh at `Y ≈ 0` |
+
+### Shared Memory (WASM → JS, zero-copy)
+All data is 2D — `(x, y)` pairs as `f32`. JS creates `Float32Array` views directly into WASM linear memory. Three.js `BufferAttribute` can reference these views.
+
+⚠️ If WASM memory grows, typed array views invalidate — recreate views after grow or pre-allocate enough at init.
