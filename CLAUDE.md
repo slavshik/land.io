@@ -100,7 +100,7 @@ Per tick, in order:
 - Enables O(1) spatial queries instead of checking all trails
 
 ## Reference: Old Codebase
-The previous implementation is at `../source/` (BabylonJS 3D + TypeScript + inversify).
+The previous implementation is at `../paper-io-legacy/` (BabylonJS 3D + TypeScript + inversify).
 Key files to reference when porting logic:
 - `source/src/game/model/PGrid.ts` — grid + cell queries
 - `source/src/game/model/PCell.ts` — cell collision checks
@@ -123,7 +123,7 @@ This project has a knowledge bridge:
 
 The original Paper.io implementation lives at:
 - **GitHub:** https://github.com/slavshik/flime-paper-io
-- **Local clone:** `../source/` (relative to repo root, in the workspace)
+- **Local clone:** `../paper-io-legacy/` (relative to repo root, in the workspace)
 
 **When to reference it:**
 - Before implementing any game logic module, check the corresponding old file for battle-tested algorithms
