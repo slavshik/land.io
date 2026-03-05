@@ -185,3 +185,35 @@ The original Paper.io implementation lives at:
 All data is 2D — `(x, y)` pairs as `f32`. JS creates `Float32Array` views directly into WASM linear memory. Three.js `BufferAttribute` can reference these views.
 
 ⚠️ If WASM memory grows, typed array views invalidate — recreate views after grow or pre-allocate enough at init.
+
+## UI Layer — Preact + HTML Overlay
+
+**Framework:** Preact (3KB gzip, React API compatible)
+**Approach:** HTML overlay on top of Three.js canvas. UI updates only on events, NOT every frame.
+
+### Screen Stack (all position:fixed over canvas)
+- **MainMenu** — play button, name input, settings
+- **HUD** — leaderboard, kill feed, timer, ping (pointer-events:none)
+- **GameOver** — stats, restart, share
+- **Overlay** — countdown, kill notifications
+- **Joystick** — touch input (separate, pointer-events:auto)
+
+### Game State ↔ UI Bridge: Event Bus
+
+Game loop and UI are decoupled via `GameEvents` (extends EventTarget):
+
+1. WASM `tick()` writes events to `events[]` buffer in shared memory
+2. JS game loop reads events each frame via typed array view
+3. UI-relevant events dispatched to `GameEvents` bus
+4. Preact components subscribe via `useGameEvent()` hook — rerender only when relevant event fires
+
+**Event types from WASM:** kill, capture, game_over, player_joined, player_left
+
+### Scores
+- Read from WASM `scores_ptr()` on a throttled interval (~500ms), not every frame
+- `useScores()` hook copies the data for Preact state
+
+### Key Rule
+- Preact NEVER reads WASM memory directly in render. Always through hooks that throttle/debounce.
+- Game loop NEVER triggers Preact rerenders on every frame.
+- Events flow one way: WASM → game loop → EventBus → Preact
