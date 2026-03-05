@@ -32,7 +32,7 @@ async function start() {
     const jy = joystick.direction.y;
 
     if (jx !== 0 || jy !== 0) {
-      moveDir.set(jx, 0, -jy).normalize();
+      moveDir.set(-jx, 0, -jy).normalize();
 
       // Move player
       player.position.x += moveDir.x * MOVE_SPEED * dt;
