@@ -1,0 +1,120 @@
+# CLAUDE.md — Paper.io Project Guide
+
+## What is this?
+Paper.io-style territorial conquest game. Rust WASM core handles all game logic, JS/TS handles rendering only.
+
+## Architecture
+- **Rust (WASM):** ALL game logic — grid, trails, zones, collisions, AI, physics
+- **TypeScript:** Canvas2D renderer, input, UI, audio, platform SDKs
+- **Zero-copy bridge:** Rust writes to flat arrays in WASM linear memory, JS reads via typed array views
+
+See `docs/ARCHITECTURE.md` for detailed diagrams and data flow.
+
+## Project Structure
+```
+paper-io/
+├── Cargo.toml                 # Rust workspace root
+├── crates/engine/             # Game engine (Rust → WASM)
+│   ├── src/
+│   │   ├── lib.rs             # wasm-bindgen exports
+│   │   ├── engine.rs          # GameEngine, tick loop
+│   │   ├── grid.rs            # NxN grid, cell queries
+│   │   ├── trail.rs           # Per-player trail tracking
+│   │   ├── zone.rs            # Territory polygons, union/cut
+│   │   ├── collision.rs       # All collision detection
+│   │   ├── geometry.rs        # Math: intersections, point-in-polygon, area
+│   │   ├── bot.rs             # AI state machines
+│   │   ├── player.rs          # Player state
+│   │   └── render_buffer.rs   # Shared memory for JS renderer
+│   └── Cargo.toml
+├── web/                       # Frontend
+│   ├── src/
+│   │   ├── main.ts            # Entry, game loop (rAF)
+│   │   ├── renderer.ts        # Canvas2D — reads WASM buffer, draws
+│   │   ├── input.ts           # Keyboard + touch → direction
+│   │   ├── camera.ts          # Follow cam, viewport
+│   │   └── ui/                # Menu, HUD, game over (DOM)
+│   ├── index.html
+│   └── vite.config.ts
+├── server/                    # Multiplayer server (Phase 2)
+├── docs/
+│   ├── ARCHITECTURE.md        # Detailed system design
+│   ├── DECISIONS.md           # Append-only decision log ← READ THIS
+│   └── STATUS.md              # Current progress, next tasks
+└── CLAUDE.md                  # You are here
+```
+
+## Build Commands
+```bash
+# Build WASM (from repo root)
+cd crates/engine && wasm-pack build --target web --out-dir pkg && cd ../..
+
+# Dev server (from web/)
+cd web && npx vite
+
+# Build for production
+cd web && npx vite build
+```
+
+## Conventions
+
+### Rust
+- No `unwrap()` in game loop — use `Option`/`Result` properly
+- All public API via `wasm-bindgen` in `lib.rs` only (single entry point)
+- Internal modules use plain Rust (no wasm-bindgen annotations)
+- Flat arrays for JS communication (no serde, no JSON) — performance matters
+- Keep allocations out of hot path (tick loop). Pre-allocate buffers.
+- `f32` for coordinates (not f64) — WASM is 32-bit optimized
+
+### TypeScript
+- No game logic in JS. If it computes, it belongs in Rust.
+- Renderer reads WASM memory via `new Float32Array(memory.buffer, ptr, len)`
+- Input sends direction enum to WASM: `engine.set_direction(id, dir)`
+- UI is plain DOM or Preact — no heavy frameworks
+
+### General
+- Mobile-first. Test on phone early.
+- Target: 60fps on budget Android, <500KB WASM + <200KB JS
+- Every decision goes in `docs/DECISIONS.md` with date and rationale
+
+## Key Algorithms (Reference)
+
+### Territory Capture
+When a player's trail reconnects with their zone:
+1. Detect closure (trail endpoint enters own zone cells)
+2. Union polygon: merge trail loop into zone boundary polygon
+3. Flood-fill: update grid cell ownership
+4. Cut: subtract captured area from other players' zones
+
+### Collision Priority
+Per tick, in order:
+1. Head-on collisions (both die if both have trails)
+2. Trail collisions (crosser kills trail owner)
+3. Self-intersection (player dies)
+4. Closure check (territory capture)
+
+### Grid Cell System
+- Grid is `NxN` flat `u8` array (owner_id per cell)
+- Cells track: which zones overlap, which trails pass through
+- Line rasterization (DDA) to find cells along a trail segment
+- Enables O(1) spatial queries instead of checking all trails
+
+## Reference: Old Codebase
+The previous implementation is at `../source/` (BabylonJS 3D + TypeScript + inversify).
+Key files to reference when porting logic:
+- `source/src/game/model/PGrid.ts` — grid + cell queries
+- `source/src/game/model/PCell.ts` — cell collision checks
+- `source/src/game/model/PZone.ts` — territory polygon ops
+- `source/src/game/model/PTrail.ts` — trail waypoints
+- `source/src/utils/Geometry.ts` — all math functions
+- `source/src/game/character/components/movement/ai/` — bot AI
+
+## Decision Log Pointer
+See `docs/DECISIONS.md` for all architectural choices. **Always append** when making a significant decision.
+
+## Communication
+This project has a knowledge bridge:
+- **This file (CLAUDE.md):** Your primary context. Keep it updated.
+- **docs/DECISIONS.md:** Append-only. Write here when you make choices.
+- **docs/STATUS.md:** Update when completing tasks or hitting blockers.
+- An external agent (Bunny) reads these files and syncs to Notion for the human.
