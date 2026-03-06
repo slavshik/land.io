@@ -6,6 +6,11 @@ import { Joystick } from "./input";
 
 const RESPAWN_DELAY = 1.0; // seconds
 
+// Prevent pull-to-refresh / pull-to-close in Telegram WebView
+document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+document.addEventListener("gesturechange", (e) => e.preventDefault());
+
 async function start() {
   const wasm = await init();
   const memory = wasm.memory;
