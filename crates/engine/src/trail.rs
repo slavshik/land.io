@@ -1,0 +1,144 @@
+/// Trail: ordered list of 2D waypoints.
+/// A new waypoint is added when the player changes direction.
+/// The current position is always the implicit last point.
+pub struct Trail {
+    /// (x, y) waypoints — the first point is where the trail started
+    pub points: Vec<(f32, f32)>,
+}
+
+impl Trail {
+    pub fn new() -> Self {
+        Self {
+            points: Vec::with_capacity(64),
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.points.clear();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.points.is_empty()
+    }
+
+    /// Start a new trail from current position
+    pub fn start(&mut self, x: f32, y: f32) {
+        self.points.clear();
+        self.points.push((x, y));
+    }
+
+    /// Add a waypoint. If the new point is collinear with the last two,
+    /// update the last point instead of adding a new one (straight-line optimization).
+    pub fn add_point(&mut self, x: f32, y: f32) {
+        let len = self.points.len();
+        if len >= 2 {
+            let (px, py) = self.points[len - 2];
+            let (qx, qy) = self.points[len - 1];
+            // Cross product to check collinearity
+            let val = (y - py) * (qx - x) - (x - px) * (qy - y);
+            if val.abs() < 1e-4 {
+                // Collinear — extend the last segment instead of adding a point
+                self.points[len - 1] = (x, y);
+                return;
+            }
+        }
+        self.points.push((x, y));
+    }
+
+    /// Total length of the trail in world units
+    pub fn length(&self, cur_x: f32, cur_y: f32) -> f32 {
+        if self.points.is_empty() {
+            return 0.0;
+        }
+        let mut total = 0.0_f32;
+        for i in 1..self.points.len() {
+            let (ax, ay) = self.points[i - 1];
+            let (bx, by) = self.points[i];
+            total += ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt();
+        }
+        // Add distance from last waypoint to current position
+        let (lx, ly) = self.points[self.points.len() - 1];
+        total += ((cur_x - lx).powi(2) + (cur_y - ly).powi(2)).sqrt();
+        total
+    }
+
+    /// Check if segment from prev_pos to cur_pos intersects any earlier trail segment.
+    /// Returns true if self-intersection detected.
+    pub fn check_self_intersection(&self, cur_x: f32, cur_y: f32) -> bool {
+        // Need at least 3 points (2 completed segments) before the current moving segment
+        // can intersect a non-adjacent segment.
+        if self.points.len() < 3 {
+            return false;
+        }
+
+        // Current moving segment: from last waypoint to current position
+        let last_idx = self.points.len() - 1;
+        let (cx, cy) = self.points[last_idx];
+        let (dx, dy) = (cur_x, cur_y);
+
+        // Check against all segments except the one immediately before (adjacent)
+        for i in 0..(last_idx - 1) {
+            let (ax, ay) = self.points[i];
+            let (bx, by) = self.points[i + 1];
+            if segments_intersect(ax, ay, bx, by, cx, cy, dx, dy) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Flatten trail points + current position into a flat f32 buffer for JS.
+    /// Format: [x0, y0, x1, y1, ..., cur_x, cur_y]
+    pub fn write_to_buffer(&self, cur_x: f32, cur_y: f32, buf: &mut Vec<f32>) {
+        buf.clear();
+        for &(x, y) in &self.points {
+            buf.push(x);
+            buf.push(y);
+        }
+        if let Some(&(lx, ly)) = self.points.last() {
+            // Avoid duplicate terminal points; they create zero-length segments
+            // that make the ribbon geometry unstable in the renderer.
+            let dx = cur_x - lx;
+            let dy = cur_y - ly;
+            if dx * dx + dy * dy > 1e-8 {
+                buf.push(cur_x);
+                buf.push(cur_y);
+            }
+        }
+    }
+}
+
+/// Test if two line segments (a-b) and (c-d) intersect (proper intersection).
+fn segments_intersect(
+    ax: f32, ay: f32, bx: f32, by: f32,
+    cx: f32, cy: f32, dx: f32, dy: f32,
+) -> bool {
+    let d1 = cross(cx, cy, dx, dy, ax, ay);
+    let d2 = cross(cx, cy, dx, dy, bx, by);
+    let d3 = cross(ax, ay, bx, by, cx, cy);
+    let d4 = cross(ax, ay, bx, by, dx, dy);
+
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    {
+        return true;
+    }
+
+    // Collinear cases — check if endpoints lie on the other segment
+    if d1 == 0.0 && on_segment(cx, cy, dx, dy, ax, ay) { return true; }
+    if d2 == 0.0 && on_segment(cx, cy, dx, dy, bx, by) { return true; }
+    if d3 == 0.0 && on_segment(ax, ay, bx, by, cx, cy) { return true; }
+    if d4 == 0.0 && on_segment(ax, ay, bx, by, dx, dy) { return true; }
+
+    false
+}
+
+#[inline]
+fn cross(ox: f32, oy: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    (ax - ox) * (by - oy) - (ay - oy) * (bx - ox)
+}
+
+#[inline]
+fn on_segment(px: f32, py: f32, qx: f32, qy: f32, rx: f32, ry: f32) -> bool {
+    rx >= px.min(qx) && rx <= px.max(qx) && ry >= py.min(qy) && ry <= py.max(qy)
+}

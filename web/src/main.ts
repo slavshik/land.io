@@ -1,50 +1,87 @@
 import * as THREE from "three";
+import init, { Game } from "paper-io-engine";
 import { Renderer } from "./renderer";
 import { FollowCamera } from "./camera";
 import { Joystick } from "./input";
 
-const MOVE_SPEED = 10; // units per second
-const ROTATE_SPEED = 8; // lerp factor for rotation
+const RESPAWN_DELAY = 1.0; // seconds
 
 async function start() {
-  const canvas = document.getElementById("game") as HTMLCanvasElement;
+  const wasm = await init();
+  const memory = wasm.memory;
+  const game = new Game();
 
-  const renderer = new Renderer(canvas);
+  const canvas = document.getElementById("game") as HTMLCanvasElement;
+  const renderer = new Renderer(canvas, game.grid_size());
   const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
   const joystick = new Joystick();
 
-  const player = renderer.player;
   const timer = new THREE.Timer();
-
-  // Movement direction in world space
-  const moveDir = new THREE.Vector3();
-  const targetQuat = new THREE.Quaternion();
-  const upAxis = new THREE.Vector3(0, 1, 0);
+  let respawnTimer = -1;
 
   function loop(timestamp: number = 0) {
     requestAnimationFrame(loop);
     timer.update(timestamp);
     const dt = timer.getDelta();
 
-    // Read joystick input
-    // joystick.x → world X (right), joystick.y → world Z (screen down = +Z)
-    const jx = joystick.direction.x;
-    const jy = joystick.direction.y;
+    const alive = game.is_alive();
 
-    if (jx !== 0 || jy !== 0) {
-      moveDir.set(-jx, 0, -jy).normalize();
+    if (!alive) {
+      if (respawnTimer < 0) {
+        respawnTimer = RESPAWN_DELAY;
+      }
+      respawnTimer -= dt;
+      if (respawnTimer <= 0) {
+        game.respawn();
+        respawnTimer = -1;
+      }
+    } else {
+      // Send joystick angle to WASM
+      const jx = joystick.direction.x;
+      const jy = joystick.direction.y;
+      if (jx !== 0 || jy !== 0) {
+        // Joystick: x=screen right, y=screen down
+        // Camera looks along +Z, so screen-up = +Z = Rust +Y
+        // Negate jy so screen-down → Rust -Y → Three.js -Z → visually down
+        const angle = Math.atan2(-jy, -jx);
+        game.set_target_angle(angle);
+      }
 
-      // Move player
-      player.position.x += moveDir.x * MOVE_SPEED * dt;
-      player.position.z += moveDir.z * MOVE_SPEED * dt;
-
-      // Smooth rotation toward movement direction
-      const targetAngle = Math.atan2(moveDir.x, moveDir.z);
-      targetQuat.setFromAxisAngle(upAxis, targetAngle);
-      player.quaternion.slerp(targetQuat, 1 - Math.exp(-ROTATE_SPEED * dt));
+      game.tick(dt);
     }
 
-    followCam.update(player.position);
+    // Read player data from WASM shared memory: [x, y, angle, alive]
+    const pPtr = game.player_ptr();
+    const pLen = game.player_len();
+    if (pLen >= 4) {
+      const pData = new Float32Array(memory.buffer, pPtr, pLen);
+      const px = pData[0];
+      const py = pData[1];
+      const angle = pData[2];
+      const isAlive = pData[3] > 0;
+
+      // Rust 2D (x, y) → Three.js (x, 0.5, y)
+      renderer.player.position.set(px, 0.5, py);
+      renderer.player.visible = isAlive;
+
+      // Rust forward: (cos(angle), sin(angle)) in Rust XY
+      // Mapped to Three.js: X = cos(angle), Z = sin(angle)
+      // But movement is negated (-jx, -jy), so actual screen direction is (-cos, -sin)
+      // Three.js rotation.y: 0 = facing +Z, rotates clockwise
+      renderer.player.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
+    }
+
+    // Read trail data from WASM shared memory
+    const tPtr = game.trail_ptr();
+    const tLen = game.trail_len();
+    if (tLen >= 4) {
+      const tData = new Float32Array(memory.buffer, tPtr, tLen);
+      renderer.updateTrail(tData, tLen / 2);
+    } else {
+      renderer.updateTrail(null, 0);
+    }
+
+    followCam.update(renderer.player.position);
     renderer.render(followCam.camera);
   }
 
