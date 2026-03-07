@@ -7,7 +7,7 @@ const CUBE_COLOR = 0xe94560;
 const CUBE_Y = 0.5;
 const TRAIL_COLOR = CUBE_COLOR;
 const TRAIL_HEIGHT = 0.05;
-const ZONE_HEIGHT = 0.75; // 3/4 of player height
+const ZONE_HEIGHT = 0.75; // 3/4 of player height (head peeks out)
 const ZONE_COLOR = 0xe94560;
 const ZONE_OPACITY = 0.35;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
@@ -106,8 +106,6 @@ export class Renderer {
     // Zone smooth polygon
     this.zonePolyMat = new THREE.MeshLambertMaterial({
       color: ZONE_COLOR,
-      transparent: true,
-      opacity: ZONE_OPACITY,
       side: THREE.DoubleSide,
     });
     this.zonePolyMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.zonePolyMat);
@@ -219,12 +217,11 @@ export class Renderer {
       depth: ZONE_HEIGHT,
       bevelEnabled: false,
     });
-    // ExtrudeGeometry places the base at Z=0 and extrudes to Z=-depth.
-    // After rotateX(-PI/2), Z maps to +Y — but we need to pre-shift by
-    // +ZONE_HEIGHT so the base lands at Y=0 and the top at Y=+ZONE_HEIGHT
-    // (above ground), not Y=0 to Y=-ZONE_HEIGHT (underground).
-    geo.translate(0, 0, ZONE_HEIGHT);
-    geo.rotateX(-Math.PI / 2); // XY → XZ (ground plane)
+    geo.rotateX(-Math.PI / 2);
+    // Compute actual bounds and place on ground
+    geo.computeBoundingBox();
+    const minY = geo.boundingBox!.min.y;
+    geo.translate(0, -minY, 0); // base at y=0, top at y=ZONE_HEIGHT
 
     this.zonePolyMesh.geometry = geo;
     this.zonePolyMesh.position.y = 0;
