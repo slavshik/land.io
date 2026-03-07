@@ -6,10 +6,12 @@ const CUBE_SIZE = 1.0;
 const CUBE_COLOR = 0xe94560;
 const CUBE_Y = 0.5;
 const TRAIL_COLOR = CUBE_COLOR;
-const TRAIL_HEIGHT = 0.05;
 const ZONE_HEIGHT = 0.75; // 3/4 of player height
 const ZONE_COLOR = 0xe94560;
 const ZONE_OPACITY = 0.35;
+// Sit just above the zone top face so the trail appears flush with the
+// territory when the player exits, eliminating the visual height gap.
+const TRAIL_HEIGHT = ZONE_HEIGHT + 0.01;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
 
 export class Renderer {
