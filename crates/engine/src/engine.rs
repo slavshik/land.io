@@ -110,6 +110,7 @@ impl GameEngine {
                     &self.player_zone.points,
                 );
                 self.capture(entry_point.map(|(pt, _)| pt));
+                self.update_render_buffer();
                 return;
             }
 
