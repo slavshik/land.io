@@ -98,17 +98,10 @@ impl GameEngine {
         let in_own_zone_polygon = self.player_zone.contains_point(new_x, new_y);
 
         if self.player.outside_zone {
-            // Player is outside their zone with an active trail
-            self.maybe_add_trail_point();
-
-            // Trail length death check
-            let trail_len = self.player.trail.length(self.player.x, self.player.y);
-            if trail_len > MAX_TRAIL_LENGTH {
-                self.kill_player();
-                return;
-            }
-
-            // Check if re-entered own zone → capture
+            // Check if re-entered own zone → capture.
+            // Must happen BEFORE maybe_add_trail_point so we never append an
+            // inside-zone vertex to the trail (union_polygon_and_trail assumes
+            // the entire trail lies outside the polygon).
             if in_own_zone_polygon {
                 // Find exact entry point where movement segment crosses zone polygon
                 let entry_point = geometry::segment_polygon_intersection(
@@ -117,6 +110,17 @@ impl GameEngine {
                     &self.player_zone.points,
                 );
                 self.capture(entry_point.map(|(pt, _)| pt));
+                return;
+            }
+
+            // Player is outside their zone with an active trail
+            self.maybe_add_trail_point();
+
+            // Trail length death check
+            let trail_len = self.player.trail.length(self.player.x, self.player.y);
+            if trail_len > MAX_TRAIL_LENGTH {
+                self.kill_player();
+                return;
             }
         } else {
             // Player is inside their zone

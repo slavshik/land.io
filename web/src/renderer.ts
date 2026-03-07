@@ -219,6 +219,11 @@ export class Renderer {
       depth: ZONE_HEIGHT,
       bevelEnabled: false,
     });
+    // ExtrudeGeometry places the base at Z=0 and extrudes to Z=-depth.
+    // After rotateX(-PI/2), Z maps to +Y — but we need to pre-shift by
+    // +ZONE_HEIGHT so the base lands at Y=0 and the top at Y=+ZONE_HEIGHT
+    // (above ground), not Y=0 to Y=-ZONE_HEIGHT (underground).
+    geo.translate(0, 0, ZONE_HEIGHT);
     geo.rotateX(-Math.PI / 2); // XY → XZ (ground plane)
 
     this.zonePolyMesh.geometry = geo;
