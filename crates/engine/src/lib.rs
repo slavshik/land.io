@@ -3,6 +3,7 @@ mod grid;
 mod player;
 mod render_buffer;
 mod trail;
+mod zone;
 
 use wasm_bindgen::prelude::*;
 
@@ -42,6 +43,15 @@ impl Game {
         self.engine.player.alive
     }
 
+    /// Has the grid changed since last check?
+    pub fn grid_dirty(&mut self) -> bool {
+        let dirty = self.engine.grid_dirty;
+        if dirty {
+            self.engine.grid_dirty = false;
+        }
+        dirty
+    }
+
     // --- Shared memory pointers for zero-copy JS reads ---
 
     pub fn player_ptr(&self) -> *const f32 {
@@ -58,6 +68,14 @@ impl Game {
 
     pub fn trail_len(&self) -> u32 {
         self.engine.trail_len() as u32
+    }
+
+    pub fn grid_cells_ptr(&self) -> *const u8 {
+        self.engine.grid_cells_ptr()
+    }
+
+    pub fn grid_cells_len(&self) -> u32 {
+        self.engine.grid_cells_len() as u32
     }
 
     pub fn grid_size(&self) -> u32 {

@@ -10,7 +10,8 @@ pub struct Player {
     pub target_angle: f32, // angle the joystick is pointing at
     pub speed: f32,
     pub alive: bool,
-    pub moving: bool,      // once player starts, never stops
+    pub moving: bool,       // once player starts, never stops
+    pub outside_zone: bool, // true when player has left their zone (trail is active)
     pub trail: Trail,
     pub spawn_seed: u32,
 }
@@ -26,6 +27,7 @@ impl Player {
             speed,
             alive: true,
             moving: false,
+            outside_zone: false,
             trail: Trail::new(),
             spawn_seed,
         }
@@ -38,6 +40,7 @@ impl Player {
         self.target_angle = 0.0;
         self.alive = true;
         self.moving = false;
+        self.outside_zone = false;
         self.trail.clear();
     }
 
