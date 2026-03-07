@@ -55,4 +55,29 @@ impl Grid {
             None
         }
     }
+
+    /// Grid cell (col, row) → world center position.
+    pub fn cell_to_world(&self, col: u32, row: u32) -> (f32, f32) {
+        let half = self.size as f32 * 0.5;
+        (col as f32 - half + 0.5, row as f32 - half + 0.5)
+    }
+
+    /// Pointer to raw cells array (for JS zero-copy reads).
+    pub fn cells_ptr(&self) -> *const u8 {
+        self.cells.as_ptr()
+    }
+
+    /// Total number of cells.
+    pub fn cells_len(&self) -> usize {
+        self.cells.len()
+    }
+
+    /// Clear all cells owned by a specific player (set to 0).
+    pub fn clear_owner(&mut self, owner: u8) {
+        for cell in self.cells.iter_mut() {
+            if *cell == owner {
+                *cell = 0;
+            }
+        }
+    }
 }

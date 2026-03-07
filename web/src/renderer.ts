@@ -7,6 +7,9 @@ const CUBE_COLOR = 0xe94560;
 const CUBE_Y = 0.5;
 const TRAIL_COLOR = CUBE_COLOR;
 const TRAIL_HEIGHT = 0.05;
+const ZONE_HEIGHT = 0.02;
+const ZONE_COLOR = 0xe94560;
+const ZONE_OPACITY = 0.35;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
 
 export class Renderer {
@@ -19,6 +22,9 @@ export class Renderer {
   private trailVertCount = 0;
   private readonly maxTrailVerts = 512; // max trail points * 2 verts each
   private readonly gridSize: number;
+  private zoneMesh: THREE.InstancedMesh;
+  private zoneInstanceCount = 0;
+  private zoneDummy = new THREE.Object3D();
 
   constructor(canvas: HTMLCanvasElement, gridSize: number) {
     this.gridSize = gridSize;
@@ -80,6 +86,21 @@ export class Renderer {
     this.trailMesh.frustumCulled = false;
     this.scene.add(this.trailMesh);
 
+    // Zone territory — instanced mesh of 1x1 quads
+    const maxZoneCells = gridSize * gridSize;
+    const zoneGeo = new THREE.PlaneGeometry(1, 1);
+    zoneGeo.rotateX(-Math.PI / 2);
+    const zoneMat = new THREE.MeshLambertMaterial({
+      color: ZONE_COLOR,
+      transparent: true,
+      opacity: ZONE_OPACITY,
+    });
+    this.zoneMesh = new THREE.InstancedMesh(zoneGeo, zoneMat, maxZoneCells);
+    this.zoneMesh.count = 0;
+    this.zoneMesh.position.y = ZONE_HEIGHT;
+    this.zoneMesh.frustumCulled = false;
+    this.scene.add(this.zoneMesh);
+
     window.addEventListener("resize", () => this.resize());
   }
 
@@ -139,6 +160,33 @@ export class Renderer {
     this.trailPositions.needsUpdate = true;
     this.trailIndex.needsUpdate = true;
     this.trailMesh.geometry.setDrawRange(0, (pts - 1) * 6);
+  }
+
+  /**
+   * Update zone territory from grid cell data.
+   * gridData is a Uint8Array of gridSize*gridSize, value = owner_id (0=free).
+   */
+  updateZone(gridData: Uint8Array) {
+    const half = this.gridSize * 0.5;
+    let count = 0;
+
+    for (let row = 0; row < this.gridSize; row++) {
+      for (let col = 0; col < this.gridSize; col++) {
+        const owner = gridData[row * this.gridSize + col];
+        if (owner !== 0) {
+          // Grid cell → world position (center of cell)
+          const wx = col - half + 0.5;
+          const wy = row - half + 0.5;
+          this.zoneDummy.position.set(wx, 0, wy);
+          this.zoneDummy.updateMatrix();
+          this.zoneMesh.setMatrixAt(count, this.zoneDummy.matrix);
+          count++;
+        }
+      }
+    }
+
+    this.zoneMesh.count = count;
+    this.zoneMesh.instanceMatrix.needsUpdate = true;
   }
 
   render(camera: THREE.Camera) {

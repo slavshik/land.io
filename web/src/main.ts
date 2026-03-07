@@ -86,6 +86,14 @@ async function start() {
       renderer.updateTrail(null, 0);
     }
 
+    // Read grid cells when dirty (zone changed)
+    if (game.grid_dirty()) {
+      const gPtr = game.grid_cells_ptr();
+      const gLen = game.grid_cells_len();
+      const gridData = new Uint8Array(memory.buffer, gPtr, gLen);
+      renderer.updateZone(gridData);
+    }
+
     followCam.update(renderer.player.position);
     renderer.render(followCam.camera);
   }
