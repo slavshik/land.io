@@ -1,10 +1,11 @@
+use crate::geometry;
 use crate::grid::Grid;
 use crate::player::Player;
 use crate::render_buffer::RenderBuffer;
 use crate::zone::{self, Zone};
 
 const GRID_SIZE: u32 = 50;
-const CELL_SIZE: f32 = 2.0; // each cell is 2x player size
+const CELL_SIZE: f32 = 3.0; // 3x player size — debug mode, exposes all edge cases
 const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0; // world units (10 cells)
 
@@ -85,11 +86,16 @@ impl GameEngine {
             return;
         }
 
+        // Save pre-move position for exact exit/entry detection
+        let prev_x = self.player.x;
+        let prev_y = self.player.y;
+
         // Move player
         self.player.x = new_x;
         self.player.y = new_y;
 
-        let in_own_zone = zone::is_in_own_zone(&self.grid, new_x, new_y, self.player.id);
+        // Use polygon check (precise) for exit/entry, not grid cell (coarse)
+        let in_own_zone_polygon = self.player_zone.contains_point(new_x, new_y);
 
         if self.player.outside_zone {
             // Player is outside their zone with an active trail
@@ -103,26 +109,47 @@ impl GameEngine {
             }
 
             // Check if re-entered own zone → capture
-            if in_own_zone {
-                self.capture();
+            if in_own_zone_polygon {
+                // Find exact entry point where movement segment crosses zone polygon
+                let entry_point = geometry::segment_polygon_intersection(
+                    [prev_x, prev_y],
+                    [new_x, new_y],
+                    &self.player_zone.points,
+                );
+                self.capture(entry_point.map(|(pt, _)| pt));
             }
         } else {
             // Player is inside their zone
-            if !in_own_zone {
-                // Just left the zone — start trail
+            if !in_own_zone_polygon {
+                // Just left the zone — find exact exit point on zone polygon
                 self.player.outside_zone = true;
-                self.player.trail.start(self.player.x, self.player.y);
+                let exit_point = geometry::segment_polygon_intersection(
+                    [prev_x, prev_y],
+                    [new_x, new_y],
+                    &self.player_zone.points,
+                );
+                if let Some((pt, _)) = exit_point {
+                    self.player.trail.start(pt[0], pt[1]);
+                } else {
+                    // Fallback: use current position
+                    self.player.trail.start(new_x, new_y);
+                }
             }
         }
 
         self.update_render_buffer();
     }
 
-    fn capture(&mut self) {
-        // Build trail points including current position
+    fn capture(&mut self, entry_point: Option<[f32; 2]>) {
+        // Build trail points with exact entry point on zone boundary
         let mut points = self.player.trail.points.clone();
-        points.push((self.player.x, self.player.y));
+        if let Some(pt) = entry_point {
+            points.push((pt[0], pt[1]));
+        } else {
+            points.push((self.player.x, self.player.y));
+        }
 
+        // Head = current player position (inside zone), used to pick correct polygon side
         let head = [self.player.x, self.player.y];
         zone::capture_territory(&mut self.grid, &mut self.player_zone, &points, head);
 

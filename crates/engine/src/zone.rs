@@ -1,7 +1,7 @@
 use crate::geometry;
 use crate::grid::Grid;
 
-const INITIAL_ZONE_RADIUS: f32 = 3.0;
+const INITIAL_ZONE_RADIUS: f32 = 6.0;
 const ZONE_TESSELLATION: usize = 16;
 
 /// A player's territory zone: polygon boundary + grid cells.
@@ -75,12 +75,13 @@ impl Zone {
             max_y = max_y.max(p[1]);
         }
 
-        // Convert to grid cell range
-        let half = grid.size as f32 * 0.5;
-        let col_min = ((min_x + half).floor() as i32).max(0) as u32;
-        let col_max = ((max_x + half).ceil() as i32).min(grid.size as i32 - 1) as u32;
-        let row_min = ((min_y + half).floor() as i32).max(0) as u32;
-        let row_max = ((max_y + half).ceil() as i32).min(grid.size as i32 - 1) as u32;
+        // Convert world bbox to grid cell range
+        let half = grid.world_extent() * 0.5;
+        let cs = grid.cell_size;
+        let col_min = (((min_x + half) / cs).floor() as i32).max(0) as u32;
+        let col_max = (((max_x + half) / cs).ceil() as i32).min(grid.size as i32 - 1) as u32;
+        let row_min = (((min_y + half) / cs).floor() as i32).max(0) as u32;
+        let row_max = (((max_y + half) / cs).ceil() as i32).min(grid.size as i32 - 1) as u32;
 
         for row in row_min..=row_max {
             for col in col_min..=col_max {
@@ -117,85 +118,31 @@ pub fn is_in_own_zone(grid: &Grid, x: f32, y: f32, owner: u8) -> bool {
     }
 }
 
-/// Capture territory: mark trail cells as barriers, flood fill to find captured area.
+/// Capture territory: union zone polygon with trail, then update grid cells.
+/// Trail start/end should be on (or very near) the zone polygon boundary.
 pub fn capture_territory(
     grid: &mut Grid,
     zone: &mut Zone,
     trail_points: &[(f32, f32)],
-    _head: [f32; 2],
+    head: [f32; 2],
 ) {
     if trail_points.len() < 2 {
         return;
     }
 
-    let owner = zone.owner;
-    let size = grid.size;
+    // 1. Union zone polygon with trail → new expanded polygon
+    let old_points = zone.points.clone();
+    zone.union_with_trail(trail_points, head);
 
-    // 1. Mark trail cells on the grid as owned
-    for &(tx, ty) in trail_points {
-        if let Some((col, row)) = grid.world_to_cell(tx, ty) {
-            grid.set(col, row, owner);
-        }
+    // 2. If union failed (polygon didn't grow), keep old polygon
+    if zone.points.len() < 3 {
+        zone.points = old_points;
+        return;
     }
 
-    // 2. Flood fill from edges to find all cells reachable from outside
-    //    (cells that are NOT owned by this player and NOT blocked by trail)
-    let total = (size * size) as usize;
-    let mut visited = vec![false; total];
-
-    let mut queue = std::collections::VecDeque::new();
-
-    // Seed from all border cells that are not owned by this player
-    for i in 0..size {
-        // Top row
-        if grid.get(i, 0) != owner {
-            let idx = (0 * size + i) as usize;
-            if !visited[idx] { visited[idx] = true; queue.push_back((i, 0u32)); }
-        }
-        // Bottom row
-        if grid.get(i, size - 1) != owner {
-            let idx = ((size - 1) * size + i) as usize;
-            if !visited[idx] { visited[idx] = true; queue.push_back((i, size - 1)); }
-        }
-        // Left col
-        if grid.get(0, i) != owner {
-            let idx = (i * size + 0) as usize;
-            if !visited[idx] { visited[idx] = true; queue.push_back((0u32, i)); }
-        }
-        // Right col
-        if grid.get(size - 1, i) != owner {
-            let idx = (i * size + size - 1) as usize;
-            if !visited[idx] { visited[idx] = true; queue.push_back((size - 1, i)); }
-        }
-    }
-
-    // BFS — flood fill all reachable non-owned cells
-    while let Some((col, row)) = queue.pop_front() {
-        let neighbors: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-        for (dc, dr) in neighbors {
-            let nc = col as i32 + dc;
-            let nr = row as i32 + dr;
-            if nc >= 0 && nc < size as i32 && nr >= 0 && nr < size as i32 {
-                let nc = nc as u32;
-                let nr = nr as u32;
-                let idx = (nr * size + nc) as usize;
-                if !visited[idx] && grid.get(nc, nr) != owner {
-                    visited[idx] = true;
-                    queue.push_back((nc, nr));
-                }
-            }
-        }
-    }
-
-    // 3. Everything NOT visited and NOT already owned = captured territory
-    for row in 0..size {
-        for col in 0..size {
-            let idx = (row * size + col) as usize;
-            if !visited[idx] {
-                grid.set(col, row, owner);
-            }
-        }
-    }
+    // 3. Re-stamp grid cells from the new polygon
+    //    (update_grid_cells only ADDS cells, doesn't remove old ones — zone can only grow)
+    zone.update_grid_cells(grid);
 }
 
 /// Count how many cells a player owns.

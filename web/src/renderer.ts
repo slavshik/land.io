@@ -7,7 +7,7 @@ const CUBE_COLOR = 0xe94560;
 const CUBE_Y = 0.5;
 const TRAIL_COLOR = CUBE_COLOR;
 const TRAIL_HEIGHT = 0.05;
-const ZONE_HEIGHT = 0.02;
+const ZONE_HEIGHT = 0.75; // 3/4 of player height
 const ZONE_COLOR = 0xe94560;
 const ZONE_OPACITY = 0.35;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
@@ -24,11 +24,11 @@ export class Renderer {
   private readonly maxTrailVerts = 4096;
   private readonly gridSize: number;
 
-  // Zone polygon mesh (smooth boundary)
-  private zoneMesh: THREE.Mesh;
-  private zoneMaterial: THREE.MeshLambertMaterial;
+  // Zone smooth polygon mesh
+  private zonePolyMesh: THREE.Mesh;
+  private zonePolyMat: THREE.MeshLambertMaterial;
 
-  // Grid cell instances (kept for ownership overlay, but secondary to polygon)
+  // Zone grid cell instances (debug overlay)
   private zoneGridMesh: THREE.InstancedMesh;
   private zoneGridDummy = new THREE.Object3D();
 
@@ -62,10 +62,17 @@ export class Renderer {
     field.rotation.x = -Math.PI / 2;
     this.scene.add(field);
 
-    // Grid lines
-    const grid = new THREE.GridHelper(gridSize, gridSize, GRID_COLOR, GRID_COLOR);
-    grid.position.y = 0.01;
-    this.scene.add(grid);
+    // Grid lines — half-cell subdivisions (thin, subtle)
+    const GRID_FINE = 0x2a2a3e;
+    const gridFine = new THREE.GridHelper(worldSize, gridSize * 2, GRID_FINE, GRID_FINE);
+    gridFine.position.y = 0.01;
+    this.scene.add(gridFine);
+
+    // Grid lines — full model cells (brighter, more visible)
+    const GRID_COARSE = 0x4a4a6e;
+    const gridCoarse = new THREE.GridHelper(worldSize, gridSize, GRID_COARSE, GRID_COARSE);
+    gridCoarse.position.y = 0.015;
+    this.scene.add(gridCoarse);
 
     // Player cube
     const cubeGeo = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
@@ -96,35 +103,32 @@ export class Renderer {
     this.trailMesh.frustumCulled = false;
     this.scene.add(this.trailMesh);
 
-    // Zone territory — instanced mesh of 1x1 quads
-    const maxZoneCells = gridSize * gridSize;
-    const zoneGeo = new THREE.PlaneGeometry(1, 1);
-    zoneGeo.rotateX(-Math.PI / 2);
-    const zoneMat = new THREE.MeshLambertMaterial({
+    // Zone smooth polygon
+    this.zonePolyMat = new THREE.MeshLambertMaterial({
       color: ZONE_COLOR,
       transparent: true,
       opacity: ZONE_OPACITY,
       side: THREE.DoubleSide,
     });
-    this.zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.zoneMaterial);
-    this.zoneMesh.position.y = ZONE_HEIGHT;
-    this.zoneMesh.frustumCulled = false;
-    this.scene.add(this.zoneMesh);
+    this.zonePolyMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.zonePolyMat);
+    this.zonePolyMesh.position.y = 0;
+    this.zonePolyMesh.frustumCulled = false;
+    this.scene.add(this.zonePolyMesh);
 
-    // Grid cell instanced mesh (hidden by default, kept for debug/fallback)
+    // Zone territory — instanced grid cells (debug overlay)
     const maxZoneCells = gridSize * gridSize;
-    const zoneGridGeo = new THREE.PlaneGeometry(1, 1);
+    const zoneGridGeo = new THREE.PlaneGeometry(cellSize, cellSize);
     zoneGridGeo.rotateX(-Math.PI / 2);
     const zoneGridMat = new THREE.MeshLambertMaterial({
-      color: ZONE_COLOR,
+      color: 0xffffff,
       transparent: true,
-      opacity: ZONE_OPACITY * 0.5,
+      opacity: 0.08,
+      wireframe: true,
     });
     this.zoneGridMesh = new THREE.InstancedMesh(zoneGridGeo, zoneGridMat, maxZoneCells);
     this.zoneGridMesh.count = 0;
-    this.zoneGridMesh.position.y = ZONE_HEIGHT * 0.5;
+    this.zoneGridMesh.position.y = ZONE_HEIGHT + 0.01;
     this.zoneGridMesh.frustumCulled = false;
-    this.zoneGridMesh.visible = false; // hidden — polygon mesh is primary
     this.scene.add(this.zoneGridMesh);
 
     window.addEventListener("resize", () => this.resize());
@@ -189,49 +193,49 @@ export class Renderer {
   }
 
   /**
-   * Update zone from polygon points (smooth boundary).
-   * polyData is a Float32Array of [x0, y0, x1, y1, ...] — 2D polygon vertices.
-   */
-  updateZonePolygon(polyData: Float32Array, pointCount: number) {
-    if (pointCount < 3) {
-      this.zoneMesh.geometry.dispose();
-      this.zoneMesh.geometry = new THREE.BufferGeometry();
-      return;
-    }
-
-    // Build a THREE.Shape from 2D polygon points
-    // Rust 2D (x, y) → Three.js Shape (x, y) then extruded flat at Y=ZONE_HEIGHT
-    const shape = new THREE.Shape();
-    shape.moveTo(polyData[0], polyData[1]);
-    for (let i = 1; i < pointCount; i++) {
-      shape.lineTo(polyData[i * 2], polyData[i * 2 + 1]);
-    }
-    shape.closePath();
-
-    const geo = new THREE.ShapeGeometry(shape);
-
-    // ShapeGeometry creates XY plane — rotate to XZ (ground plane)
-    geo.rotateX(-Math.PI / 2);
-
-    this.zoneMesh.geometry.dispose();
-    this.zoneMesh.geometry = geo;
-  }
-
-  /**
    * Update zone territory from grid cell data (fallback/debug).
    * gridData is a Uint8Array of gridSize*gridSize, value = owner_id (0=free).
    */
+  updateZonePolygon(data: Float32Array, pointCount: number) {
+    // Dispose old geometry
+    this.zonePolyMesh.geometry.dispose();
+
+    if (pointCount < 3) {
+      this.zonePolyMesh.geometry = new THREE.BufferGeometry();
+      return;
+    }
+
+    // Build THREE.Shape from 2D polygon points
+    // Rust coords: (x, y) → Three.js Shape: (x, y), then rotated to XZ ground plane
+    const shape = new THREE.Shape();
+    // Negate Y: Rust Y → Three.js Z, but rotateX(-PI/2) flips Y→-Z, so negate to compensate
+    shape.moveTo(data[0], -data[1]);
+    for (let i = 1; i < pointCount; i++) {
+      shape.lineTo(data[i * 2], -data[i * 2 + 1]);
+    }
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: ZONE_HEIGHT,
+      bevelEnabled: false,
+    });
+    geo.rotateX(-Math.PI / 2); // XY → XZ (ground plane)
+
+    this.zonePolyMesh.geometry = geo;
+    this.zonePolyMesh.position.y = 0;
+  }
+
   updateZoneGrid(gridData: Uint8Array) {
-    const half = this.gridSize * 0.5;
+    const cs = this.cellSize;
+    const half = this.gridSize * cs * 0.5;
     let count = 0;
 
     for (let row = 0; row < this.gridSize; row++) {
       for (let col = 0; col < this.gridSize; col++) {
         const owner = gridData[row * this.gridSize + col];
         if (owner !== 0) {
-          // Grid cell → world position (center of cell)
-          const wx = col - half + 0.5;
-          const wy = row - half + 0.5;
+          const wx = col * cs - half + cs * 0.5;
+          const wy = row * cs - half + cs * 0.5;
           this.zoneGridDummy.position.set(wx, 0, wy);
           this.zoneGridDummy.updateMatrix();
           this.zoneGridMesh.setMatrixAt(count, this.zoneGridDummy.matrix);

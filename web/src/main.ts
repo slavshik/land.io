@@ -86,21 +86,22 @@ async function start() {
       renderer.updateTrail(null, 0);
     }
 
-    // TODO: smooth polygon edges (disabled — debug grid cells first)
-    // if (game.zone_dirty()) {
-    //   const zPtr = game.zone_polygon_ptr();
-    //   const zLen = game.zone_polygon_len();
-    //   if (zLen >= 6) {
-    //     const zData = new Float32Array(memory.buffer, zPtr, zLen);
-    //     renderer.updateZonePolygon(zData, zLen / 2);
-    //   }
-    // }
+    // Smooth zone polygon
+    if (game.zone_dirty()) {
+      const zPtr = game.zone_polygon_ptr();
+      const zLen = game.zone_polygon_len();
+      if (zLen >= 6) {
+        const zData = new Float32Array(memory.buffer, zPtr, zLen);
+        renderer.updateZonePolygon(zData, zLen / 2);
+      }
+    }
 
     // Grid cells only
     if (game.grid_dirty()) {
       const gPtr = game.grid_cells_ptr();
       const gLen = game.grid_cells_len();
       const gridData = new Uint8Array(memory.buffer, gPtr, gLen);
+
       renderer.updateZoneGrid(gridData);
     }
 
