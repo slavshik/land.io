@@ -4,17 +4,23 @@
 pub struct Trail {
     /// (x, y) waypoints — the first point is where the trail started
     pub points: Vec<(f32, f32)>,
+    /// Running sum of distances between consecutive waypoints (excludes
+    /// the live segment from the last waypoint to the current position).
+    /// Maintained incrementally so `length()` is O(1).
+    cumulative_length: f32,
 }
 
 impl Trail {
     pub fn new() -> Self {
         Self {
             points: Vec::with_capacity(64),
+            cumulative_length: 0.0,
         }
     }
 
     pub fn clear(&mut self) {
         self.points.clear();
+        self.cumulative_length = 0.0;
     }
 
     pub fn is_empty(&self) -> bool {
@@ -24,6 +30,7 @@ impl Trail {
     /// Start a new trail from current position
     pub fn start(&mut self, x: f32, y: f32) {
         self.points.clear();
+        self.cumulative_length = 0.0;
         self.points.push((x, y));
     }
 
@@ -37,29 +44,29 @@ impl Trail {
             // Cross product to check collinearity
             let val = (y - py) * (qx - x) - (x - px) * (qy - y);
             if val.abs() < 1e-4 {
-                // Collinear — extend the last segment instead of adding a point
+                // Collinear — extend the last segment in-place.
+                // Adjust cumulative_length: subtract old segment, add new one.
+                let old_len = dist(px, py, qx, qy);
+                let new_len = dist(px, py, x, y);
+                self.cumulative_length += new_len - old_len;
                 self.points[len - 1] = (x, y);
                 return;
             }
         }
+        // New direction — commit the segment from the previous last point.
+        if let Some(&(lx, ly)) = self.points.last() {
+            self.cumulative_length += dist(lx, ly, x, y);
+        }
         self.points.push((x, y));
     }
 
-    /// Total length of the trail in world units
+    /// Total length of the trail in world units. O(1).
     pub fn length(&self, cur_x: f32, cur_y: f32) -> f32 {
         if self.points.is_empty() {
             return 0.0;
         }
-        let mut total = 0.0_f32;
-        for i in 1..self.points.len() {
-            let (ax, ay) = self.points[i - 1];
-            let (bx, by) = self.points[i];
-            total += ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt();
-        }
-        // Add distance from last waypoint to current position
         let (lx, ly) = self.points[self.points.len() - 1];
-        total += ((cur_x - lx).powi(2) + (cur_y - ly).powi(2)).sqrt();
-        total
+        self.cumulative_length + dist(lx, ly, cur_x, cur_y)
     }
 
     /// Check if segment from prev_pos to cur_pos intersects any earlier trail segment.
@@ -106,6 +113,11 @@ impl Trail {
             }
         }
     }
+}
+
+#[inline]
+fn dist(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt()
 }
 
 /// Test if two line segments (a-b) and (c-d) intersect (proper intersection).
