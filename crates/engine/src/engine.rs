@@ -1,7 +1,7 @@
 use crate::grid::Grid;
 use crate::player::Player;
 use crate::render_buffer::RenderBuffer;
-use crate::zone;
+use crate::zone::{self, Zone};
 
 const GRID_SIZE: u32 = 50;
 const PLAYER_SPEED: f32 = 8.0;
@@ -13,10 +13,13 @@ const TRAIL_SAMPLE_DIST: f32 = 0.3;
 pub struct GameEngine {
     pub grid: Grid,
     pub player: Player,
+    pub player_zone: Zone,
     pub render_buf: RenderBuffer,
     spawn_counter: u32,
     /// True when the grid has changed and JS should re-read it
     pub grid_dirty: bool,
+    /// True when zone polygon has changed
+    pub zone_dirty: bool,
 }
 
 impl GameEngine {
@@ -26,14 +29,16 @@ impl GameEngine {
         let player = Player::new(1, sx, sy, PLAYER_SPEED, 0);
 
         // Create initial zone around spawn
-        zone::create_initial_zone(&mut grid, sx, sy, player.id);
+        let player_zone = zone::create_initial_zone(&mut grid, sx, sy, player.id);
 
         Self {
             grid,
             player,
+            player_zone,
             render_buf: RenderBuffer::new(),
             spawn_counter: 0,
             grid_dirty: true,
+            zone_dirty: true,
         }
     }
 
@@ -117,11 +122,13 @@ impl GameEngine {
         let mut points = self.player.trail.points.clone();
         points.push((self.player.x, self.player.y));
 
-        zone::capture_territory(&mut self.grid, &points, self.player.id);
+        let head = [self.player.x, self.player.y];
+        zone::capture_territory(&mut self.grid, &mut self.player_zone, &points, head);
 
         self.player.trail.clear();
         self.player.outside_zone = false;
         self.grid_dirty = true;
+        self.zone_dirty = true;
     }
 
     fn maybe_add_trail_point(&mut self) {
@@ -140,6 +147,7 @@ impl GameEngine {
         self.player.outside_zone = false;
         self.grid.clear_owner(self.player.id);
         self.grid_dirty = true;
+        self.zone_dirty = true;
         self.update_render_buffer();
     }
 
@@ -147,8 +155,9 @@ impl GameEngine {
         self.spawn_counter += 1;
         let (sx, sy) = self.grid.spawn_position(self.spawn_counter);
         self.player.reset(sx, sy);
-        zone::create_initial_zone(&mut self.grid, sx, sy, self.player.id);
+        self.player_zone = zone::create_initial_zone(&mut self.grid, sx, sy, self.player.id);
         self.grid_dirty = true;
+        self.zone_dirty = true;
         self.update_render_buffer();
     }
 
@@ -166,6 +175,18 @@ impl GameEngine {
             self.player.y,
             &mut self.render_buf.trail,
         );
+
+        // Zone polygon data: [x0, y0, x1, y1, ...]
+        // Only re-serialise when the zone has actually changed — zone_dirty is
+        // set on capture, kill, and respawn and cleared by the JS zone_dirty()
+        // getter after JS has consumed the update.
+        if self.zone_dirty {
+            self.render_buf.zone_polygon.clear();
+            for p in &self.player_zone.points {
+                self.render_buf.zone_polygon.push(p[0]);
+                self.render_buf.zone_polygon.push(p[1]);
+            }
+        }
     }
 
     // --- Pointer accessors for JS ---
@@ -192,5 +213,13 @@ impl GameEngine {
 
     pub fn grid_cells_len(&self) -> usize {
         self.grid.cells_len()
+    }
+
+    pub fn zone_polygon_ptr(&self) -> *const f32 {
+        self.render_buf.zone_polygon.as_ptr()
+    }
+
+    pub fn zone_polygon_len(&self) -> usize {
+        self.render_buf.zone_polygon.len()
     }
 }
