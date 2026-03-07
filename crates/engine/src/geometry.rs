@@ -1,0 +1,426 @@
+/// Core 2D geometry utilities for polygon operations.
+
+const EPS: f32 = 1e-6;
+
+/// Point-in-polygon test using ray casting algorithm.
+pub fn point_in_polygon(px: f32, py: f32, poly: &[[f32; 2]]) -> bool {
+    if poly.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut prev = poly[poly.len() - 1];
+    for &next in poly {
+        if (next[1] > py) != (prev[1] > py) {
+            if (px - next[0]) < (py - next[1]) * (prev[0] - next[0]) / (prev[1] - next[1]) {
+                inside = !inside;
+            }
+        }
+        prev = next;
+    }
+    inside
+}
+
+/// Orientation of triplet (q, r, p): 0=collinear, 1=CW, 2=CCW
+fn orientation(q: [f32; 2], r: [f32; 2], p: [f32; 2]) -> i32 {
+    let val = (q[1] - p[1]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[1] - q[1]);
+    if val > EPS {
+        1
+    } else if val < -EPS {
+        2
+    } else {
+        0
+    }
+}
+
+/// Check if point p lies on segment qr (assuming collinear).
+fn on_segment(q: [f32; 2], r: [f32; 2], p: [f32; 2]) -> bool {
+    (q[1] - p[1]) < EPS
+        && (p[1] - r[1]) < EPS
+        && (q[0] - p[0]) < EPS
+        && (p[0] - r[0]) < EPS
+        || (r[1] - p[1]) < EPS
+            && (p[1] - q[1]) < EPS
+            && (r[0] - p[0]) < EPS
+            && (p[0] - q[0]) < EPS
+}
+
+/// Test if two segments (p1-q1) and (p2-q2) intersect.
+pub fn segments_intersect(p1: [f32; 2], q1: [f32; 2], p2: [f32; 2], q2: [f32; 2]) -> bool {
+    let o1 = orientation(p1, q1, p2);
+    let o2 = orientation(p1, q1, q2);
+    let o3 = orientation(p2, q2, p1);
+    let o4 = orientation(p2, q2, q1);
+
+    if o1 != o2 && o3 != o4 {
+        return true;
+    }
+    if o1 == 0 && on_segment(p1, q1, p2) {
+        return true;
+    }
+    if o2 == 0 && on_segment(p1, q1, q2) {
+        return true;
+    }
+    if o3 == 0 && on_segment(p2, q2, p1) {
+        return true;
+    }
+    if o4 == 0 && on_segment(p2, q2, q1) {
+        return true;
+    }
+    false
+}
+
+/// Find intersection point of two line segments. Returns None if no intersection.
+pub fn line_intersection(
+    p1: [f32; 2],
+    q1: [f32; 2],
+    p2: [f32; 2],
+    q2: [f32; 2],
+) -> Option<[f32; 2]> {
+    let x1 = p1[0];
+    let y1 = p1[1];
+    let x2 = q1[0];
+    let y2 = q1[1];
+    let x3 = p2[0];
+    let y3 = p2[1];
+    let x4 = q2[0];
+    let y4 = q2[1];
+
+    let dx1 = x2 - x1;
+    let dy1 = y2 - y1;
+    let dx2 = x4 - x3;
+    let dy2 = y4 - y3;
+
+    let denom = dx1 * dy2 - dy1 * dx2;
+
+    if denom.abs() < EPS {
+        // Parallel or collinear — find overlapping endpoint if any
+        if on_segment(p2, q2, p1) {
+            return Some(p1);
+        }
+        if on_segment(p2, q2, q1) {
+            return Some(q1);
+        }
+        if on_segment(p1, q1, p2) {
+            return Some(p2);
+        }
+        if on_segment(p1, q1, q2) {
+            return Some(q2);
+        }
+        return None;
+    }
+
+    let t = ((x3 - x1) * dy2 - (y3 - y1) * dx2) / denom;
+    // Reject intersections outside segment p1-q1
+    if t < -EPS || t > 1.0 + EPS {
+        return None;
+    }
+
+    let u = ((x3 - x1) * dy1 - (y3 - y1) * dx1) / denom;
+    // Reject intersections outside segment p2-q2
+    if u < -EPS || u > 1.0 + EPS {
+        return None;
+    }
+
+    let x = x1 + t * dx1;
+    let y = y1 + t * dy1;
+    Some([x, y])
+}
+
+/// Find the polygon edge index where a point lies on the boundary.
+/// Returns the index i such that the point is on edge poly[i]..poly[(i+1)%n].
+/// Returns None if point is not on any edge.
+pub fn find_point_on_polygon_edge(p: [f32; 2], poly: &[[f32; 2]]) -> Option<usize> {
+    if poly.len() < 3 {
+        return None;
+    }
+    for i in 0..poly.len() {
+        let next = (i + 1) % poly.len();
+        let o = orientation(poly[i], poly[next], p);
+        if o == 0 && on_segment_loose(poly[i], poly[next], p) {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// Looser on_segment check (works in both winding directions).
+fn on_segment_loose(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> bool {
+    let min_x = a[0].min(b[0]) - EPS;
+    let max_x = a[0].max(b[0]) + EPS;
+    let min_y = a[1].min(b[1]) - EPS;
+    let max_y = a[1].max(b[1]) + EPS;
+    p[0] >= min_x && p[0] <= max_x && p[1] >= min_y && p[1] <= max_y
+}
+
+/// Find the closest polygon edge to a point and project onto it.
+/// Returns (edge_index, projected_point).
+pub fn closest_edge_projection(p: [f32; 2], poly: &[[f32; 2]]) -> (usize, [f32; 2]) {
+    let mut best_idx = 0;
+    let mut best_dist = f32::MAX;
+    let mut best_proj = poly[0];
+
+    for i in 0..poly.len() {
+        let a = poly[i];
+        let b = poly[(i + 1) % poly.len()];
+        let proj = project_point_on_segment(p, a, b);
+        let dx = proj[0] - p[0];
+        let dy = proj[1] - p[1];
+        let dist = dx * dx + dy * dy;
+        if dist < best_dist {
+            best_dist = dist;
+            best_idx = i;
+            best_proj = proj;
+        }
+    }
+    (best_idx, best_proj)
+}
+
+fn project_point_on_segment(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> [f32; 2] {
+    let dx = b[0] - a[0];
+    let dy = b[1] - a[1];
+    let len_sq = dx * dx + dy * dy;
+    if len_sq < EPS * EPS {
+        return a;
+    }
+    let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len_sq;
+    let t = t.clamp(0.0, 1.0);
+    [a[0] + t * dx, a[1] + t * dy]
+}
+
+/// Generate a circle polygon with `steps` vertices and given `radius`.
+pub fn circle_path(steps: usize, radius: f32) -> Vec<[f32; 2]> {
+    let mut points = Vec::with_capacity(steps);
+    let step = std::f32::consts::TAU / steps as f32;
+    for i in 0..steps {
+        let angle = i as f32 * step;
+        points.push([radius * angle.cos(), radius * angle.sin()]);
+    }
+    points
+}
+
+/// Shoelace formula for polygon area.
+pub fn polygon_area(poly: &[[f32; 2]]) -> f32 {
+    if poly.len() < 3 {
+        return 0.0;
+    }
+    let mut det = 0.0_f32;
+    let mut prev = poly[poly.len() - 1];
+    for &next in poly {
+        det += prev[0] * next[1] - prev[1] * next[0];
+        prev = next;
+    }
+    det.abs() * 0.5
+}
+
+/// Check if two collinear vectors are aligned (same direction).
+fn is_aligned(p1: [f32; 2], q1: [f32; 2], p2: [f32; 2], q2: [f32; 2]) -> bool {
+    let dx1 = q1[0] - p1[0];
+    let dy1 = q1[1] - p1[1];
+    let dx2 = q2[0] - p2[0];
+    let dy2 = q2[1] - p2[1];
+
+    if dx1.abs() < EPS && dx2.abs() < EPS {
+        return (dy1 > 0.0) == (dy2 > 0.0);
+    }
+    (dx1 > 0.0) == (dx2 > 0.0) && (dy1 > 0.0) == (dy2 > 0.0)
+}
+
+/// Build a new polygon from polygon boundary segment + trail.
+/// Like legacy getPoly: walks polygon from `start+1` to `end` and appends to trail.
+fn get_poly(
+    start: usize,
+    end: usize,
+    trail: &[[f32; 2]],
+    polygon: &[[f32; 2]],
+    iter: usize,
+) -> Vec<[f32; 2]> {
+    let n = polygon.len();
+    let mut result: Vec<[f32; 2]> = trail.to_vec();
+
+    if start > end || (start == end && iter == 0) {
+        // Wrap around: start+1..n then 0..end+1
+        for i in (start + 1)..n {
+            result.push(polygon[i]);
+        }
+        for i in 0..=end {
+            result.push(polygon[i]);
+        }
+    } else {
+        // Direct: start+1..end+1
+        for i in (start + 1)..=end {
+            result.push(polygon[i]);
+        }
+    }
+    result
+}
+
+/// Union a zone polygon with a trail that starts and ends on the polygon boundary.
+/// `head` is the player position — used to pick which side of the polygon to keep.
+///
+/// Ported from legacy Geometry.unionPolygonAndTrail.
+pub fn union_polygon_and_trail(
+    polygon: &[[f32; 2]],
+    trail: &[[f32; 2]],
+    head: [f32; 2],
+) -> Option<Vec<[f32; 2]>> {
+    if polygon.len() < 3 || trail.len() < 2 {
+        return None;
+    }
+
+    let trail_start = trail[0];
+    let trail_end = trail[trail.len() - 1];
+
+    // Find where trail exits and enters the polygon
+    let mut out_index = find_point_on_polygon_edge(trail_start, polygon)
+        .or_else(|| Some(closest_edge_projection(trail_start, polygon).0))?;
+    let mut in_index = find_point_on_polygon_edge(trail_end, polygon)
+        .or_else(|| Some(closest_edge_projection(trail_end, polygon).0))?;
+
+    let mut trail_fwd: Vec<[f32; 2]> = trail.to_vec();
+
+    // If same edge, check alignment to decide direction
+    if in_index == out_index {
+        let p1 = polygon[in_index];
+        let p2 = polygon[(out_index + 1) % polygon.len()];
+        if !is_aligned(p1, p2, trail_start, trail_end) {
+            // Reverse trail and swap indices
+            trail_fwd.reverse();
+            std::mem::swap(&mut in_index, &mut out_index);
+        }
+    }
+
+    // Try both orientations, pick the one containing head
+    for iter in 0..2 {
+        let poly = get_poly(in_index, out_index, &trail_fwd, polygon, iter);
+        if point_in_polygon(head[0], head[1], &poly) {
+            return Some(dedup_polygon(poly));
+        }
+        // Swap and reverse for next attempt
+        trail_fwd.reverse();
+        std::mem::swap(&mut in_index, &mut out_index);
+    }
+
+    None // Failed — return None, caller keeps old polygon
+}
+
+/// Remove near-duplicate consecutive points from polygon.
+fn dedup_polygon(poly: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
+    if poly.len() < 2 {
+        return poly;
+    }
+    let mut result = Vec::with_capacity(poly.len());
+    let mut prev = poly[poly.len() - 1];
+    for &next in &poly {
+        let dx = next[0] - prev[0];
+        let dy = next[1] - prev[1];
+        if dx * dx + dy * dy > 0.01 {
+            result.push(next);
+            prev = next;
+        }
+    }
+    result
+}
+
+/// Cut another player's trail from this zone polygon.
+/// Returns the remaining polygon that still contains `head`.
+///
+/// Ported from legacy Geometry.cutTrailFromPolygon.
+pub fn cut_trail_from_polygon(
+    polygon: &[[f32; 2]],
+    trail: &[[f32; 2]],
+    cut_polygon: &[[f32; 2]],
+    head: [f32; 2],
+) -> Option<Vec<[f32; 2]>> {
+    if polygon.len() < 3 || trail.len() < 2 {
+        return None;
+    }
+
+    // Find all intersection points of trail with polygon
+    let ptis = find_all_pti(trail, polygon);
+
+    if ptis.len() < 2 {
+        return Some(polygon.to_vec());
+    }
+
+    let mut result = polygon.to_vec();
+
+    // Process intersection pairs
+    let mut i = 0;
+    while i + 1 < ptis.len() {
+        let in_pti = &ptis[i];
+        let out_pti = &ptis[i + 1];
+
+        // Build trail segment between these two intersections
+        let mut trail_iter = vec![in_pti.intersection];
+        let start_t = in_pti.trail_index + 1;
+        let end_t = out_pti.trail_index;
+        for t in start_t..=end_t {
+            if t < trail.len() {
+                trail_iter.push(trail[t]);
+            }
+        }
+        trail_iter.push(out_pti.intersection);
+
+        let in_idx = find_point_on_polygon_edge(in_pti.intersection, &result)
+            .unwrap_or(in_pti.poly_index);
+        let out_idx = find_point_on_polygon_edge(out_pti.intersection, &result)
+            .unwrap_or(out_pti.poly_index);
+
+        // Try both sides, keep the one with head inside
+        let poly_a = get_poly(out_idx, in_idx, &trail_iter, &result, 0);
+        if point_in_polygon(head[0], head[1], &poly_a) {
+            result = dedup_polygon(poly_a);
+        } else {
+            let mut rev_trail = trail_iter.clone();
+            rev_trail.reverse();
+            let poly_b = get_poly(in_idx, out_idx, &rev_trail, &result, 1);
+            if point_in_polygon(head[0], head[1], &poly_b) {
+                result = dedup_polygon(poly_b);
+            }
+        }
+
+        i += 2;
+    }
+
+    // If head is now inside the cut polygon, zone is destroyed
+    if point_in_polygon(head[0], head[1], cut_polygon) {
+        return Some(vec![]);
+    }
+
+    Some(result)
+}
+
+struct PTI {
+    poly_index: usize,
+    trail_index: usize,
+    intersection: [f32; 2],
+}
+
+/// Find all intersection points between a trail (polyline) and a polygon.
+fn find_all_pti(trail: &[[f32; 2]], polygon: &[[f32; 2]]) -> Vec<PTI> {
+    let mut ptis = Vec::new();
+    if trail.len() < 2 || polygon.len() < 3 {
+        return ptis;
+    }
+
+    for t in 0..trail.len() - 1 {
+        let t_start = trail[t];
+        let t_end = trail[t + 1];
+
+        for p in 0..polygon.len() {
+            let p_start = polygon[p];
+            let p_end = polygon[(p + 1) % polygon.len()];
+
+            if segments_intersect(t_start, t_end, p_start, p_end) {
+                if let Some(intersection) = line_intersection(t_start, t_end, p_start, p_end) {
+                    ptis.push(PTI {
+                        poly_index: p,
+                        trail_index: t,
+                        intersection,
+                    });
+                }
+            }
+        }
+    }
+    ptis
+}
