@@ -4,6 +4,7 @@ use crate::render_buffer::RenderBuffer;
 use crate::zone::{self, Zone};
 
 const GRID_SIZE: u32 = 50;
+const CELL_SIZE: f32 = 2.0; // each cell is 2x player size
 const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0; // world units (10 cells)
 
@@ -24,7 +25,7 @@ pub struct GameEngine {
 
 impl GameEngine {
     pub fn new() -> Self {
-        let mut grid = Grid::new(GRID_SIZE);
+        let mut grid = Grid::new(GRID_SIZE, CELL_SIZE);
         let (sx, sy) = grid.spawn_position(0);
         let player = Player::new(1, sx, sy, PLAYER_SPEED, 0);
 

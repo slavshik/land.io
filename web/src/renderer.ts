@@ -32,8 +32,11 @@ export class Renderer {
   private zoneGridMesh: THREE.InstancedMesh;
   private zoneGridDummy = new THREE.Object3D();
 
-  constructor(canvas: HTMLCanvasElement, gridSize: number) {
+  private cellSize: number;
+
+  constructor(canvas: HTMLCanvasElement, gridSize: number, cellSize: number = 1.0) {
     this.gridSize = gridSize;
+    this.cellSize = cellSize;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x1a1a2e);
@@ -52,7 +55,8 @@ export class Renderer {
     this.scene.add(dirLight);
 
     // Field (ground plane)
-    const fieldGeo = new THREE.PlaneGeometry(gridSize, gridSize);
+    const worldSize = gridSize * cellSize;
+    const fieldGeo = new THREE.PlaneGeometry(worldSize, worldSize);
     const fieldMat = new THREE.MeshLambertMaterial({ color: FIELD_COLOR });
     const field = new THREE.Mesh(fieldGeo, fieldMat);
     field.rotation.x = -Math.PI / 2;
@@ -92,8 +96,11 @@ export class Renderer {
     this.trailMesh.frustumCulled = false;
     this.scene.add(this.trailMesh);
 
-    // Zone polygon mesh (smooth boundary) — starts empty
-    this.zoneMaterial = new THREE.MeshLambertMaterial({
+    // Zone territory — instanced mesh of 1x1 quads
+    const maxZoneCells = gridSize * gridSize;
+    const zoneGeo = new THREE.PlaneGeometry(1, 1);
+    zoneGeo.rotateX(-Math.PI / 2);
+    const zoneMat = new THREE.MeshLambertMaterial({
       color: ZONE_COLOR,
       transparent: true,
       opacity: ZONE_OPACITY,
