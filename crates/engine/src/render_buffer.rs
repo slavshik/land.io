@@ -5,6 +5,8 @@ pub struct RenderBuffer {
     pub players: Vec<f32>,
     /// Trail points: [x0, y0, x1, y1, ...] — includes current position as last point
     pub trail: Vec<f32>,
+    /// Zone polygon points: [x0, y0, x1, y1, ...] — smooth boundary for rendering
+    pub zone_polygon: Vec<f32>,
 }
 
 impl RenderBuffer {
@@ -12,6 +14,7 @@ impl RenderBuffer {
         Self {
             players: Vec::with_capacity(16),
             trail: Vec::with_capacity(256),
+            zone_polygon: Vec::with_capacity(256),
         }
     }
 }

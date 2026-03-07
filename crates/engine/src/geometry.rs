@@ -303,6 +303,39 @@ pub fn union_polygon_and_trail(
     None // Failed — return None, caller keeps old polygon
 }
 
+/// Find the first intersection of a directed line segment p→q with a polygon boundary.
+/// Returns (intersection_point, edge_index) closest to p, or None if no intersection.
+pub fn segment_polygon_intersection(
+    p: [f32; 2],
+    q: [f32; 2],
+    polygon: &[[f32; 2]],
+) -> Option<([f32; 2], usize)> {
+    let n = polygon.len();
+    if n < 3 {
+        return None;
+    }
+
+    let mut best: Option<([f32; 2], usize, f32)> = None;
+
+    for i in 0..n {
+        let a = polygon[i];
+        let b = polygon[(i + 1) % n];
+        if let Some(pt) = line_intersection(p, q, a, b) {
+            let dx = pt[0] - p[0];
+            let dy = pt[1] - p[1];
+            let dist_sq = dx * dx + dy * dy;
+            match &best {
+                Some((_, _, best_dist)) if *best_dist <= dist_sq => {}
+                _ => {
+                    best = Some((pt, i, dist_sq));
+                }
+            }
+        }
+    }
+
+    best.map(|(pt, idx, _)| (pt, idx))
+}
+
 /// Remove near-duplicate consecutive points from polygon.
 fn dedup_polygon(poly: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
     if poly.len() < 2 {

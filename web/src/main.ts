@@ -17,7 +17,7 @@ async function start() {
   const game = new Game();
 
   const canvas = document.getElementById("game") as HTMLCanvasElement;
-  const renderer = new Renderer(canvas, game.grid_size());
+  const renderer = new Renderer(canvas, game.grid_size(), game.cell_size());
   const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
   const joystick = new Joystick();
 
@@ -86,12 +86,23 @@ async function start() {
       renderer.updateTrail(null, 0);
     }
 
-    // Read grid cells when dirty (zone changed)
+    // Smooth zone polygon
+    if (game.zone_dirty()) {
+      const zPtr = game.zone_polygon_ptr();
+      const zLen = game.zone_polygon_len();
+      if (zLen >= 6) {
+        const zData = new Float32Array(memory.buffer, zPtr, zLen);
+        renderer.updateZonePolygon(zData, zLen / 2);
+      }
+    }
+
+    // Grid cells only
     if (game.grid_dirty()) {
       const gPtr = game.grid_cells_ptr();
       const gLen = game.grid_cells_len();
       const gridData = new Uint8Array(memory.buffer, gPtr, gLen);
-      renderer.updateZone(gridData);
+
+      renderer.updateZoneGrid(gridData);
     }
 
     followCam.update(renderer.player.position);
