@@ -161,6 +161,12 @@ impl GameEngine {
         self.player.outside_zone = false;
         self.grid_dirty = true;
         self.zone_dirty = true;
+        // Sync render buffer immediately: the dirty flags must be consumed by
+        // update_render_buffer() BEFORE the JS zone_dirty() getter clears them.
+        // If the caller returns early (as tick() does), and JS calls zone_dirty()
+        // before the next tick runs update_render_buffer(), the flag would be
+        // cleared while the buffer is still stale — permanently breaking the zone.
+        self.update_render_buffer();
     }
 
     fn maybe_add_trail_point(&mut self) {
