@@ -139,8 +139,6 @@ export class Renderer {
     // Zone polygon mesh
     const zoneMat = new THREE.MeshLambertMaterial({
       color,
-      transparent: true,
-      opacity: ZONE_OPACITY,
       side: THREE.DoubleSide,
     });
     const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
