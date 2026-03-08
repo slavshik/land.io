@@ -153,31 +153,75 @@ export class Renderer {
     const maxPts = this.maxTrailVerts / 2;
     const pts = Math.min(count, maxPts);
 
-    for (let i = 0; i < pts; i++) {
-      const x = data[i * 2];
-      const y = data[i * 2 + 1];
+    // Build trail points with virtual anchor inside zone + taper.
+    // 1. Anchor: CUBE_SIZE back from exit point (inside zone), zero width
+    // 2. Exit point (original first point): taper width
+    // 3. Taper point at CUBE_SIZE from exit: full width
+    // This hides the trail start inside the zone mesh.
+    const trailPts: { x: number; y: number; w: number }[] = [];
+
+    if (pts >= 2) {
+      const x0 = data[0], y0 = data[1]; // exit point
+      const x1 = data[2], y1 = data[3]; // next point (trail direction)
+
+      // Trail direction from exit point
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.sqrt(dx * dx + dy * dy);
+
+      if (len > 0.001) {
+        const nx = dx / len;
+        const ny = dy / len;
+
+        // Virtual anchor: CUBE_SIZE back into the zone (opposite of trail direction)
+        trailPts.push({ x: x0 - nx * CUBE_SIZE, y: y0 - ny * CUBE_SIZE, w: 0 });
+      }
+
+      // Exit point itself — full width (taper hidden inside zone)
+      trailPts.push({ x: x0, y: y0, w: hw });
+
+      // If first segment is long, inject full-width point at CUBE_SIZE from exit
+      if (len > CUBE_SIZE && len > 0.001) {
+        const t = CUBE_SIZE / len;
+        trailPts.push({ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, w: hw });
+      }
+
+      // All remaining original points at full width
+      for (let i = 1; i < pts; i++) {
+        trailPts.push({ x: data[i * 2], y: data[i * 2 + 1], w: hw });
+      }
+    } else if (pts === 1) {
+      trailPts.push({ x: data[0], y: data[1], w: 0 });
+    }
+
+    const totalPts = Math.min(trailPts.length, this.maxTrailVerts / 2);
+
+    for (let i = 0; i < totalPts; i++) {
+      const { x, y } = trailPts[i];
 
       // Perpendicular for ribbon width
       let nx = 0, nz = 0;
-      if (i < pts - 1) {
-        const dx = data[(i + 1) * 2] - x;
-        const dy = data[(i + 1) * 2 + 1] - y;
+      if (i < totalPts - 1) {
+        const dx = trailPts[i + 1].x - x;
+        const dy = trailPts[i + 1].y - y;
         const len = Math.sqrt(dx * dx + dy * dy);
         if (len > 0.001) { nx = -dy / len; nz = dx / len; }
       } else if (i > 0) {
-        const dx = x - data[(i - 1) * 2];
-        const dy = y - data[(i - 1) * 2 + 1];
+        const dx = x - trailPts[i - 1].x;
+        const dy = y - trailPts[i - 1].y;
         const len = Math.sqrt(dx * dx + dy * dy);
         if (len > 0.001) { nx = -dy / len; nz = dx / len; }
       }
 
+      const w = trailPts[i].w;
+
       const vi = i * 2 * 3;
       // Left vertex
-      pos[vi] = x + nx * hw; pos[vi + 1] = TRAIL_HEIGHT; pos[vi + 2] = y + nz * hw;
+      pos[vi] = x + nx * w; pos[vi + 1] = TRAIL_HEIGHT; pos[vi + 2] = y + nz * w;
       // Right vertex
-      pos[vi + 3] = x - nx * hw; pos[vi + 4] = TRAIL_HEIGHT; pos[vi + 5] = y - nz * hw;
+      pos[vi + 3] = x - nx * w; pos[vi + 4] = TRAIL_HEIGHT; pos[vi + 5] = y - nz * w;
 
-      if (i < pts - 1) {
+      if (i < totalPts - 1) {
         const ii = i * 6;
         const v = i * 2;
         idx[ii] = v; idx[ii + 1] = v + 1; idx[ii + 2] = v + 2;
@@ -187,7 +231,7 @@ export class Renderer {
 
     this.trailPositions.needsUpdate = true;
     this.trailIndex.needsUpdate = true;
-    this.trailMesh.geometry.setDrawRange(0, (pts - 1) * 6);
+    this.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
   }
 
   /**
