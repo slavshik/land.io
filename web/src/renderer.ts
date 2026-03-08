@@ -22,6 +22,8 @@ export class Renderer {
   private trailVertCount = 0;
   // 2 verts per trail point × up to 2048 points (MAX_TRAIL_LENGTH / TRAIL_SAMPLE_DIST ≈ 1667)
   private readonly maxTrailVerts = 4096;
+  // Pre-allocated scratch buffer for taper points [x, y, w] — avoids per-frame GC
+  private taperScratch = new Float32Array((4096 / 2 + 2) * 3);
   private readonly gridSize: number;
 
   // Zone smooth polygon mesh
@@ -153,18 +155,16 @@ export class Renderer {
     const maxPts = this.maxTrailVerts / 2;
     const pts = Math.min(count, maxPts);
 
-    // Build trail points with virtual anchor inside zone + taper.
-    // 1. Anchor: CUBE_SIZE back from exit point (inside zone), zero width
-    // 2. Exit point (original first point): taper width
-    // 3. Taper point at CUBE_SIZE from exit: full width
-    // This hides the trail start inside the zone mesh.
-    const trailPts: { x: number; y: number; w: number }[] = [];
+    // Taper: trail starts with a virtual anchor inside the zone (zero width),
+    // widens to full width at the exit point. Hides the zone-trail seam.
+    // Uses a pre-allocated scratch buffer to avoid per-frame GC pressure.
+    // Layout: [x, y, w] per point, max capacity = maxPts + 2 (anchor + taper inject)
+    let taperCount = 0;
+    const taperBuf = this.taperScratch;
 
     if (pts >= 2) {
-      const x0 = data[0], y0 = data[1]; // exit point
-      const x1 = data[2], y1 = data[3]; // next point (trail direction)
-
-      // Trail direction from exit point
+      const x0 = data[0], y0 = data[1];
+      const x1 = data[2], y1 = data[3];
       const dx = x1 - x0;
       const dy = y1 - y0;
       const len = Math.sqrt(dx * dx + dy * dy);
@@ -172,54 +172,60 @@ export class Renderer {
       if (len > 0.001) {
         const nx = dx / len;
         const ny = dy / len;
-
-        // Virtual anchor: CUBE_SIZE back into the zone (opposite of trail direction)
-        trailPts.push({ x: x0 - nx * CUBE_SIZE, y: y0 - ny * CUBE_SIZE, w: 0 });
+        // Anchor: CUBE_SIZE back from exit point into zone, zero width
+        const ai = taperCount * 3;
+        taperBuf[ai] = x0 - nx * CUBE_SIZE; taperBuf[ai + 1] = y0 - ny * CUBE_SIZE; taperBuf[ai + 2] = 0;
+        taperCount++;
       }
 
-      // Exit point itself — full width (taper hidden inside zone)
-      trailPts.push({ x: x0, y: y0, w: hw });
+      // Exit point at full width
+      const ei = taperCount * 3;
+      taperBuf[ei] = x0; taperBuf[ei + 1] = y0; taperBuf[ei + 2] = hw;
+      taperCount++;
 
-      // If first segment is long, inject full-width point at CUBE_SIZE from exit
-      if (len > CUBE_SIZE && len > 0.001) {
+      if (len > CUBE_SIZE) {
         const t = CUBE_SIZE / len;
-        trailPts.push({ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, w: hw });
+        const ti = taperCount * 3;
+        taperBuf[ti] = x0 + dx * t; taperBuf[ti + 1] = y0 + dy * t; taperBuf[ti + 2] = hw;
+        taperCount++;
       }
 
-      // All remaining original points at full width
       for (let i = 1; i < pts; i++) {
-        trailPts.push({ x: data[i * 2], y: data[i * 2 + 1], w: hw });
+        const si = taperCount * 3;
+        taperBuf[si] = data[i * 2]; taperBuf[si + 1] = data[i * 2 + 1]; taperBuf[si + 2] = hw;
+        taperCount++;
       }
     } else if (pts === 1) {
-      trailPts.push({ x: data[0], y: data[1], w: 0 });
+      taperBuf[0] = data[0]; taperBuf[1] = data[1]; taperBuf[2] = 0;
+      taperCount = 1;
     }
 
-    const totalPts = Math.min(trailPts.length, this.maxTrailVerts / 2);
+    const totalPts = Math.min(taperCount, this.maxTrailVerts / 2);
 
     for (let i = 0; i < totalPts; i++) {
-      const { x, y } = trailPts[i];
+      const bi = i * 3;
+      const x = taperBuf[bi], y = taperBuf[bi + 1];
 
-      // Perpendicular for ribbon width
-      let nx = 0, nz = 0;
+      let pnx = 0, pnz = 0;
       if (i < totalPts - 1) {
-        const dx = trailPts[i + 1].x - x;
-        const dy = trailPts[i + 1].y - y;
+        const ni = (i + 1) * 3;
+        const dx = taperBuf[ni] - x;
+        const dy = taperBuf[ni + 1] - y;
         const len = Math.sqrt(dx * dx + dy * dy);
-        if (len > 0.001) { nx = -dy / len; nz = dx / len; }
+        if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
       } else if (i > 0) {
-        const dx = x - trailPts[i - 1].x;
-        const dy = y - trailPts[i - 1].y;
+        const pi = (i - 1) * 3;
+        const dx = x - taperBuf[pi];
+        const dy = y - taperBuf[pi + 1];
         const len = Math.sqrt(dx * dx + dy * dy);
-        if (len > 0.001) { nx = -dy / len; nz = dx / len; }
+        if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
       }
 
-      const w = trailPts[i].w;
+      const w = taperBuf[bi + 2];
 
       const vi = i * 2 * 3;
-      // Left vertex
-      pos[vi] = x + nx * w; pos[vi + 1] = TRAIL_HEIGHT; pos[vi + 2] = y + nz * w;
-      // Right vertex
-      pos[vi + 3] = x - nx * w; pos[vi + 4] = TRAIL_HEIGHT; pos[vi + 5] = y - nz * w;
+      pos[vi] = x + pnx * w; pos[vi + 1] = TRAIL_HEIGHT; pos[vi + 2] = y + pnz * w;
+      pos[vi + 3] = x - pnx * w; pos[vi + 4] = TRAIL_HEIGHT; pos[vi + 5] = y - pnz * w;
 
       if (i < totalPts - 1) {
         const ii = i * 6;
