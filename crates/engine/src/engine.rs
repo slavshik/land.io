@@ -133,6 +133,8 @@ impl GameEngine {
                     [new_x, new_y],
                     &self.player_zone.points,
                 );
+                // Anchor inside the zone so the rendered trail overlaps the zone edge
+                self.player.trail.set_anchor(prev_x, prev_y);
                 if let Some((pt, _)) = exit_point {
                     self.player.trail.start(pt[0], pt[1]);
                 } else {

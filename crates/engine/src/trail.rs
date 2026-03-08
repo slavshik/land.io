@@ -8,6 +8,9 @@ pub struct Trail {
     /// the live segment from the last waypoint to the current position).
     /// Maintained incrementally so `length()` is O(1).
     cumulative_length: f32,
+    /// Render-only anchor point inside the zone, prepended in write_to_buffer
+    /// to close the visual gap between trail and zone polygon.
+    anchor: Option<(f32, f32)>,
 }
 
 impl Trail {
@@ -15,12 +18,14 @@ impl Trail {
         Self {
             points: Vec::with_capacity(64),
             cumulative_length: 0.0,
+            anchor: None,
         }
     }
 
     pub fn clear(&mut self) {
         self.points.clear();
         self.cumulative_length = 0.0;
+        self.anchor = None;
     }
 
     pub fn is_empty(&self) -> bool {
@@ -32,6 +37,14 @@ impl Trail {
         self.points.clear();
         self.cumulative_length = 0.0;
         self.points.push((x, y));
+        // anchor is set externally before start(); don't clear it here
+    }
+
+    /// Set a render-only anchor point inside the zone.
+    /// Prepended before trail points in write_to_buffer to close the
+    /// visual gap between trail ribbon and zone polygon.
+    pub fn set_anchor(&mut self, x: f32, y: f32) {
+        self.anchor = Some((x, y));
     }
 
     /// Add a waypoint. If the new point is collinear with the last two,
@@ -98,6 +111,11 @@ impl Trail {
     /// Format: [x0, y0, x1, y1, ..., cur_x, cur_y]
     pub fn write_to_buffer(&self, cur_x: f32, cur_y: f32, buf: &mut Vec<f32>) {
         buf.clear();
+        // Prepend anchor (inside-zone point) to close visual gap
+        if let Some((ax, ay)) = self.anchor {
+            buf.push(ax);
+            buf.push(ay);
+        }
         for &(x, y) in &self.points {
             buf.push(x);
             buf.push(y);
