@@ -163,8 +163,7 @@ export class Renderer {
     const taperBuf = this.taperScratch;
 
     if (pts >= 2) {
-      const x0 = data[0], y0 = data[1];
-      const x1 = data[2], y1 = data[3];
+      const [x0, y0, x1, y1] = data;
       const dx = x1 - x0;
       const dy = y1 - y0;
       const len = Math.sqrt(dx * dx + dy * dy);
