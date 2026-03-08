@@ -22,6 +22,8 @@ export class Renderer {
   private trailVertCount = 0;
   // 2 verts per trail point × up to 2048 points (MAX_TRAIL_LENGTH / TRAIL_SAMPLE_DIST ≈ 1667)
   private readonly maxTrailVerts = 4096;
+  // Pre-allocated scratch buffer for taper points [x, y, w] — avoids per-frame GC
+  private taperScratch = new Float32Array((4096 / 2 + 2) * 3);
   private readonly gridSize: number;
 
   // Zone smooth polygon mesh
@@ -153,31 +155,78 @@ export class Renderer {
     const maxPts = this.maxTrailVerts / 2;
     const pts = Math.min(count, maxPts);
 
-    for (let i = 0; i < pts; i++) {
-      const x = data[i * 2];
-      const y = data[i * 2 + 1];
+    // Taper: trail starts with a virtual anchor inside the zone (zero width),
+    // widens to full width at the exit point. Hides the zone-trail seam.
+    // Uses a pre-allocated scratch buffer to avoid per-frame GC pressure.
+    // Layout: [x, y, w] per point, max capacity = maxPts + 2 (anchor + taper inject)
+    let taperCount = 0;
+    const taperBuf = this.taperScratch;
 
-      // Perpendicular for ribbon width
-      let nx = 0, nz = 0;
-      if (i < pts - 1) {
-        const dx = data[(i + 1) * 2] - x;
-        const dy = data[(i + 1) * 2 + 1] - y;
-        const len = Math.sqrt(dx * dx + dy * dy);
-        if (len > 0.001) { nx = -dy / len; nz = dx / len; }
-      } else if (i > 0) {
-        const dx = x - data[(i - 1) * 2];
-        const dy = y - data[(i - 1) * 2 + 1];
-        const len = Math.sqrt(dx * dx + dy * dy);
-        if (len > 0.001) { nx = -dy / len; nz = dx / len; }
+    if (pts >= 2) {
+      const [x0, y0, x1, y1] = data;
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.sqrt(dx * dx + dy * dy);
+
+      if (len > 0.001) {
+        const nx = dx / len;
+        const ny = dy / len;
+        // Anchor: CUBE_SIZE back from exit point into zone, zero width
+        const ai = taperCount * 3;
+        taperBuf[ai] = x0 - nx * CUBE_SIZE; taperBuf[ai + 1] = y0 - ny * CUBE_SIZE; taperBuf[ai + 2] = 0;
+        taperCount++;
       }
 
-      const vi = i * 2 * 3;
-      // Left vertex
-      pos[vi] = x + nx * hw; pos[vi + 1] = TRAIL_HEIGHT; pos[vi + 2] = y + nz * hw;
-      // Right vertex
-      pos[vi + 3] = x - nx * hw; pos[vi + 4] = TRAIL_HEIGHT; pos[vi + 5] = y - nz * hw;
+      // Exit point at full width
+      const ei = taperCount * 3;
+      taperBuf[ei] = x0; taperBuf[ei + 1] = y0; taperBuf[ei + 2] = hw;
+      taperCount++;
 
-      if (i < pts - 1) {
+      if (len > CUBE_SIZE) {
+        const t = CUBE_SIZE / len;
+        const ti = taperCount * 3;
+        taperBuf[ti] = x0 + dx * t; taperBuf[ti + 1] = y0 + dy * t; taperBuf[ti + 2] = hw;
+        taperCount++;
+      }
+
+      for (let i = 1; i < pts; i++) {
+        const si = taperCount * 3;
+        taperBuf[si] = data[i * 2]; taperBuf[si + 1] = data[i * 2 + 1]; taperBuf[si + 2] = hw;
+        taperCount++;
+      }
+    } else if (pts === 1) {
+      taperBuf[0] = data[0]; taperBuf[1] = data[1]; taperBuf[2] = 0;
+      taperCount = 1;
+    }
+
+    const totalPts = Math.min(taperCount, this.maxTrailVerts / 2);
+
+    for (let i = 0; i < totalPts; i++) {
+      const bi = i * 3;
+      const x = taperBuf[bi], y = taperBuf[bi + 1];
+
+      let pnx = 0, pnz = 0;
+      if (i < totalPts - 1) {
+        const ni = (i + 1) * 3;
+        const dx = taperBuf[ni] - x;
+        const dy = taperBuf[ni + 1] - y;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
+      } else if (i > 0) {
+        const pi = (i - 1) * 3;
+        const dx = x - taperBuf[pi];
+        const dy = y - taperBuf[pi + 1];
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
+      }
+
+      const w = taperBuf[bi + 2];
+
+      const vi = i * 2 * 3;
+      pos[vi] = x + pnx * w; pos[vi + 1] = TRAIL_HEIGHT; pos[vi + 2] = y + pnz * w;
+      pos[vi + 3] = x - pnx * w; pos[vi + 4] = TRAIL_HEIGHT; pos[vi + 5] = y - pnz * w;
+
+      if (i < totalPts - 1) {
         const ii = i * 6;
         const v = i * 2;
         idx[ii] = v; idx[ii + 1] = v + 1; idx[ii + 2] = v + 2;
@@ -187,7 +236,7 @@ export class Renderer {
 
     this.trailPositions.needsUpdate = true;
     this.trailIndex.needsUpdate = true;
-    this.trailMesh.geometry.setDrawRange(0, (pts - 1) * 6);
+    this.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
   }
 
   /**

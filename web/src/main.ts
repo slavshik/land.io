@@ -60,10 +60,8 @@ async function start() {
     const pLen = game.player_len();
     if (pLen >= 4) {
       const pData = new Float32Array(memory.buffer, pPtr, pLen);
-      const px = pData[0];
-      const py = pData[1];
-      const angle = pData[2];
-      const isAlive = pData[3] > 0;
+      const [px, py, angle, aliveFlag] = pData;
+      const isAlive = aliveFlag > 0;
 
       // Rust 2D (x, y) → Three.js (x, 0.5, y)
       renderer.player.position.set(px, 0.5, py);
