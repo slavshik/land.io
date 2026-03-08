@@ -1,4 +1,5 @@
 mod cell;
+mod colors;
 mod engine;
 mod geometry;
 mod grid;
@@ -25,7 +26,7 @@ impl Game {
         }
     }
 
-    /// Set target angle in radians (from joystick atan2). Starts movement on first call.
+    /// Set target angle in radians (from joystick atan2). Applies to human player (index 0).
     pub fn set_target_angle(&mut self, angle: f32) {
         self.engine.set_target_angle(angle);
     }
@@ -35,14 +36,32 @@ impl Game {
         self.engine.tick(dt);
     }
 
-    /// Respawn the player after death
+    /// Respawn the human player after death
     pub fn respawn(&mut self) {
         self.engine.respawn();
     }
 
-    /// Is the player alive?
+    /// Is the human player alive?
     pub fn is_alive(&self) -> bool {
-        self.engine.player.alive
+        self.engine
+            .players
+            .first()
+            .map_or(false, |p| p.alive)
+    }
+
+    /// Add a bot player. Returns the player ID (1-based).
+    pub fn add_bot(&mut self) -> u8 {
+        self.engine.add_bot()
+    }
+
+    /// Remove a player by ID. Clears their zone from the grid.
+    pub fn remove_player(&mut self, id: u8) {
+        self.engine.remove_player(id);
+    }
+
+    /// Number of active players (human + bots).
+    pub fn player_count(&self) -> u8 {
+        self.engine.player_count()
     }
 
     /// Has the grid changed since last check?
@@ -54,31 +73,52 @@ impl Game {
         dirty
     }
 
-    /// Has the zone polygon changed since last check?
-    pub fn zone_dirty(&mut self) -> bool {
-        let dirty = self.engine.zone_dirty;
-        if dirty {
-            self.engine.zone_dirty = false;
-        }
-        dirty
+    /// Has a player's zone polygon changed since last check?
+    /// Takes player index (0-based).
+    pub fn zone_dirty(&mut self, idx: u32) -> bool {
+        self.engine.consume_zone_dirty(idx as usize)
+    }
+
+    /// Get the color for a player ID (1-based). Returns 0xRRGGBB.
+    pub fn player_color(&self, id: u8) -> u32 {
+        colors::player_color(id)
+    }
+
+    /// Number of floats per player in the players buffer.
+    pub fn player_stride(&self) -> u32 {
+        self.engine.player_stride() as u32
     }
 
     // --- Shared memory pointers for zero-copy JS reads ---
 
-    pub fn player_ptr(&self) -> *const f32 {
-        self.engine.player_ptr()
+    /// Pointer to all-players buffer: [x, y, angle, alive, id, ...] (player_stride floats per player)
+    pub fn players_ptr(&self) -> *const f32 {
+        self.engine.players_ptr()
     }
 
-    pub fn player_len(&self) -> u32 {
-        self.engine.player_len() as u32
+    /// Length of all-players buffer in floats.
+    pub fn players_len(&self) -> u32 {
+        self.engine.players_len() as u32
     }
 
-    pub fn trail_ptr(&self) -> *const f32 {
-        self.engine.trail_ptr()
+    /// Pointer to trail buffer for player at index (0-based).
+    pub fn trail_ptr(&self, idx: u32) -> *const f32 {
+        self.engine.trail_ptr(idx as usize)
     }
 
-    pub fn trail_len(&self) -> u32 {
-        self.engine.trail_len() as u32
+    /// Length of trail buffer for player at index (0-based).
+    pub fn trail_len(&self, idx: u32) -> u32 {
+        self.engine.trail_len(idx as usize) as u32
+    }
+
+    /// Pointer to zone polygon buffer for player at index (0-based).
+    pub fn zone_polygon_ptr(&self, idx: u32) -> *const f32 {
+        self.engine.zone_polygon_ptr(idx as usize)
+    }
+
+    /// Length of zone polygon buffer for player at index (0-based).
+    pub fn zone_polygon_len(&self, idx: u32) -> u32 {
+        self.engine.zone_polygon_len(idx as usize) as u32
     }
 
     pub fn grid_cells_ptr(&self) -> *const u8 {
@@ -95,13 +135,5 @@ impl Game {
 
     pub fn cell_size(&self) -> f32 {
         self.engine.grid.cell_size
-    }
-
-    pub fn zone_polygon_ptr(&self) -> *const f32 {
-        self.engine.zone_polygon_ptr()
-    }
-
-    pub fn zone_polygon_len(&self) -> u32 {
-        self.engine.zone_polygon_len() as u32
     }
 }
