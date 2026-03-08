@@ -5,6 +5,7 @@ import { FollowCamera } from "./camera";
 import { Joystick } from "./input";
 
 const RESPAWN_DELAY = 1.0; // seconds
+const NUM_BOTS = 3;
 
 // Prevent pull-to-refresh / pull-to-close in Telegram WebView
 document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
@@ -21,6 +22,12 @@ async function start() {
   const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
   const joystick = new Joystick();
 
+  // Spawn bots
+  for (let i = 0; i < NUM_BOTS; i++) {
+    game.add_bot();
+  }
+
+  const stride = game.player_stride();
   const timer = new THREE.Timer();
   let respawnTimer = -1;
 
@@ -45,9 +52,6 @@ async function start() {
       const jx = joystick.direction.x;
       const jy = joystick.direction.y;
       if (jx !== 0 || jy !== 0) {
-        // Joystick: x=screen right, y=screen down
-        // Camera looks along +Z, so screen-up = +Z = Rust +Y
-        // Negate jy so screen-down → Rust -Y → Three.js -Z → visually down
         const angle = Math.atan2(-jy, -jx);
         game.set_target_angle(angle);
       }
@@ -55,55 +59,64 @@ async function start() {
       game.tick(dt);
     }
 
-    // Read player data from WASM shared memory: [x, y, angle, alive]
-    const pPtr = game.player_ptr();
-    const pLen = game.player_len();
-    if (pLen >= 4) {
+    // Read all players from WASM shared memory
+    const pCount = game.player_count();
+    const pPtr = game.players_ptr();
+    const pLen = game.players_len();
+
+    if (pLen > 0) {
       const pData = new Float32Array(memory.buffer, pPtr, pLen);
-      const [px, py, angle, aliveFlag] = pData;
-      const isAlive = aliveFlag > 0;
 
-      // Rust 2D (x, y) → Three.js (x, 0.5, y)
-      renderer.player.position.set(px, 0.5, py);
-      renderer.player.visible = isAlive;
+      // Ensure visuals exist for all players
+      for (let i = 0; i < pCount; i++) {
+        const id = pData[i * stride + 4];
+        const color = game.player_color(id);
+        renderer.ensurePlayer(id, color);
+      }
 
-      // Rust forward: (cos(angle), sin(angle)) in Rust XY
-      // Mapped to Three.js: X = cos(angle), Z = sin(angle)
-      // But movement is negated (-jx, -jy), so actual screen direction is (-cos, -sin)
-      // Three.js rotation.y: 0 = facing +Z, rotates clockwise
-      renderer.player.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
-    }
+      // Update all cubes
+      renderer.updatePlayers(pData, pCount, stride);
 
-    // Read trail data from WASM shared memory
-    const tPtr = game.trail_ptr();
-    const tLen = game.trail_len();
-    if (tLen >= 4) {
-      const tData = new Float32Array(memory.buffer, tPtr, tLen);
-      renderer.updateTrail(tData, tLen / 2);
-    } else {
-      renderer.updateTrail(null, 0);
-    }
+      // Update trails and zones per player
+      for (let i = 0; i < pCount; i++) {
+        const id = pData[i * stride + 4];
+        const color = game.player_color(id);
 
-    // Smooth zone polygon
-    if (game.zone_dirty()) {
-      const zPtr = game.zone_polygon_ptr();
-      const zLen = game.zone_polygon_len();
-      if (zLen >= 6) {
-        const zData = new Float32Array(memory.buffer, zPtr, zLen);
-        renderer.updateZonePolygon(zData, zLen / 2);
+        // Trail
+        const tPtr = game.trail_ptr(i);
+        const tLen = game.trail_len(i);
+        if (tLen >= 4) {
+          const tData = new Float32Array(memory.buffer, tPtr, tLen);
+          renderer.updateTrail(id, tData, tLen / 2);
+        } else {
+          renderer.updateTrail(id, null, 0);
+        }
+
+        // Zone polygon
+        if (game.zone_dirty(i)) {
+          const zPtr = game.zone_polygon_ptr(i);
+          const zLen = game.zone_polygon_len(i);
+          if (zLen >= 6) {
+            const zData = new Float32Array(memory.buffer, zPtr, zLen);
+            renderer.updateZonePolygon(id, zData, zLen / 2, color);
+          }
+        }
       }
     }
 
-    // Grid cells only
+    // Grid cells
     if (game.grid_dirty()) {
       const gPtr = game.grid_cells_ptr();
       const gLen = game.grid_cells_len();
       const gridData = new Uint8Array(memory.buffer, gPtr, gLen);
-
       renderer.updateZoneGrid(gridData);
     }
 
-    followCam.update(renderer.player.position);
+    // Camera follows human player (id=1, first player)
+    const humanPos = renderer.getPlayerPosition(1);
+    if (humanPos) {
+      followCam.update(humanPos);
+    }
     renderer.render(followCam.camera);
   }
 

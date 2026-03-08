@@ -1,34 +1,30 @@
 import * as THREE from "three";
 
 const FIELD_COLOR = 0x2a2a4a;
-const GRID_COLOR = 0x3a3a5a;
 const CUBE_SIZE = 1.0;
-const CUBE_COLOR = 0xe94560;
 const CUBE_Y = 0.5;
-const TRAIL_COLOR = CUBE_COLOR;
 const TRAIL_HEIGHT = 0.05;
-const ZONE_HEIGHT = 0.75; // 3/4 of player height (head peeks out)
-const ZONE_COLOR = 0xe94560;
+const ZONE_HEIGHT = 0.75;
 const ZONE_OPACITY = 0.35;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
+
+interface PlayerVisuals {
+  cube: THREE.Mesh;
+  trailMesh: THREE.Mesh;
+  trailPositions: THREE.BufferAttribute;
+  trailIndex: THREE.BufferAttribute;
+  taperScratch: Float32Array;
+  zoneMesh: THREE.Mesh;
+  color: number;
+}
+
+const MAX_TRAIL_VERTS = 4096;
 
 export class Renderer {
   readonly scene: THREE.Scene;
   readonly renderer: THREE.WebGLRenderer;
-  readonly player: THREE.Mesh;
-  private trailMesh: THREE.Mesh;
-  private trailPositions: THREE.BufferAttribute;
-  private trailIndex: THREE.BufferAttribute;
-  private trailVertCount = 0;
-  // 2 verts per trail point × up to 2048 points (MAX_TRAIL_LENGTH / TRAIL_SAMPLE_DIST ≈ 1667)
-  private readonly maxTrailVerts = 4096;
-  // Pre-allocated scratch buffer for taper points [x, y, w] — avoids per-frame GC
-  private taperScratch = new Float32Array((4096 / 2 + 2) * 3);
+  private playerVisuals: Map<number, PlayerVisuals> = new Map();
   private readonly gridSize: number;
-
-  // Zone smooth polygon mesh
-  private zonePolyMesh: THREE.Mesh;
-  private zonePolyMat: THREE.MeshLambertMaterial;
 
   // Zone grid cell instances (debug overlay)
   private zoneGridMesh: THREE.InstancedMesh;
@@ -76,45 +72,6 @@ export class Renderer {
     gridCoarse.position.y = 0.015;
     this.scene.add(gridCoarse);
 
-    // Player cube
-    const cubeGeo = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
-    const cubeMat = new THREE.MeshLambertMaterial({ color: CUBE_COLOR });
-    this.player = new THREE.Mesh(cubeGeo, cubeMat);
-    this.player.position.y = CUBE_Y;
-    this.scene.add(this.player);
-
-    // Pre-allocate trail mesh with max buffer size
-    const trailGeo = new THREE.BufferGeometry();
-    this.trailPositions = new THREE.BufferAttribute(
-      new Float32Array(this.maxTrailVerts * 3), 3
-    );
-    this.trailPositions.setUsage(THREE.DynamicDrawUsage);
-    trailGeo.setAttribute("position", this.trailPositions);
-
-    this.trailIndex = new THREE.BufferAttribute(
-      new Uint16Array((this.maxTrailVerts / 2) * 6), 1
-    );
-    this.trailIndex.setUsage(THREE.DynamicDrawUsage);
-    trailGeo.setIndex(this.trailIndex);
-
-    const trailMat = new THREE.MeshLambertMaterial({
-      color: TRAIL_COLOR,
-      side: THREE.DoubleSide,
-    });
-    this.trailMesh = new THREE.Mesh(trailGeo, trailMat);
-    this.trailMesh.frustumCulled = false;
-    this.scene.add(this.trailMesh);
-
-    // Zone smooth polygon
-    this.zonePolyMat = new THREE.MeshLambertMaterial({
-      color: ZONE_COLOR,
-      side: THREE.DoubleSide,
-    });
-    this.zonePolyMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.zonePolyMat);
-    this.zonePolyMesh.position.y = 0;
-    this.zonePolyMesh.frustumCulled = false;
-    this.scene.add(this.zonePolyMesh);
-
     // Zone territory — instanced grid cells (debug overlay)
     const maxZoneCells = gridSize * gridSize;
     const zoneGridGeo = new THREE.PlaneGeometry(cellSize, cellSize);
@@ -138,29 +95,129 @@ export class Renderer {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
+  ensurePlayer(id: number, color: number): PlayerVisuals {
+    let vis = this.playerVisuals.get(id);
+    if (vis) {
+      if (vis.color !== color) {
+        (vis.cube.material as THREE.MeshLambertMaterial).color.set(color);
+        (vis.trailMesh.material as THREE.MeshLambertMaterial).color.set(color);
+        (vis.zoneMesh.material as THREE.MeshLambertMaterial).color.set(color);
+        vis.color = color;
+      }
+      return vis;
+    }
+
+    // Player cube
+    const cubeGeo = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+    const cubeMat = new THREE.MeshLambertMaterial({ color });
+    const cube = new THREE.Mesh(cubeGeo, cubeMat);
+    cube.position.y = CUBE_Y;
+    this.scene.add(cube);
+
+    // Trail mesh
+    const trailGeo = new THREE.BufferGeometry();
+    const trailPositions = new THREE.BufferAttribute(
+      new Float32Array(MAX_TRAIL_VERTS * 3), 3
+    );
+    trailPositions.setUsage(THREE.DynamicDrawUsage);
+    trailGeo.setAttribute("position", trailPositions);
+
+    const trailIndex = new THREE.BufferAttribute(
+      new Uint16Array((MAX_TRAIL_VERTS / 2) * 6), 1
+    );
+    trailIndex.setUsage(THREE.DynamicDrawUsage);
+    trailGeo.setIndex(trailIndex);
+
+    const trailMat = new THREE.MeshLambertMaterial({
+      color,
+      side: THREE.DoubleSide,
+    });
+    const trailMesh = new THREE.Mesh(trailGeo, trailMat);
+    trailMesh.frustumCulled = false;
+    this.scene.add(trailMesh);
+
+    // Zone polygon mesh
+    const zoneMat = new THREE.MeshLambertMaterial({
+      color,
+      transparent: true,
+      opacity: ZONE_OPACITY,
+      side: THREE.DoubleSide,
+    });
+    const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
+    zoneMesh.position.y = 0;
+    zoneMesh.frustumCulled = false;
+    this.scene.add(zoneMesh);
+
+    const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
+
+    vis = { cube, trailMesh, trailPositions, trailIndex, taperScratch, zoneMesh, color };
+    this.playerVisuals.set(id, vis);
+    return vis;
+  }
+
+  removePlayer(id: number) {
+    const vis = this.playerVisuals.get(id);
+    if (!vis) return;
+
+    this.scene.remove(vis.cube);
+    vis.cube.geometry.dispose();
+    (vis.cube.material as THREE.Material).dispose();
+
+    this.scene.remove(vis.trailMesh);
+    vis.trailMesh.geometry.dispose();
+    (vis.trailMesh.material as THREE.Material).dispose();
+
+    this.scene.remove(vis.zoneMesh);
+    vis.zoneMesh.geometry.dispose();
+    (vis.zoneMesh.material as THREE.Material).dispose();
+
+    this.playerVisuals.delete(id);
+  }
+
   /**
-   * Update trail mesh from flat f32 array of 2D points.
-   * Updates pre-allocated buffers in-place (no alloc, no flicker).
+   * Update all player cubes from the flat players buffer.
+   * Layout per player: [x, y, angle, alive, id] (stride floats).
    */
-  updateTrail(data: Float32Array | null, count: number) {
+  updatePlayers(data: Float32Array, count: number, stride: number) {
+    for (let i = 0; i < count; i++) {
+      const off = i * stride;
+      const px = data[off];
+      const py = data[off + 1];
+      const angle = data[off + 2];
+      const alive = data[off + 3] > 0;
+      const id = data[off + 4];
+
+      const vis = this.playerVisuals.get(id);
+      if (!vis) continue;
+
+      vis.cube.position.set(px, CUBE_Y, py);
+      vis.cube.visible = alive;
+      vis.cube.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
+    }
+  }
+
+  /**
+   * Update trail mesh for a specific player.
+   * Same taper logic as before, but per player with their color.
+   */
+  updateTrail(id: number, data: Float32Array | null, count: number) {
+    const vis = this.playerVisuals.get(id);
+    if (!vis) return;
+
     if (!data || count < 2) {
-      this.trailMesh.geometry.setDrawRange(0, 0);
+      vis.trailMesh.geometry.setDrawRange(0, 0);
       return;
     }
 
     const TRAIL_WIDTH = CUBE_SIZE;
     const hw = TRAIL_WIDTH * 0.5;
-    const pos = this.trailPositions.array as Float32Array;
-    const idx = this.trailIndex.array as Uint16Array;
-    const maxPts = this.maxTrailVerts / 2;
+    const pos = vis.trailPositions.array as Float32Array;
+    const idx = vis.trailIndex.array as Uint16Array;
+    const maxPts = MAX_TRAIL_VERTS / 2;
     const pts = Math.min(count, maxPts);
 
-    // Taper: trail starts with a virtual anchor inside the zone (zero width),
-    // widens to full width at the exit point. Hides the zone-trail seam.
-    // Uses a pre-allocated scratch buffer to avoid per-frame GC pressure.
-    // Layout: [x, y, w] per point, max capacity = maxPts + 2 (anchor + taper inject)
     let taperCount = 0;
-    const taperBuf = this.taperScratch;
+    const taperBuf = vis.taperScratch;
 
     if (pts >= 2) {
       const [x0, y0, x1, y1] = data;
@@ -171,13 +228,11 @@ export class Renderer {
       if (len > 0.001) {
         const nx = dx / len;
         const ny = dy / len;
-        // Anchor: CUBE_SIZE back from exit point into zone, zero width
         const ai = taperCount * 3;
         taperBuf[ai] = x0 - nx * CUBE_SIZE; taperBuf[ai + 1] = y0 - ny * CUBE_SIZE; taperBuf[ai + 2] = 0;
         taperCount++;
       }
 
-      // Exit point at full width
       const ei = taperCount * 3;
       taperBuf[ei] = x0; taperBuf[ei + 1] = y0; taperBuf[ei + 2] = hw;
       taperCount++;
@@ -199,7 +254,7 @@ export class Renderer {
       taperCount = 1;
     }
 
-    const totalPts = Math.min(taperCount, this.maxTrailVerts / 2);
+    const totalPts = Math.min(taperCount, MAX_TRAIL_VERTS / 2);
 
     for (let i = 0; i < totalPts; i++) {
       const bi = i * 3;
@@ -234,28 +289,26 @@ export class Renderer {
       }
     }
 
-    this.trailPositions.needsUpdate = true;
-    this.trailIndex.needsUpdate = true;
-    this.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
+    vis.trailPositions.needsUpdate = true;
+    vis.trailIndex.needsUpdate = true;
+    vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
   }
 
   /**
-   * Update zone territory from grid cell data (fallback/debug).
-   * gridData is a Uint8Array of gridSize*gridSize, value = owner_id (0=free).
+   * Update zone polygon for a specific player.
    */
-  updateZonePolygon(data: Float32Array, pointCount: number) {
-    // Dispose old geometry
-    this.zonePolyMesh.geometry.dispose();
+  updateZonePolygon(id: number, data: Float32Array, pointCount: number, color: number) {
+    const vis = this.playerVisuals.get(id);
+    if (!vis) return;
+
+    vis.zoneMesh.geometry.dispose();
 
     if (pointCount < 3) {
-      this.zonePolyMesh.geometry = new THREE.BufferGeometry();
+      vis.zoneMesh.geometry = new THREE.BufferGeometry();
       return;
     }
 
-    // Build THREE.Shape from 2D polygon points
-    // Rust coords: (x, y) → Three.js Shape: (x, y), then rotated to XZ ground plane
     const shape = new THREE.Shape();
-    // Negate Y: Rust Y → Three.js Z, but rotateX(-PI/2) flips Y→-Z, so negate to compensate
     shape.moveTo(data[0], -data[1]);
     for (let i = 1; i < pointCount; i++) {
       shape.lineTo(data[i * 2], -data[i * 2 + 1]);
@@ -267,13 +320,17 @@ export class Renderer {
       bevelEnabled: false,
     });
     geo.rotateX(-Math.PI / 2);
-    // Compute actual bounds and place on ground
     geo.computeBoundingBox();
     const minY = geo.boundingBox!.min.y;
-    geo.translate(0, -minY, 0); // base at y=0, top at y=ZONE_HEIGHT
+    geo.translate(0, -minY, 0);
 
-    this.zonePolyMesh.geometry = geo;
-    this.zonePolyMesh.position.y = 0;
+    vis.zoneMesh.geometry = geo;
+    vis.zoneMesh.position.y = 0;
+
+    // Update color if changed
+    if (vis.color !== color) {
+      (vis.zoneMesh.material as THREE.MeshLambertMaterial).color.set(color);
+    }
   }
 
   updateZoneGrid(gridData: Uint8Array) {
@@ -297,6 +354,12 @@ export class Renderer {
 
     this.zoneGridMesh.count = count;
     this.zoneGridMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  getPlayerPosition(id: number): THREE.Vector3 | null {
+    const vis = this.playerVisuals.get(id);
+    if (!vis || !vis.cube.visible) return null;
+    return vis.cube.position;
   }
 
   render(camera: THREE.Camera) {
