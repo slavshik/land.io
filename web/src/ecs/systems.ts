@@ -78,8 +78,11 @@ export function zoneSyncSystem(
         const zData = new Float32Array(memory.buffer, zPtr, zLen);
         zoneDataStore.set(eid, zData);
         ZoneState.pointCount[eid] = zLen / 2;
-        ZoneState.dirty[eid] = 1;
+      } else {
+        zoneDataStore.delete(eid);
+        ZoneState.pointCount[eid] = 0;
       }
+      ZoneState.dirty[eid] = 1;
     }
   }
 }
@@ -122,6 +125,8 @@ export function renderSystem(world: GameWorld, renderer: Renderer) {
       const zoneCount = ZoneState.pointCount[eid];
       if (zoneData && zoneCount >= 3) {
         renderer.updateZonePolygon(id, zoneData, zoneCount, color);
+      } else {
+        renderer.clearZonePolygon(id);
       }
       ZoneState.dirty[eid] = 0;
     }

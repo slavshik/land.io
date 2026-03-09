@@ -107,6 +107,45 @@ impl Trail {
         false
     }
 
+    /// Check if an external segment (p→q) crosses any segment of this trail.
+    /// Used for trail collision: if another player's movement crosses this trail,
+    /// the trail owner dies.
+    /// `owner_cur_x/y` is the trail owner's current position (implicit last point).
+    pub fn check_external_intersection(
+        &self,
+        px: f32,
+        py: f32,
+        qx: f32,
+        qy: f32,
+        owner_cur_x: f32,
+        owner_cur_y: f32,
+    ) -> bool {
+        if self.points.len() < 2 {
+            return false;
+        }
+
+        // Check against all completed trail segments
+        for i in 0..self.points.len() - 1 {
+            let (ax, ay) = self.points[i];
+            let (bx, by) = self.points[i + 1];
+            if segments_intersect(ax, ay, bx, by, px, py, qx, qy) {
+                return true;
+            }
+        }
+
+        // Check against the live segment (last waypoint → owner current position)
+        let (lx, ly) = self.points[self.points.len() - 1];
+        let dx = owner_cur_x - lx;
+        let dy = owner_cur_y - ly;
+        if dx * dx + dy * dy > 1e-8 {
+            if segments_intersect(lx, ly, owner_cur_x, owner_cur_y, px, py, qx, qy) {
+                return true;
+            }
+        }
+
+        false
+    }
+
     /// Flatten trail points + current position into a flat f32 buffer for JS.
     /// Format: [x0, y0, x1, y1, ..., cur_x, cur_y]
     pub fn write_to_buffer(&self, cur_x: f32, cur_y: f32, buf: &mut Vec<f32>) {

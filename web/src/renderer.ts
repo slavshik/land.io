@@ -331,6 +331,14 @@ export class Renderer {
     }
   }
 
+  clearZonePolygon(id: number) {
+    const vis = this.playerVisuals.get(id);
+    if (!vis) return;
+
+    vis.zoneMesh.geometry.dispose();
+    vis.zoneMesh.geometry = new THREE.BufferGeometry();
+  }
+
   updateZoneGrid(gridData: Uint8Array) {
     const cs = this.cellSize;
     const half = this.gridSize * cs * 0.5;

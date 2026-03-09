@@ -1,5 +1,6 @@
 use hecs::{Entity, World};
 
+use crate::bot::{self, BotAI};
 use crate::components::*;
 use crate::geometry;
 use crate::grid::Grid;
@@ -100,6 +101,7 @@ impl GameEngine {
             Trail::new(),
             bot_zone,
             BotPlayer,
+            BotAI::new(self.spawn_counter),
         ));
 
         self.player_entities.push(entity);
@@ -139,12 +141,116 @@ impl GameEngine {
     }
 
     pub fn tick(&mut self, dt: f32) {
+        // Bot AI system: update steering for all bots
+        self.tick_bots(dt);
+
         let count = self.player_entities.len();
         for idx in 0..count {
             let entity = self.player_entities[idx];
             self.tick_entity(entity, idx, dt);
         }
+
+        // Trail collision system: check all players against all other trails
+        self.check_trail_collisions();
+
         self.update_render_buffer();
+    }
+
+    fn tick_bots(&mut self, dt: f32) {
+        let world_half = self.grid.world_extent() * 0.5;
+
+        // Collect bots that need respawning
+        let mut to_respawn: Vec<(Entity, usize)> = Vec::new();
+
+        for (idx, &entity) in self.player_entities.iter().enumerate() {
+            if self.world.get::<&BotPlayer>(entity).is_err() {
+                continue;
+            }
+
+            let Ok(state) = self.world.get::<&PlayerState>(entity) else {
+                continue;
+            };
+
+            if !state.alive {
+                drop(state);
+                // Dead bot: count down respawn timer
+                let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) else {
+                    continue;
+                };
+                if ai.respawn_timer < 0.0 {
+                    ai.respawn_timer = 2.0; // 2 second respawn delay
+                }
+                ai.respawn_timer -= dt;
+                if ai.respawn_timer <= 0.0 {
+                    ai.respawn_timer = -1.0;
+                    drop(ai);
+                    to_respawn.push((entity, idx));
+                }
+                continue;
+            }
+            let outside_zone = state.outside_zone;
+            drop(state);
+
+            let transform = self.world.get::<&Transform>(entity).unwrap();
+            let x = transform.x;
+            let y = transform.y;
+            drop(transform);
+
+            let zone = self.world.get::<&Zone>(entity).unwrap();
+            let (zone_cx, zone_cy) = bot::zone_centroid(&zone.points);
+            drop(zone);
+
+            let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) else {
+                continue;
+            };
+            let target_angle = ai.update(dt, x, y, outside_zone, zone_cx, zone_cy, world_half);
+            drop(ai);
+
+            let mut steering = self.world.get::<&mut Steering>(entity).unwrap();
+            steering.target_angle = target_angle;
+            if !steering.moving {
+                steering.moving = true;
+                let mut transform = self.world.get::<&mut Transform>(entity).unwrap();
+                transform.angle = target_angle;
+            }
+        }
+
+        // Respawn dead bots
+        for (entity, idx) in to_respawn {
+            self.respawn_bot(entity, idx);
+        }
+    }
+
+    fn respawn_bot(&mut self, entity: Entity, idx: usize) {
+        self.spawn_counter += 1;
+        let (sx, sy) = self.grid.spawn_position(self.spawn_counter);
+        let id = self.world.get::<&PlayerState>(entity).unwrap().id;
+
+        {
+            let mut transform = self.world.get::<&mut Transform>(entity).unwrap();
+            *transform = Transform::new(sx, sy);
+        }
+        {
+            let mut steering = self.world.get::<&mut Steering>(entity).unwrap();
+            steering.target_angle = 0.0;
+            steering.moving = false;
+        }
+        {
+            let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
+            state.alive = true;
+            state.outside_zone = false;
+        }
+        {
+            let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
+            trail.clear();
+        }
+        {
+            let mut zone = self.world.get::<&mut Zone>(entity).unwrap();
+            *zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
+        }
+
+        self.grid_dirty = true;
+        self.set_zone_dirty(idx);
     }
 
     fn tick_entity(&mut self, entity: Entity, idx: usize, dt: f32) {
@@ -283,6 +389,85 @@ impl GameEngine {
         }
     }
 
+    /// Trail collision: if player A's movement segment crosses player B's trail, B dies.
+    fn check_trail_collisions(&mut self) {
+        // Gather data for all alive players: (entity, idx, prev, cur, has_trail)
+        let mut player_data: Vec<(Entity, usize, f32, f32, f32, f32, u8, bool)> = Vec::new();
+        for (idx, &entity) in self.player_entities.iter().enumerate() {
+            let Ok(state) = self.world.get::<&PlayerState>(entity) else {
+                continue;
+            };
+            if !state.alive {
+                continue;
+            }
+            let id = state.id;
+            let outside = state.outside_zone;
+            drop(state);
+
+            let transform = self.world.get::<&Transform>(entity).unwrap();
+            player_data.push((
+                entity,
+                idx,
+                transform.prev_x,
+                transform.prev_y,
+                transform.x,
+                transform.y,
+                id,
+                outside,
+            ));
+        }
+
+        // For each alive player, check if their movement crosses any OTHER player's trail
+        let mut to_kill: Vec<(Entity, usize)> = Vec::new();
+
+        for &(attacker_entity, _, prev_x, prev_y, cur_x, cur_y, attacker_id, _) in &player_data {
+            // Skip if movement is negligible
+            let dx = cur_x - prev_x;
+            let dy = cur_y - prev_y;
+            if dx * dx + dy * dy < 1e-10 {
+                continue;
+            }
+
+            for &(victim_entity, victim_idx, _, _, victim_x, victim_y, victim_id, victim_outside) in
+                &player_data
+            {
+                // Can't collide with own trail (that's self-intersection, handled separately)
+                if attacker_id == victim_id {
+                    continue;
+                }
+                // Victim must have an active trail (outside their zone)
+                if !victim_outside {
+                    continue;
+                }
+                // Don't kill same victim twice
+                if to_kill.iter().any(|(e, _)| *e == victim_entity) {
+                    continue;
+                }
+
+                let trail = self.world.get::<&Trail>(victim_entity).unwrap();
+                if trail.check_external_intersection(
+                    prev_x, prev_y, cur_x, cur_y, victim_x, victim_y,
+                ) {
+                    drop(trail);
+                    to_kill.push((victim_entity, victim_idx));
+                }
+            }
+        }
+
+        // Kill all victims
+        for (entity, idx) in to_kill {
+            // Check still alive (might have been killed by another collision this frame)
+            let still_alive = self
+                .world
+                .get::<&PlayerState>(entity)
+                .map(|s| s.alive)
+                .unwrap_or(false);
+            if still_alive {
+                self.kill_entity(entity, idx);
+            }
+        }
+    }
+
     fn capture_at(&mut self, entity: Entity, idx: usize, entry_point: Option<[f32; 2]>) {
         let (points, head) = {
             let transform = self.world.get::<&Transform>(entity).unwrap();
@@ -325,6 +510,11 @@ impl GameEngine {
         {
             let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
             trail.clear();
+        }
+        {
+            let mut zone = self.world.get::<&mut Zone>(entity).unwrap();
+            zone.points.clear();
+            zone.area = 0.0;
         }
         self.grid.clear_owner(id);
         self.grid_dirty = true;
