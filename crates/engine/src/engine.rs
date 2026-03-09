@@ -494,7 +494,8 @@ impl GameEngine {
     }
 
     fn capture_at(&mut self, entity: Entity, idx: usize, entry_point: Option<[f32; 2]>) {
-        let (points, head) = {
+        // Build trail points array with entry point
+        let (trail_points, head) = {
             let transform = self.world.get::<&Transform>(entity).unwrap();
             let trail = self.world.get::<&Trail>(entity).unwrap();
             let mut points = trail.points.clone();
@@ -507,11 +508,25 @@ impl GameEngine {
             (points, head)
         };
 
+        // 1. Expand capturer's zone (union with trail)
         {
             let mut zone = self.world.get::<&mut Zone>(entity).unwrap();
-            zone::capture_territory(&mut self.grid, &mut zone, &points, head);
+            zone::capture_territory(&mut self.grid, &mut zone, &trail_points, head);
         }
 
+        // 2. Cut other players' zones that overlap with the captured area
+        let capturer_zone_points = {
+            let zone = self.world.get::<&Zone>(entity).unwrap();
+            zone.points.clone()
+        };
+        let capturer_id = self.world.get::<&PlayerState>(entity).unwrap().id;
+
+        // Convert trail to [f32; 2] for geometry functions
+        let trail_arr: Vec<[f32; 2]> = trail_points.iter().map(|&(x, y)| [x, y]).collect();
+
+        self.cut_other_zones(entity, capturer_id, &trail_arr, &capturer_zone_points);
+
+        // 3. Clean up capturer state
         {
             let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
             trail.clear();
@@ -525,6 +540,87 @@ impl GameEngine {
 
         self.grid_dirty = true;
         self.set_zone_dirty(idx);
+    }
+
+    /// Cut all other players' zones that overlap with the captured trail area.
+    fn cut_other_zones(
+        &mut self,
+        capturer_entity: Entity,
+        capturer_id: u8,
+        trail: &[[f32; 2]],
+        capturer_zone: &[[f32; 2]],
+    ) {
+        // Collect other players' zone data
+        let mut victims: Vec<(Entity, usize, [f32; 2])> = Vec::new();
+        for (other_idx, &other_entity) in self.player_entities.iter().enumerate() {
+            if other_entity == capturer_entity {
+                continue;
+            }
+            let Ok(other_state) = self.world.get::<&PlayerState>(other_entity) else {
+                continue;
+            };
+            if !other_state.alive {
+                continue;
+            }
+            drop(other_state);
+
+            let other_transform = self.world.get::<&Transform>(other_entity).unwrap();
+            let victim_pos = [other_transform.x, other_transform.y];
+            drop(other_transform);
+
+            victims.push((other_entity, other_idx, victim_pos));
+        }
+
+        let mut to_kill: Vec<(Entity, usize)> = Vec::new();
+
+        for (victim_entity, victim_idx, victim_pos) in victims {
+            let victim_zone = self.world.get::<&Zone>(victim_entity).unwrap();
+            if victim_zone.points.len() < 3 {
+                continue;
+            }
+            let victim_poly = victim_zone.points.clone();
+            drop(victim_zone);
+
+            // Try to cut the victim's zone polygon with the capturer's trail
+            let cut_result = geometry::cut_trail_from_polygon(
+                &victim_poly,
+                trail,
+                capturer_zone,
+                victim_pos,
+            );
+
+            match cut_result {
+                Some(new_poly) if new_poly.len() < 3 => {
+                    // Zone destroyed — kill the victim
+                    to_kill.push((victim_entity, victim_idx));
+                }
+                Some(new_poly) if new_poly.len() != victim_poly.len() => {
+                    // Zone was cut — update polygon and re-stamp grid
+                    let victim_id = self.world.get::<&PlayerState>(victim_entity).unwrap().id;
+
+                    // Clear old grid cells for this victim
+                    self.grid.clear_owner(victim_id);
+
+                    // Update zone polygon
+                    {
+                        let mut zone = self.world.get::<&mut Zone>(victim_entity).unwrap();
+                        zone.points = new_poly;
+                        zone.area = geometry::polygon_area(&zone.points);
+                        zone.update_grid_cells(&mut self.grid);
+                    }
+
+                    self.set_zone_dirty(victim_idx);
+                }
+                _ => {
+                    // No intersection or unchanged — skip
+                }
+            }
+        }
+
+        // Kill victims whose zones were completely destroyed
+        for (victim_entity, victim_idx) in to_kill {
+            self.kill_entity(victim_entity, victim_idx);
+        }
     }
 
     fn kill_entity(&mut self, entity: Entity, idx: usize) {
