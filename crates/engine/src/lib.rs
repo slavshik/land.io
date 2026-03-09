@@ -1,9 +1,9 @@
 mod cell;
 mod colors;
+mod components;
 mod engine;
 mod geometry;
 mod grid;
-mod player;
 mod render_buffer;
 mod trail;
 mod zone;
@@ -44,9 +44,10 @@ impl Game {
     /// Is the human player alive?
     pub fn is_alive(&self) -> bool {
         self.engine
-            .players
+            .player_entities
             .first()
-            .map_or(false, |p| p.alive)
+            .and_then(|&e| self.engine.world.get::<&crate::components::PlayerState>(e).ok())
+            .map_or(false, |s| s.alive)
     }
 
     /// Add a bot player. Returns the player ID (1-based).

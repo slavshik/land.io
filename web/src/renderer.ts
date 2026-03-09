@@ -8,7 +8,7 @@ const ZONE_HEIGHT = 0.75;
 const ZONE_OPACITY = 0.35;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
 
-interface PlayerVisuals {
+export interface PlayerVisuals {
   cube: THREE.Mesh;
   trailMesh: THREE.Mesh;
   trailPositions: THREE.BufferAttribute;
@@ -352,6 +352,18 @@ export class Renderer {
 
     this.zoneGridMesh.count = count;
     this.zoneGridMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Update a single player's cube transform from ECS data.
+   */
+  updatePlayerTransform(id: number, x: number, y: number, angle: number, alive: boolean) {
+    const vis = this.playerVisuals.get(id);
+    if (!vis) return;
+
+    vis.cube.position.set(x, CUBE_Y, y);
+    vis.cube.visible = alive;
+    vis.cube.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
   }
 
   getPlayerPosition(id: number): THREE.Vector3 | null {

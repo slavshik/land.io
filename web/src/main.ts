@@ -3,9 +3,19 @@ import init, { Game } from "paper-io-engine";
 import { Renderer } from "./renderer";
 import { FollowCamera } from "./camera";
 import { Joystick } from "./input";
+import {
+  createGameWorld,
+  ensurePlayerEntity,
+  setCameraTarget,
+  wasmSyncSystem,
+  trailSyncSystem,
+  zoneSyncSystem,
+  renderSystem,
+  getCameraTargetPosition,
+} from "./ecs";
 
-const RESPAWN_DELAY = 1.0; // seconds
-const NUM_BOTS = 3;
+const RESPAWN_DELAY = 1.0;
+const NUM_BOTS = 13;
 
 // Prevent pull-to-refresh / pull-to-close in Telegram WebView
 document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
@@ -21,6 +31,9 @@ async function start() {
   const renderer = new Renderer(canvas, game.grid_size(), game.cell_size());
   const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
   const joystick = new Joystick();
+
+  // Create ECS world
+  const world = createGameWorld();
 
   // Spawn bots
   for (let i = 0; i < NUM_BOTS; i++) {
@@ -59,7 +72,9 @@ async function start() {
       game.tick(dt);
     }
 
-    // Read all players from WASM shared memory
+    // --- ECS Pipeline ---
+
+    // Read WASM shared memory
     const pCount = game.player_count();
     const pPtr = game.players_ptr();
     const pLen = game.players_len();
@@ -67,44 +82,34 @@ async function start() {
     if (pLen > 0) {
       const pData = new Float32Array(memory.buffer, pPtr, pLen);
 
-      // Ensure visuals exist for all players
+      // Ensure ECS entities exist for all WASM players
+      const eidByIndex: number[] = [];
       for (let i = 0; i < pCount; i++) {
         const id = pData[i * stride + 4];
         const color = game.player_color(id);
-        renderer.ensurePlayer(id, color);
-      }
+        const eid = ensurePlayerEntity(world, id, color);
+        eidByIndex.push(eid);
 
-      // Update all cubes
-      renderer.updatePlayers(pData, pCount, stride);
-
-      // Update trails and zones per player
-      for (let i = 0; i < pCount; i++) {
-        const id = pData[i * stride + 4];
-        const color = game.player_color(id);
-
-        // Trail
-        const tPtr = game.trail_ptr(i);
-        const tLen = game.trail_len(i);
-        if (tLen >= 4) {
-          const tData = new Float32Array(memory.buffer, tPtr, tLen);
-          renderer.updateTrail(id, tData, tLen / 2);
-        } else {
-          renderer.updateTrail(id, null, 0);
-        }
-
-        // Zone polygon
-        if (game.zone_dirty(i)) {
-          const zPtr = game.zone_polygon_ptr(i);
-          const zLen = game.zone_polygon_len(i);
-          if (zLen >= 6) {
-            const zData = new Float32Array(memory.buffer, zPtr, zLen);
-            renderer.updateZonePolygon(id, zData, zLen / 2, color);
-          }
+        // Human player (id=1) is camera target
+        if (id === 1) {
+          setCameraTarget(world, eid);
         }
       }
+
+      // System 1: Sync WASM → ECS components
+      wasmSyncSystem(world, pData, pCount, stride, eidByIndex);
+
+      // System 2: Sync trail data
+      trailSyncSystem(world, game, memory, pCount, eidByIndex);
+
+      // System 3: Sync zone data
+      zoneSyncSystem(world, game, memory, pCount, eidByIndex);
+
+      // System 4: Render (ECS → Three.js)
+      renderSystem(world, renderer);
     }
 
-    // Grid cells
+    // Grid cells (direct renderer call — grid is a global resource, not per-entity)
     if (game.grid_dirty()) {
       const gPtr = game.grid_cells_ptr();
       const gLen = game.grid_cells_len();
@@ -112,10 +117,10 @@ async function start() {
       renderer.updateZoneGrid(gridData);
     }
 
-    // Camera follows human player (id=1, first player)
-    const humanPos = renderer.getPlayerPosition(1);
-    if (humanPos) {
-      followCam.update(humanPos);
+    // Camera system
+    const camTarget = getCameraTargetPosition(world);
+    if (camTarget) {
+      followCam.update(new THREE.Vector3(camTarget.x, 0, camTarget.y));
     }
     renderer.render(followCam.camera);
   }
