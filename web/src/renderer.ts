@@ -131,6 +131,7 @@ export class Renderer {
     const trailMat = new THREE.MeshLambertMaterial({
       color,
       side: THREE.DoubleSide,
+      transparent: true,
     });
     const trailMesh = new THREE.Mesh(trailGeo, trailMat);
     trailMesh.frustumCulled = false;
@@ -329,6 +330,14 @@ export class Renderer {
     if (vis.color !== color) {
       (vis.zoneMesh.material as THREE.MeshLambertMaterial).color.set(color);
     }
+  }
+
+  setTrailOpacity(id: number, opacity: number) {
+    const vis = this.playerVisuals.get(id);
+    if (!vis) return;
+
+    const mat = vis.trailMesh.material as THREE.MeshLambertMaterial;
+    mat.opacity = opacity;
   }
 
   clearZonePolygon(id: number) {

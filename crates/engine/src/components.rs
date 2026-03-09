@@ -45,12 +45,20 @@ impl Steering {
     }
 }
 
+/// Duration of the dying grace period (seconds).
+pub const DYING_DURATION: f32 = 0.3;
+
 /// Core player identity and state.
 pub struct PlayerState {
     pub id: u8,
     pub alive: bool,
     pub outside_zone: bool,
     pub spawn_seed: u32,
+    /// Dying grace period timer. Negative = not dying.
+    /// When trail is crossed, set to DYING_DURATION.
+    /// Counts down each tick. At 0 → death.
+    /// If player captures territory while dying → survives.
+    pub dying_timer: f32,
 }
 
 impl PlayerState {
@@ -60,7 +68,20 @@ impl PlayerState {
             alive: true,
             outside_zone: false,
             spawn_seed,
+            dying_timer: -1.0,
         }
+    }
+
+    pub fn is_dying(&self) -> bool {
+        self.dying_timer >= 0.0
+    }
+
+    /// Normalized dying progress: 0.0 = just hit, 1.0 = fully faded.
+    pub fn dying_progress(&self) -> f32 {
+        if self.dying_timer < 0.0 {
+            return 0.0;
+        }
+        1.0 - (self.dying_timer / DYING_DURATION).clamp(0.0, 1.0)
     }
 }
 

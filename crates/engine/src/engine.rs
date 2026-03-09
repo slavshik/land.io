@@ -16,7 +16,7 @@ const TRAIL_SAMPLE_DIST: f32 = 0.3;
 const ROTATE_SPEED: f32 = 8.0;
 
 /// Per-player floats in the render buffer
-const PLAYER_STRIDE: usize = 5; // x, y, angle, alive, id
+const PLAYER_STRIDE: usize = 6; // x, y, angle, alive, id, dying_progress
 
 pub struct GameEngine {
     pub world: World,
@@ -144,6 +144,9 @@ impl GameEngine {
         // Bot AI system: update steering for all bots
         self.tick_bots(dt);
 
+        // Dying timer system: countdown and kill when expired
+        self.tick_dying(dt);
+
         let count = self.player_entities.len();
         for idx in 0..count {
             let entity = self.player_entities[idx];
@@ -154,6 +157,30 @@ impl GameEngine {
         self.check_trail_collisions();
 
         self.update_render_buffer();
+    }
+
+    /// Countdown dying timers. Kill entities whose grace period expired.
+    fn tick_dying(&mut self, dt: f32) {
+        let mut to_kill: Vec<(Entity, usize)> = Vec::new();
+
+        for (idx, &entity) in self.player_entities.iter().enumerate() {
+            let Ok(mut state) = self.world.get::<&mut PlayerState>(entity) else {
+                continue;
+            };
+            if !state.alive || !state.is_dying() {
+                continue;
+            }
+            state.dying_timer -= dt;
+            if state.dying_timer <= 0.0 {
+                state.dying_timer = -1.0;
+                drop(state);
+                to_kill.push((entity, idx));
+            }
+        }
+
+        for (entity, idx) in to_kill {
+            self.kill_entity(entity, idx);
+        }
     }
 
     fn tick_bots(&mut self, dt: f32) {
@@ -389,11 +416,12 @@ impl GameEngine {
         }
     }
 
-    /// Trail collision: if player A's movement segment crosses player B's trail, B dies.
+    /// Trail collision: if player A's movement segment crosses player B's trail,
+    /// B enters a dying state (grace period). If B captures before it expires, B survives.
     fn check_trail_collisions(&mut self) {
-        // Gather data for all alive players: (entity, idx, prev, cur, has_trail)
-        let mut player_data: Vec<(Entity, usize, f32, f32, f32, f32, u8, bool)> = Vec::new();
-        for (idx, &entity) in self.player_entities.iter().enumerate() {
+        // Gather data for all alive players
+        let mut player_data: Vec<(Entity, f32, f32, f32, f32, u8, bool, bool)> = Vec::new();
+        for &entity in &self.player_entities {
             let Ok(state) = self.world.get::<&PlayerState>(entity) else {
                 continue;
             };
@@ -402,45 +430,46 @@ impl GameEngine {
             }
             let id = state.id;
             let outside = state.outside_zone;
+            let already_dying = state.is_dying();
             drop(state);
 
             let transform = self.world.get::<&Transform>(entity).unwrap();
             player_data.push((
                 entity,
-                idx,
                 transform.prev_x,
                 transform.prev_y,
                 transform.x,
                 transform.y,
                 id,
                 outside,
+                already_dying,
             ));
         }
 
         // For each alive player, check if their movement crosses any OTHER player's trail
-        let mut to_kill: Vec<(Entity, usize)> = Vec::new();
+        let mut to_mark_dying: Vec<Entity> = Vec::new();
 
-        for &(attacker_entity, _, prev_x, prev_y, cur_x, cur_y, attacker_id, _) in &player_data {
-            // Skip if movement is negligible
+        for &(_, prev_x, prev_y, cur_x, cur_y, attacker_id, _, _) in &player_data {
             let dx = cur_x - prev_x;
             let dy = cur_y - prev_y;
             if dx * dx + dy * dy < 1e-10 {
                 continue;
             }
 
-            for &(victim_entity, victim_idx, _, _, victim_x, victim_y, victim_id, victim_outside) in
+            for &(victim_entity, _, _, victim_x, victim_y, victim_id, victim_outside, already_dying) in
                 &player_data
             {
-                // Can't collide with own trail (that's self-intersection, handled separately)
                 if attacker_id == victim_id {
                     continue;
                 }
-                // Victim must have an active trail (outside their zone)
                 if !victim_outside {
                     continue;
                 }
-                // Don't kill same victim twice
-                if to_kill.iter().any(|(e, _)| *e == victim_entity) {
+                // Already dying — don't re-trigger
+                if already_dying {
+                    continue;
+                }
+                if to_mark_dying.contains(&victim_entity) {
                     continue;
                 }
 
@@ -449,21 +478,17 @@ impl GameEngine {
                     prev_x, prev_y, cur_x, cur_y, victim_x, victim_y,
                 ) {
                     drop(trail);
-                    to_kill.push((victim_entity, victim_idx));
+                    to_mark_dying.push(victim_entity);
                 }
             }
         }
 
-        // Kill all victims
-        for (entity, idx) in to_kill {
-            // Check still alive (might have been killed by another collision this frame)
-            let still_alive = self
-                .world
-                .get::<&PlayerState>(entity)
-                .map(|s| s.alive)
-                .unwrap_or(false);
-            if still_alive {
-                self.kill_entity(entity, idx);
+        // Start dying grace period for victims
+        for entity in to_mark_dying {
+            if let Ok(mut state) = self.world.get::<&mut PlayerState>(entity) {
+                if state.alive && !state.is_dying() {
+                    state.dying_timer = crate::components::DYING_DURATION;
+                }
             }
         }
     }
@@ -494,6 +519,8 @@ impl GameEngine {
         {
             let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
             state.outside_zone = false;
+            // Survived! Cancel dying grace period
+            state.dying_timer = -1.0;
         }
 
         self.grid_dirty = true;
@@ -505,6 +532,7 @@ impl GameEngine {
             let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
             state.alive = false;
             state.outside_zone = false;
+            state.dying_timer = -1.0;
             state.id
         };
         {
@@ -582,7 +610,7 @@ impl GameEngine {
     fn update_render_buffer(&mut self) {
         self.render_buf.ensure_capacity(self.player_entities.len());
 
-        // Player data: [x, y, angle, alive, id]
+        // Player data: [x, y, angle, alive, id, dying_progress]
         self.render_buf.players.clear();
         for &entity in &self.player_entities {
             let transform = self.world.get::<&Transform>(entity).unwrap();
@@ -595,6 +623,7 @@ impl GameEngine {
                 .players
                 .push(if state.alive { 1.0 } else { 0.0 });
             self.render_buf.players.push(state.id as f32);
+            self.render_buf.players.push(state.dying_progress());
         }
 
         // Trail and zone data per player

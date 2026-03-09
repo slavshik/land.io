@@ -28,6 +28,7 @@ export function wasmSyncSystem(
     Position.y[eid] = pData[off + 1];
     Rotation.angle[eid] = pData[off + 2];
     PlayerData.alive[eid] = pData[off + 3] > 0 ? 1 : 0;
+    PlayerData.dyingProgress[eid] = pData[off + 5];
     // id and color already set during ensurePlayerEntity
   }
 }
@@ -110,7 +111,8 @@ export function renderSystem(world: GameWorld, renderer: Renderer) {
       alive
     );
 
-    // Update trail
+    // Update trail (with dying fade)
+    const dyingProgress = PlayerData.dyingProgress[eid];
     const trailData = trailDataStore.get(eid);
     const trailCount = TrailState.pointCount[eid];
     if (trailData && trailCount >= 2) {
@@ -118,6 +120,7 @@ export function renderSystem(world: GameWorld, renderer: Renderer) {
     } else {
       renderer.updateTrail(id, null, 0);
     }
+    renderer.setTrailOpacity(id, 1.0 - dyingProgress);
 
     // Update zone (only when dirty)
     if (ZoneState.dirty[eid]) {
