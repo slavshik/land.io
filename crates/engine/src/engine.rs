@@ -116,6 +116,7 @@ impl GameEngine {
     pub fn remove_player(&mut self, id: u8) {
         if let Some(idx) = self.player_index_by_id(id) {
             let entity = self.player_entities[idx];
+            self.grid.clear_player_trail(id);
             self.grid.clear_owner(id);
             self.world.despawn(entity).ok();
             self.player_entities.remove(idx);
@@ -460,11 +461,9 @@ impl GameEngine {
         }
 
         // Build O(1) lookup: player_id → index in player_data
-        let mut data_by_id: [Option<usize>; 16] = [None; 16];
+        let mut data_by_id: [Option<usize>; 256] = [None; 256];
         for (i, d) in player_data.iter().enumerate() {
-            if (d.5 as usize) < 16 {
-                data_by_id[d.5 as usize] = Some(i);
-            }
+            data_by_id[d.5 as usize] = Some(i);
         }
 
         let mut to_mark_dying: Vec<Entity> = Vec::new();
