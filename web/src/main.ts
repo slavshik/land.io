@@ -2,7 +2,9 @@ import * as THREE from "three";
 import init, {Game} from "paper-io-engine";
 import {Renderer} from "./renderer";
 import {FollowCamera} from "./camera";
-import {Joystick} from "./input";
+import {keyboardDirection} from "./input";
+import {joystickDirection} from "./ui/joystick";
+import {mountUI} from "./ui";
 import {
     createIWorld,
     ensurePlayerEntity,
@@ -30,7 +32,7 @@ async function start() {
     const canvas = document.getElementById("game") as HTMLCanvasElement;
     const renderer = new Renderer(canvas, game.grid_size(), game.cell_size());
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
-    const joystick = new Joystick();
+    mountUI();
 
     // Create ECS world
     const world = createIWorld();
@@ -61,12 +63,12 @@ async function start() {
                 respawnTimer = -1;
             }
         } else {
-            // Send joystick angle to WASM
-            const jx = joystick.direction.x;
-            const jy = joystick.direction.y;
-            if (jx !== 0 || jy !== 0) {
-                const angle = Math.atan2(-jy, -jx);
-                game.set_target_angle(angle);
+            // Send input direction to WASM (joystick takes priority over keyboard)
+            const joy = joystickDirection.value;
+            const kb = keyboardDirection.value;
+            const [dx, dy] = joy[0] !== 0 || joy[1] !== 0 ? joy : kb;
+            if (dx !== 0 || dy !== 0) {
+                game.set_target_angle(Math.atan2(-dy, -dx));
             }
 
             game.tick(dt);

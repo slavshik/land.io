@@ -26,8 +26,10 @@
     "vite-plugin-wasm": "^3.5.0"
   },
   "dependencies": {
+    "@preact/signals": "^2.8.2",
     "bitecs": "^0.3.40",
     "paper-io-engine": "file:../crates/engine/pkg",
+    "preact": "^10.28.4",
     "three": "^0.183.2"
   }
 }
