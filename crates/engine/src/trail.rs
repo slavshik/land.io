@@ -1,3 +1,14 @@
+/// Result of adding a point to the trail.
+/// Contains the segment that was created/extended, for cell index registration.
+pub struct TrailAddResult {
+    /// Index of the segment (points[segment_index]..points[segment_index+1])
+    pub segment_index: usize,
+    /// Start point for cell registration (may be partial for collinear extension)
+    pub from: (f32, f32),
+    /// End point for cell registration
+    pub to: (f32, f32),
+}
+
 /// Trail: ordered list of 2D waypoints.
 /// A new waypoint is added when the player changes direction.
 /// The current position is always the implicit last point.
@@ -49,7 +60,8 @@ impl Trail {
 
     /// Add a waypoint. If the new point is collinear with the last two,
     /// update the last point instead of adding a new one (straight-line optimization).
-    pub fn add_point(&mut self, x: f32, y: f32) {
+    /// Returns segment info for cell index registration, or None if no segment yet.
+    pub fn add_point(&mut self, x: f32, y: f32) -> Option<TrailAddResult> {
         let len = self.points.len();
         if len >= 2 {
             let (px, py) = self.points[len - 2];
@@ -59,11 +71,16 @@ impl Trail {
             if val.abs() < 1e-4 {
                 // Collinear — extend the last segment in-place.
                 // Adjust cumulative_length: subtract old segment, add new one.
+                let old_end = self.points[len - 1];
                 let old_len = dist(px, py, qx, qy);
                 let new_len = dist(px, py, x, y);
                 self.cumulative_length += new_len - old_len;
                 self.points[len - 1] = (x, y);
-                return;
+                return Some(TrailAddResult {
+                    segment_index: len - 2,
+                    from: old_end,
+                    to: (x, y),
+                });
             }
         }
         // New direction — commit the segment from the previous last point.
@@ -71,6 +88,17 @@ impl Trail {
             self.cumulative_length += dist(lx, ly, x, y);
         }
         self.points.push((x, y));
+
+        let new_len = self.points.len();
+        if new_len >= 2 {
+            Some(TrailAddResult {
+                segment_index: new_len - 2,
+                from: self.points[new_len - 2],
+                to: (x, y),
+            })
+        } else {
+            None
+        }
     }
 
     /// Total length of the trail in world units. O(1).
@@ -144,6 +172,45 @@ impl Trail {
         }
 
         false
+    }
+
+    /// Check if a specific committed trail segment intersects with the query segment.
+    pub fn check_segment_intersection(
+        &self,
+        seg_idx: usize,
+        px: f32,
+        py: f32,
+        qx: f32,
+        qy: f32,
+    ) -> bool {
+        if seg_idx + 1 >= self.points.len() {
+            return false;
+        }
+        let (ax, ay) = self.points[seg_idx];
+        let (bx, by) = self.points[seg_idx + 1];
+        segments_intersect(ax, ay, bx, by, px, py, qx, qy)
+    }
+
+    /// Check if the live segment (last waypoint → owner position) intersects with the query segment.
+    pub fn check_live_segment_intersection(
+        &self,
+        px: f32,
+        py: f32,
+        qx: f32,
+        qy: f32,
+        owner_x: f32,
+        owner_y: f32,
+    ) -> bool {
+        if self.points.is_empty() {
+            return false;
+        }
+        let (lx, ly) = *self.points.last().unwrap();
+        let dx = owner_x - lx;
+        let dy = owner_y - ly;
+        if dx * dx + dy * dy <= 1e-8 {
+            return false;
+        }
+        segments_intersect(lx, ly, owner_x, owner_y, px, py, qx, qy)
     }
 
     /// Flatten trail points + current position into a flat f32 buffer for JS.

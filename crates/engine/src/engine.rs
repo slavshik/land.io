@@ -116,6 +116,7 @@ impl GameEngine {
     pub fn remove_player(&mut self, id: u8) {
         if let Some(idx) = self.player_index_by_id(id) {
             let entity = self.player_entities[idx];
+            self.grid.clear_player_trail(id);
             self.grid.clear_owner(id);
             self.world.despawn(entity).ok();
             self.player_entities.remove(idx);
@@ -271,6 +272,7 @@ impl GameEngine {
             let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
             trail.clear();
         }
+        self.grid.clear_player_trail(id);
         {
             let mut zone = self.world.get::<&mut Zone>(entity).unwrap();
             *zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
@@ -333,16 +335,16 @@ impl GameEngine {
             return;
         }
 
-        // Self-intersection check (only when trail is active)
+        // Self-intersection check — same as enemy trail crossing: start dying grace period
         {
             let state = self.world.get::<&PlayerState>(entity).unwrap();
-            if state.outside_zone {
+            if state.outside_zone && !state.is_dying() {
                 let trail = self.world.get::<&Trail>(entity).unwrap();
                 if trail.check_self_intersection(new_x, new_y) {
                     drop(trail);
                     drop(state);
-                    self.kill_entity(entity, idx);
-                    return;
+                    let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
+                    state.dying_timer = crate::components::DYING_DURATION;
                 }
             }
         }
@@ -378,8 +380,18 @@ impl GameEngine {
                     };
                     drop(trail);
                     if should_add {
+                        let player_id = self.world.get::<&PlayerState>(entity).unwrap().id;
                         let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
-                        trail.add_point(new_x, new_y);
+                        let result = trail.add_point(new_x, new_y);
+                        drop(trail);
+                        if let Some(add_result) = result {
+                            self.grid.register_trail_segment(
+                                player_id,
+                                add_result.segment_index,
+                                add_result.from,
+                                add_result.to,
+                            );
+                        }
                     }
                 }
 
@@ -418,6 +430,8 @@ impl GameEngine {
 
     /// Trail collision: if player A's movement segment crosses player B's trail,
     /// B enters a dying state (grace period). If B captures before it expires, B survives.
+    /// Uses cell-level spatial indexing: only checks trail segments in cells along
+    /// the attacker's movement, instead of iterating all trail points.
     fn check_trail_collisions(&mut self) {
         // Gather data for all alive players
         let mut player_data: Vec<(Entity, f32, f32, f32, f32, u8, bool, bool)> = Vec::new();
@@ -446,7 +460,12 @@ impl GameEngine {
             ));
         }
 
-        // For each alive player, check if their movement crosses any OTHER player's trail
+        // Build O(1) lookup: player_id → index in player_data
+        let mut data_by_id: [Option<usize>; 256] = [None; 256];
+        for (i, d) in player_data.iter().enumerate() {
+            data_by_id[d.5 as usize] = Some(i);
+        }
+
         let mut to_mark_dying: Vec<Entity> = Vec::new();
 
         for &(_, prev_x, prev_y, cur_x, cur_y, attacker_id, _, _) in &player_data {
@@ -456,25 +475,45 @@ impl GameEngine {
                 continue;
             }
 
+            // Cell-indexed check: find cells along attacker's movement
+            let movement_cells = self.grid.get_cells_line(prev_x, prev_y, cur_x, cur_y);
+
+            // Check committed trail segments in those cells
+            for &(col, row) in &movement_cells {
+                for &(victim_id, seg_idx) in self.grid.trail_segments_at(col, row) {
+                    if victim_id == attacker_id {
+                        continue;
+                    }
+
+                    let Some(&di) = data_by_id.get(victim_id as usize).and_then(|o| o.as_ref()) else {
+                        continue;
+                    };
+                    let (victim_entity, _, _, _, _, _, victim_outside, already_dying) = player_data[di];
+                    if !victim_outside || already_dying || to_mark_dying.contains(&victim_entity) {
+                        continue;
+                    }
+
+                    let trail = self.world.get::<&Trail>(victim_entity).unwrap();
+                    if trail.check_segment_intersection(seg_idx, prev_x, prev_y, cur_x, cur_y) {
+                        drop(trail);
+                        to_mark_dying.push(victim_entity);
+                    }
+                }
+            }
+
+            // Check live segments (last waypoint → current position, not cell-indexed)
             for &(victim_entity, _, _, victim_x, victim_y, victim_id, victim_outside, already_dying) in
                 &player_data
             {
-                if attacker_id == victim_id {
+                if attacker_id == victim_id
+                    || !victim_outside
+                    || already_dying
+                    || to_mark_dying.contains(&victim_entity)
+                {
                     continue;
                 }
-                if !victim_outside {
-                    continue;
-                }
-                // Already dying — don't re-trigger
-                if already_dying {
-                    continue;
-                }
-                if to_mark_dying.contains(&victim_entity) {
-                    continue;
-                }
-
                 let trail = self.world.get::<&Trail>(victim_entity).unwrap();
-                if trail.check_external_intersection(
+                if trail.check_live_segment_intersection(
                     prev_x, prev_y, cur_x, cur_y, victim_x, victim_y,
                 ) {
                     drop(trail);
@@ -531,6 +570,7 @@ impl GameEngine {
             let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
             trail.clear();
         }
+        self.grid.clear_player_trail(capturer_id);
         {
             let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
             state.outside_zone = false;
@@ -635,6 +675,7 @@ impl GameEngine {
             let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
             trail.clear();
         }
+        self.grid.clear_player_trail(id);
         {
             let mut zone = self.world.get::<&mut Zone>(entity).unwrap();
             zone.points.clear();
@@ -675,6 +716,7 @@ impl GameEngine {
             let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
             trail.clear();
         }
+        self.grid.clear_player_trail(id);
         {
             let mut zone = self.world.get::<&mut Zone>(entity).unwrap();
             *zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);

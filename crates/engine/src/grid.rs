@@ -1,8 +1,15 @@
+use std::collections::HashMap;
+
 /// NxN flat grid. Each cell stores owner_id (0 = free).
 pub struct Grid {
     pub size: u32,
     pub cell_size: f32,
     cells: Vec<u8>,
+    /// Trail spatial index: cell_key → list of (player_id, segment_index).
+    /// cell_key = row * size + col.
+    trail_index: Vec<Vec<(u8, usize)>>,
+    /// Reverse lookup: player_id → cell_keys containing their trail segments.
+    player_trail_cells: HashMap<u8, Vec<u32>>,
 }
 
 impl Grid {
@@ -11,6 +18,8 @@ impl Grid {
             size,
             cell_size,
             cells: vec![0; (size * size) as usize],
+            trail_index: vec![Vec::new(); (size * size) as usize],
+            player_trail_cells: HashMap::new(),
         }
     }
 
@@ -191,6 +200,48 @@ impl Grid {
         }
 
         cells
+    }
+
+    /// Register a trail segment in the spatial index.
+    /// Rasterizes the segment to cells and records (player_id, segment_index) in each.
+    pub fn register_trail_segment(
+        &mut self,
+        player_id: u8,
+        segment_index: usize,
+        from: (f32, f32),
+        to: (f32, f32),
+    ) {
+        let cells = self.get_cells_line(from.0, from.1, to.0, to.1);
+        let player_cells = self.player_trail_cells.entry(player_id).or_default();
+        for (col, row) in cells {
+            let key = row * self.size + col;
+            let ki = key as usize;
+            if ki < self.trail_index.len() {
+                self.trail_index[ki].push((player_id, segment_index));
+                player_cells.push(key);
+            }
+        }
+    }
+
+    /// Clear all trail segments for a player from the spatial index.
+    pub fn clear_player_trail(&mut self, player_id: u8) {
+        if let Some(cell_keys) = self.player_trail_cells.remove(&player_id) {
+            for key in cell_keys {
+                if let Some(entries) = self.trail_index.get_mut(key as usize) {
+                    entries.retain(|&(pid, _)| pid != player_id);
+                }
+            }
+        }
+    }
+
+    /// Get trail segments registered at a specific cell.
+    pub fn trail_segments_at(&self, col: u32, row: u32) -> &[(u8, usize)] {
+        let key = (row * self.size + col) as usize;
+        if key < self.trail_index.len() {
+            &self.trail_index[key]
+        } else {
+            &[]
+        }
     }
 
     /// Clear all cells owned by a specific player (set to 0).
