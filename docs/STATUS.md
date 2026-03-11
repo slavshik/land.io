@@ -21,10 +21,14 @@
   - [x] Territory capture uses polygon union (trail points become zone boundary)
   - [x] Zone polygon exported to JS via render_buffer
   - [x] JS renders filled polygon (THREE.ShapeGeometry) — smooth boundaries
+- [x] Zone-cut transfer behavior
+  - [x] Legacy-parity cut path handling (trail endpoints inside polygon + ordered PTI pairing)
+  - [x] Cut zones update even when vertex count stays the same (geometric diff, not len-only check)
+  - [x] Cut-off overlap is transferred to capturer in grid ownership model
+  - [x] Victim/capturer zone dirty signals trigger zone mesh rebuilds in renderer
 
 ### Up Next
 - [ ] Cell-centric game loop (process only active cells)
-- [ ] Cut other player zones on capture (cutTrailFromPolygon)
 - [ ] Multiple players / bots
 - [ ] Collision detection (head-on, trail crossing)
 - [ ] Bot AI (expand/return/hunt)

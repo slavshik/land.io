@@ -12,6 +12,10 @@ pub struct Zone {
     pub area: f32,
     /// Owner player ID
     pub owner: u8,
+    /// Fixed interior point, guaranteed to be inside the zone polygon.
+    /// Set at zone creation (spawn center). Used as the reference point when
+    /// deciding which side of a polygon cut to keep (legacy `head` concept).
+    pub head: [f32; 2],
 }
 
 impl Zone {
@@ -20,6 +24,7 @@ impl Zone {
             points: Vec::new(),
             area: 0.0,
             owner,
+            head: [0.0, 0.0],
         }
     }
 
@@ -32,6 +37,9 @@ impl Zone {
         }
         self.points = path;
         self.area = geometry::polygon_area(&self.points);
+        // Anchor the interior reference point at the spawn center.
+        // This point remains inside the polygon as the zone expands.
+        self.head = [cx, cy];
     }
 
     /// Check if a world point is inside this zone's polygon.

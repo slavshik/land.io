@@ -131,6 +131,14 @@ impl Game {
         self.engine.grid_cells_len() as u32
     }
 
+    pub fn trail_cells_ptr(&self) -> *const u8 {
+        self.engine.trail_cells_ptr()
+    }
+
+    pub fn trail_cells_len(&self) -> u32 {
+        self.engine.trail_cells_len() as u32
+    }
+
     pub fn grid_size(&self) -> u32 {
         self.engine.grid.size
     }

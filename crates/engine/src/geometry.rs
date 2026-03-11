@@ -34,14 +34,8 @@ fn orientation(q: [f32; 2], r: [f32; 2], p: [f32; 2]) -> i32 {
 
 /// Check if point p lies on segment qr (assuming collinear).
 fn on_segment(q: [f32; 2], r: [f32; 2], p: [f32; 2]) -> bool {
-    (q[1] - p[1]) < EPS
-        && (p[1] - r[1]) < EPS
-        && (q[0] - p[0]) < EPS
-        && (p[0] - r[0]) < EPS
-        || (r[1] - p[1]) < EPS
-            && (p[1] - q[1]) < EPS
-            && (r[0] - p[0]) < EPS
-            && (p[0] - q[0]) < EPS
+    (q[1] - p[1]) < EPS && (p[1] - r[1]) < EPS && (q[0] - p[0]) < EPS && (p[0] - r[0]) < EPS
+        || (r[1] - p[1]) < EPS && (p[1] - q[1]) < EPS && (r[0] - p[0]) < EPS && (p[0] - q[0]) < EPS
 }
 
 /// Test if two segments (p1-q1) and (p2-q2) intersect.
@@ -368,8 +362,58 @@ pub fn cut_trail_from_polygon(
         return None;
     }
 
-    // Find all intersection points of trail with polygon
-    let ptis = find_all_pti(trail, polygon);
+    // Find all intersection points of trail with polygon.
+    let mut ptis = find_all_pti(trail, polygon);
+
+    // Legacy parity: if trail start/end is inside victim polygon, synthesize
+    // an intersection at the closest boundary edge.
+    fn add_if_needed(index: usize, trail: &[[f32; 2]], polygon: &[[f32; 2]], ptis: &mut Vec<PTI>) {
+        let point = trail[index];
+        let check_idx = if index > 1 { index - 1 } else { index };
+        if ptis.iter().any(|pti| pti.trail_index == check_idx) {
+            return;
+        }
+        if point_in_polygon(point[0], point[1], polygon) {
+            let (poly_index, projected) = closest_edge_projection(point, polygon);
+            let pti = PTI {
+                poly_index,
+                trail_index: check_idx,
+                intersection: projected,
+            };
+            if index == 0 {
+                ptis.insert(0, pti);
+            } else {
+                ptis.push(pti);
+            }
+        }
+    }
+
+    add_if_needed(0, trail, polygon, &mut ptis);
+    add_if_needed(trail.len() - 1, trail, polygon, &mut ptis);
+
+    // Keep intersections ordered along trail direction so pairing is stable.
+    ptis.sort_by(|a, b| {
+        a.trail_index.cmp(&b.trail_index).then_with(|| {
+            let asrc = trail[a.trail_index];
+            let bsrc = trail[b.trail_index];
+            let ad = (a.intersection[0] - asrc[0]).powi(2) + (a.intersection[1] - asrc[1]).powi(2);
+            let bd = (b.intersection[0] - bsrc[0]).powi(2) + (b.intersection[1] - bsrc[1]).powi(2);
+            ad.partial_cmp(&bd).unwrap_or(std::cmp::Ordering::Equal)
+        })
+    });
+    let mut deduped_ptis: Vec<PTI> = Vec::with_capacity(ptis.len());
+    for pti in ptis {
+        let is_duplicate = deduped_ptis.last().is_some_and(|prev| {
+            prev.trail_index == pti.trail_index
+                && (prev.intersection[0] - pti.intersection[0]).powi(2)
+                    + (prev.intersection[1] - pti.intersection[1]).powi(2)
+                    <= 0.01
+        });
+        if !is_duplicate {
+            deduped_ptis.push(pti);
+        }
+    }
+    let ptis = deduped_ptis;
 
     if ptis.len() < 2 {
         return Some(polygon.to_vec());
@@ -387,17 +431,42 @@ pub fn cut_trail_from_polygon(
         let mut trail_iter = vec![in_pti.intersection];
         let start_t = in_pti.trail_index + 1;
         let end_t = out_pti.trail_index;
-        for t in start_t..=end_t {
+        for t in start_t..end_t {
             if t < trail.len() {
                 trail_iter.push(trail[t]);
             }
         }
         trail_iter.push(out_pti.intersection);
 
-        let in_idx = find_point_on_polygon_edge(in_pti.intersection, &result)
-            .unwrap_or(in_pti.poly_index);
-        let out_idx = find_point_on_polygon_edge(out_pti.intersection, &result)
-            .unwrap_or(out_pti.poly_index);
+        let mut in_idx = find_point_on_polygon_edge(in_pti.intersection, &result);
+        let mut out_idx = find_point_on_polygon_edge(out_pti.intersection, &result);
+
+        // On first cut pass we can fallback to original edge indices. On
+        // subsequent passes this fallback can be wrong after polygon changes,
+        // so skip invalid pairs like the legacy code does.
+        if i == 0 {
+            in_idx = in_idx.or(Some(in_pti.poly_index));
+            out_idx = out_idx.or(Some(out_pti.poly_index));
+        }
+
+        let (mut in_idx, mut out_idx) = match (in_idx, out_idx) {
+            (Some(a), Some(b)) => (a, b),
+            _ => {
+                i += 2;
+                continue;
+            }
+        };
+
+        if in_idx == out_idx {
+            let p1 = result[in_idx % result.len()];
+            let p2 = result[(in_idx + 1) % result.len()];
+            let t_start = trail[0];
+            let t_end = trail[trail.len() - 1];
+            if !is_aligned(p1, p2, t_start, t_end) {
+                trail_iter.reverse();
+                std::mem::swap(&mut in_idx, &mut out_idx);
+            }
+        }
 
         // Try both sides, keep the one with head inside
         let poly_a = get_poly(out_idx, in_idx, &trail_iter, &result, 0);

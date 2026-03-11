@@ -8,6 +8,9 @@ pub struct Grid {
     /// Trail spatial index: cell_key → list of (player_id, segment_index).
     /// cell_key = row * size + col.
     trail_index: Vec<Vec<(u8, usize)>>,
+    /// Flat per-cell trail owner view for debug rendering:
+    /// 0 = no trail, 1..=254 = single owner id, 255 = contested (multiple owners).
+    trail_cells: Vec<u8>,
     /// Reverse lookup: player_id → cell_keys containing their trail segments.
     player_trail_cells: HashMap<u8, Vec<u32>>,
 }
@@ -19,6 +22,7 @@ impl Grid {
             cell_size,
             cells: vec![0; (size * size) as usize],
             trail_index: vec![Vec::new(); (size * size) as usize],
+            trail_cells: vec![0; (size * size) as usize],
             player_trail_cells: HashMap::new(),
         }
     }
@@ -52,11 +56,48 @@ impl Grid {
     /// Pick a spawn position (center of a random-ish free cell, but deterministic for now).
     pub fn spawn_position(&self, seed: u32) -> (f32, f32) {
         let half = self.world_extent() * 0.5;
-        let angle = (seed as f32) * 2.399; // golden angle
+        // Initial zone covers ~6 cell radii; require a clear margin of 8 cells.
+        let clear_radius = (self.cell_size * 8.0).ceil() as i32;
+
+        // Try up to 32 golden-angle candidates and return the first clear one.
+        for attempt in 0u32..32 {
+            let angle = ((seed + attempt * 7) as f32) * 2.399; // golden angle spread
+            let t = (attempt as f32 + 1.0) / 32.0;
+            let radius = half * (0.2 + 0.55 * t); // spread from inner to outer ring
+            let wx = angle.cos() * radius;
+            let wy = angle.sin() * radius;
+
+            if self.is_area_free(wx, wy, clear_radius) {
+                return (wx, wy);
+            }
+        }
+
+        // All candidates occupied — fall back to the original deterministic position.
+        let angle = (seed as f32) * 2.399;
         let radius = half * 0.4;
-        let x = angle.cos() * radius;
-        let y = angle.sin() * radius;
-        (x, y)
+        (angle.cos() * radius, angle.sin() * radius)
+    }
+
+    /// Returns true if all cells within `cell_radius` of world point (wx, wy) are unowned.
+    fn is_area_free(&self, wx: f32, wy: f32, cell_radius: i32) -> bool {
+        let half = self.world_extent() * 0.5;
+        let cx = ((wx + half) / self.cell_size).floor() as i32;
+        let cy = ((wy + half) / self.cell_size).floor() as i32;
+        let size = self.size as i32;
+
+        for dr in -cell_radius..=cell_radius {
+            for dc in -cell_radius..=cell_radius {
+                let col = cx + dc;
+                let row = cy + dr;
+                if col < 0 || col >= size || row < 0 || row >= size {
+                    continue;
+                }
+                if self.cells[self.idx(col as u32, row as u32)] != 0 {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// World position → grid cell (col, row). Returns None if out of bounds.
@@ -86,6 +127,16 @@ impl Grid {
     /// Total number of cells.
     pub fn cells_len(&self) -> usize {
         self.cells.len()
+    }
+
+    /// Pointer to raw trail debug array (same shape as `cells`).
+    pub fn trail_cells_ptr(&self) -> *const u8 {
+        self.trail_cells.as_ptr()
+    }
+
+    /// Total number of trail debug cells.
+    pub fn trail_cells_len(&self) -> usize {
+        self.trail_cells.len()
     }
 
     /// Get all cells along a line from A to B (exact grid traversal, no gaps).
@@ -219,6 +270,7 @@ impl Grid {
             if ki < self.trail_index.len() {
                 self.trail_index[ki].push((player_id, segment_index));
                 player_cells.push(key);
+                self.trail_cells[ki] = trail_owner_debug_value(&self.trail_index[ki]);
             }
         }
     }
@@ -229,6 +281,7 @@ impl Grid {
             for key in cell_keys {
                 if let Some(entries) = self.trail_index.get_mut(key as usize) {
                     entries.retain(|&(pid, _)| pid != player_id);
+                    self.trail_cells[key as usize] = trail_owner_debug_value(entries);
                 }
             }
         }
@@ -251,5 +304,17 @@ impl Grid {
                 *cell = 0;
             }
         }
+    }
+}
+
+fn trail_owner_debug_value(entries: &[(u8, usize)]) -> u8 {
+    if entries.is_empty() {
+        return 0;
+    }
+    let first = entries[0].0;
+    if entries.iter().all(|(pid, _)| *pid == first) {
+        first
+    } else {
+        255
     }
 }
