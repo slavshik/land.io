@@ -5,6 +5,7 @@ import {FollowCamera} from "./camera";
 import {keyboardDirection} from "./input";
 import {joystickDirection} from "./ui/joystick";
 import {mountUI} from "./ui";
+import {GridDebugOverlay} from "./grid-debug";
 import {
     createIWorld,
     ensurePlayerEntity,
@@ -31,8 +32,15 @@ async function start() {
 
     const canvas = document.getElementById("game") as HTMLCanvasElement;
     const renderer = new Renderer(canvas, game.grid_size(), game.cell_size());
+    const gridDebug = new GridDebugOverlay(game.grid_size());
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
     mountUI();
+
+    window.addEventListener("keydown", e => {
+        if (e.key.toLowerCase() === "g") {
+            gridDebug.setVisible(!gridDebug.isVisible());
+        }
+    });
 
     // Create ECS world
     const world = createIWorld();
@@ -111,12 +119,20 @@ async function start() {
             renderSystem(world, renderer);
         }
 
-        // Grid cells (direct renderer call — grid is a global resource, not per-entity)
+        // Grid/trail debug data (global resources, not per-entity)
+        const gPtr = game.grid_cells_ptr();
+        const gLen = game.grid_cells_len();
+        const gridData = new Uint8Array(memory.buffer, gPtr, gLen);
+
         if (game.grid_dirty()) {
-            const gPtr = game.grid_cells_ptr();
-            const gLen = game.grid_cells_len();
-            const gridData = new Uint8Array(memory.buffer, gPtr, gLen);
             renderer.updateZoneGrid(gridData);
+        }
+
+        if (gridDebug.isVisible()) {
+            const tPtr = game.trail_cells_ptr();
+            const tLen = game.trail_cells_len();
+            const trailData = new Uint8Array(memory.buffer, tPtr, tLen);
+            gridDebug.update(gridData, trailData, owner => game.player_color(owner));
         }
 
         // Camera system

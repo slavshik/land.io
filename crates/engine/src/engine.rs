@@ -8,8 +8,8 @@ use crate::render_buffer::RenderBuffer;
 use crate::trail::Trail;
 use crate::zone::{self, Zone};
 
-const GRID_SIZE: u32 = 50;
-const CELL_SIZE: f32 = 3.0;
+const GRID_SIZE: u32 = 100;
+const CELL_SIZE: f32 = 1.5;
 const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;
@@ -352,7 +352,11 @@ impl GameEngine {
         // Zone exit/entry detection
         {
             let outside_zone = self.world.get::<&PlayerState>(entity).unwrap().outside_zone;
-            let in_own_zone = self.world.get::<&Zone>(entity).unwrap().contains_point(new_x, new_y);
+            let in_own_zone = self
+                .world
+                .get::<&Zone>(entity)
+                .unwrap()
+                .contains_point(new_x, new_y);
 
             if outside_zone {
                 if in_own_zone {
@@ -485,10 +489,12 @@ impl GameEngine {
                         continue;
                     }
 
-                    let Some(&di) = data_by_id.get(victim_id as usize).and_then(|o| o.as_ref()) else {
+                    let Some(&di) = data_by_id.get(victim_id as usize).and_then(|o| o.as_ref())
+                    else {
                         continue;
                     };
-                    let (victim_entity, _, _, _, _, _, victim_outside, already_dying) = player_data[di];
+                    let (victim_entity, _, _, _, _, _, victim_outside, already_dying) =
+                        player_data[di];
                     if !victim_outside || already_dying || to_mark_dying.contains(&victim_entity) {
                         continue;
                     }
@@ -502,8 +508,16 @@ impl GameEngine {
             }
 
             // Check live segments (last waypoint → current position, not cell-indexed)
-            for &(victim_entity, _, _, victim_x, victim_y, victim_id, victim_outside, already_dying) in
-                &player_data
+            for &(
+                victim_entity,
+                _,
+                _,
+                victim_x,
+                victim_y,
+                victim_id,
+                victim_outside,
+                already_dying,
+            ) in &player_data
             {
                 if attacker_id == victim_id
                     || !victim_outside
@@ -604,16 +618,19 @@ impl GameEngine {
             }
             drop(other_state);
 
-            let other_transform = self.world.get::<&Transform>(other_entity).unwrap();
-            let victim_pos = [other_transform.x, other_transform.y];
-            drop(other_transform);
+            let other_zone = self.world.get::<&Zone>(other_entity).unwrap();
+            // Use the fixed interior anchor point (set at spawn, always inside polygon)
+            // rather than the live player position which may be outside the zone.
+            let victim_head = other_zone.head;
+            drop(other_zone);
 
-            victims.push((other_entity, other_idx, victim_pos));
+            victims.push((other_entity, other_idx, victim_head));
         }
 
         let mut to_kill: Vec<(Entity, usize)> = Vec::new();
+        let mut any_zone_cut = false;
 
-        for (victim_entity, victim_idx, victim_pos) in victims {
+        for (victim_entity, victim_idx, victim_head) in victims {
             let victim_zone = self.world.get::<&Zone>(victim_entity).unwrap();
             if victim_zone.points.len() < 3 {
                 continue;
@@ -622,44 +639,84 @@ impl GameEngine {
             drop(victim_zone);
 
             // Try to cut the victim's zone polygon with the capturer's trail
-            let cut_result = geometry::cut_trail_from_polygon(
-                &victim_poly,
-                trail,
-                capturer_zone,
-                victim_pos,
-            );
+            let cut_result =
+                geometry::cut_trail_from_polygon(&victim_poly, trail, capturer_zone, victim_head);
 
-            match cut_result {
-                Some(new_poly) if new_poly.len() < 3 => {
-                    // Zone destroyed — kill the victim
-                    to_kill.push((victim_entity, victim_idx));
-                }
-                Some(new_poly) if new_poly.len() != victim_poly.len() => {
-                    // Zone was cut — update polygon and re-stamp grid
-                    let victim_id = self.world.get::<&PlayerState>(victim_entity).unwrap().id;
+            let Some(new_poly) = cut_result else {
+                continue;
+            };
 
-                    // Clear old grid cells for this victim
-                    self.grid.clear_owner(victim_id);
-
-                    // Update zone polygon
-                    {
-                        let mut zone = self.world.get::<&mut Zone>(victim_entity).unwrap();
-                        zone.points = new_poly;
-                        zone.area = geometry::polygon_area(&zone.points);
-                        zone.update_grid_cells(&mut self.grid);
-                    }
-
-                    self.set_zone_dirty(victim_idx);
-                }
-                _ => {
-                    // No intersection or unchanged — skip
-                }
+            if polygons_equal_approx(&new_poly, &victim_poly) {
+                continue;
             }
+
+            let victim_id = self.world.get::<&PlayerState>(victim_entity).unwrap().id;
+            self.transfer_cut_cells(
+                victim_id,
+                capturer_id,
+                &victim_poly,
+                &new_poly,
+                capturer_zone,
+            );
+            any_zone_cut = true;
+
+            if new_poly.len() < 3 {
+                // Zone destroyed — kill the victim after the loop.
+                to_kill.push((victim_entity, victim_idx));
+                continue;
+            }
+
+            // Rebuild victim ownership from the new polygon.
+            self.grid.clear_owner(victim_id);
+            {
+                let mut zone = self.world.get::<&mut Zone>(victim_entity).unwrap();
+                zone.points = new_poly;
+                zone.area = geometry::polygon_area(&zone.points);
+                zone.update_grid_cells(&mut self.grid);
+            }
+            self.set_zone_dirty(victim_idx);
+        }
+
+        // Re-stamp capturer after all cuts so transferred overlap is guaranteed
+        // to belong to capturer in the grid model.
+        if any_zone_cut {
+            if let Ok(zone) = self.world.get::<&Zone>(capturer_entity) {
+                zone.update_grid_cells(&mut self.grid);
+            }
+            self.grid_dirty = true;
         }
 
         // Kill victims whose zones were completely destroyed
         for (victim_entity, victim_idx) in to_kill {
             self.kill_entity(victim_entity, victim_idx);
+        }
+    }
+
+    fn transfer_cut_cells(
+        &mut self,
+        victim_id: u8,
+        capturer_id: u8,
+        victim_old_poly: &[[f32; 2]],
+        victim_new_poly: &[[f32; 2]],
+        capturer_zone: &[[f32; 2]],
+    ) {
+        for row in 0..self.grid.size {
+            for col in 0..self.grid.size {
+                if self.grid.get(col, row) != victim_id {
+                    continue;
+                }
+
+                let (wx, wy) = self.grid.cell_to_world(col, row);
+                if !geometry::point_in_polygon(wx, wy, victim_old_poly) {
+                    continue;
+                }
+                if geometry::point_in_polygon(wx, wy, victim_new_poly) {
+                    continue;
+                }
+                if geometry::point_in_polygon(wx, wy, capturer_zone) {
+                    self.grid.set(col, row, capturer_id);
+                }
+            }
         }
     }
 
@@ -823,4 +880,26 @@ impl GameEngine {
     pub fn grid_cells_len(&self) -> usize {
         self.grid.cells_len()
     }
+
+    pub fn trail_cells_ptr(&self) -> *const u8 {
+        self.grid.trail_cells_ptr()
+    }
+
+    pub fn trail_cells_len(&self) -> usize {
+        self.grid.trail_cells_len()
+    }
+}
+
+fn polygons_equal_approx(a: &[[f32; 2]], b: &[[f32; 2]]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for (pa, pb) in a.iter().zip(b.iter()) {
+        let dx = pa[0] - pb[0];
+        let dy = pa[1] - pb[1];
+        if dx * dx + dy * dy > 0.01 {
+            return false;
+        }
+    }
+    true
 }

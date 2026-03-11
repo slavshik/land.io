@@ -8,6 +8,9 @@ pub struct Grid {
     /// Trail spatial index: cell_key → list of (player_id, segment_index).
     /// cell_key = row * size + col.
     trail_index: Vec<Vec<(u8, usize)>>,
+    /// Flat per-cell trail owner view for debug rendering:
+    /// 0 = no trail, 1..=254 = single owner id, 255 = contested (multiple owners).
+    trail_cells: Vec<u8>,
     /// Reverse lookup: player_id → cell_keys containing their trail segments.
     player_trail_cells: HashMap<u8, Vec<u32>>,
 }
@@ -19,6 +22,7 @@ impl Grid {
             cell_size,
             cells: vec![0; (size * size) as usize],
             trail_index: vec![Vec::new(); (size * size) as usize],
+            trail_cells: vec![0; (size * size) as usize],
             player_trail_cells: HashMap::new(),
         }
     }
@@ -86,6 +90,16 @@ impl Grid {
     /// Total number of cells.
     pub fn cells_len(&self) -> usize {
         self.cells.len()
+    }
+
+    /// Pointer to raw trail debug array (same shape as `cells`).
+    pub fn trail_cells_ptr(&self) -> *const u8 {
+        self.trail_cells.as_ptr()
+    }
+
+    /// Total number of trail debug cells.
+    pub fn trail_cells_len(&self) -> usize {
+        self.trail_cells.len()
     }
 
     /// Get all cells along a line from A to B (exact grid traversal, no gaps).
@@ -219,6 +233,7 @@ impl Grid {
             if ki < self.trail_index.len() {
                 self.trail_index[ki].push((player_id, segment_index));
                 player_cells.push(key);
+                self.trail_cells[ki] = trail_owner_debug_value(&self.trail_index[ki]);
             }
         }
     }
@@ -229,6 +244,7 @@ impl Grid {
             for key in cell_keys {
                 if let Some(entries) = self.trail_index.get_mut(key as usize) {
                     entries.retain(|&(pid, _)| pid != player_id);
+                    self.trail_cells[key as usize] = trail_owner_debug_value(entries);
                 }
             }
         }
@@ -251,5 +267,17 @@ impl Grid {
                 *cell = 0;
             }
         }
+    }
+}
+
+fn trail_owner_debug_value(entries: &[(u8, usize)]) -> u8 {
+    if entries.is_empty() {
+        return 0;
+    }
+    let first = entries[0].0;
+    if entries.iter().all(|(pid, _)| *pid == first) {
+        first
+    } else {
+        255
     }
 }
