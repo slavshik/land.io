@@ -8,15 +8,14 @@ import {mountUI} from "./ui";
 import {GridDebugOverlay} from "./grid-debug";
 import {
     createIWorld,
-    ensurePlayerEntity,
-    setCameraTarget,
+    entitySyncSystem,
+    deathDetectionSystem,
     wasmSyncSystem,
     trailSyncSystem,
     zoneSyncSystem,
     renderSystem,
     getCameraTargetPosition
 } from "./ecs";
-import {emitDeath} from "./death-events";
 
 const RESPAWN_DELAY = 1.0;
 const NUM_BOTS = 5;
@@ -58,9 +57,6 @@ async function start() {
     const timer = new THREE.Timer();
     let respawnTimer = -1;
 
-    // Track previous dying state per player id to detect death transitions
-    const prevDying = new Map<number, boolean>();
-
     function loop(timestamp: number = 0) {
         requestAnimationFrame(loop);
         timer.update(timestamp);
@@ -99,49 +95,13 @@ async function start() {
         if (pLen > 0) {
             const pData = new Float32Array(memory.buffer, pPtr, pLen);
 
-            // Ensure ECS entities exist for all WASM players
-            const eidByIndex: number[] = [];
-            for (let i = 0; i < pCount; i++) {
-                const id = pData[i * stride + 4];
-                const color = game.player_color(id);
-                const eid = ensurePlayerEntity(world, id, color);
-                eidByIndex.push(eid);
-
-                // Human player (id=1) is camera target
-                if (id === 1) {
-                    setCameraTarget(world, eid);
-                }
-            }
-
-            // Detect deaths: trigger skull when dying starts or player goes straight to dead
-            for (let i = 0; i < pCount; i++) {
-                const pid = pData[i * stride + 4];
-                const dyingProgress = pData[i * stride + 5];
-                const isAlive = pData[i * stride + 3] > 0.5;
-                const isDying = dyingProgress > 0 || !isAlive;
-                const wasDying = prevDying.get(pid) ?? false;
-                if (!wasDying && isDying) {
-                    const wx = pData[i * stride + 0];
-                    const wy = pData[i * stride + 1];
-                    const color = game.player_color(pid);
-                    emitDeath(wx, wy, color);
-                }
-                prevDying.set(pid, isDying);
-            }
-
-            // System 1: Sync WASM → ECS components
+            const eidByIndex = entitySyncSystem(world, game, pData, pCount, stride);
+            deathDetectionSystem(game, pData, pCount, stride);
             wasmSyncSystem(world, pData, pCount, stride, eidByIndex);
-
-            // System 2: Sync trail data
             trailSyncSystem(world, game, memory, pCount, eidByIndex);
-
-            // System 3: Sync zone data
             zoneSyncSystem(world, game, memory, pCount, eidByIndex);
-
-            // System 4: Render (ECS → Three.js)
             renderSystem(world, renderer);
 
-            // Bot ray debug (computed in JS from WASM player data)
             renderer.updateBotRays(pData, pCount, stride);
         }
 
