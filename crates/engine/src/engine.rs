@@ -292,14 +292,18 @@ impl GameEngine {
             let pid = state.id;
             drop(state);
 
-            let trail = self.world.get::<&Trail>(entity).unwrap();
+            let Ok(trail) = self.world.get::<&Trail>(entity) else {
+                continue;
+            };
             if trail.points.len() < 2 {
                 continue;
             }
             let points = trail.points.clone();
             drop(trail);
 
-            let transform = self.world.get::<&Transform>(entity).unwrap();
+            let Ok(transform) = self.world.get::<&Transform>(entity) else {
+                continue;
+            };
             trails.push(bot::OtherTrail {
                 player_id: pid,
                 points,

@@ -722,6 +722,16 @@ fn astar_path(
                 continue;
             }
 
+            // Prevent diagonal corner-cutting: both adjacent cardinal
+            // cells must be passable to allow a diagonal move.
+            if dc != 0 && dr != 0 {
+                let card_col = (current.col as i32 + dc) as u32;
+                let card_row = (current.row as i32 + dr) as u32;
+                if is_blocked(card_col, current.row) || is_blocked(current.col, card_row) {
+                    continue;
+                }
+            }
+
             let new_g = current.g + cost;
             if new_g < g_score[nk] {
                 g_score[nk] = new_g;

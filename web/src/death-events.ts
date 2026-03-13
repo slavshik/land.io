@@ -5,7 +5,6 @@ export interface DeathEvent {
     worldX: number;    // game world X
     worldY: number;    // game world Y (mapped to Z in 3D)
     color: string;     // hex color string e.g. "#e94560"
-    timestamp: number; // performance.now()
 }
 
 /** Active death animations. Preact reads this signal reactively. */
@@ -20,7 +19,6 @@ export function emitDeath(worldX: number, worldY: number, colorU32: number) {
         worldX,
         worldY,
         color: hex,
-        timestamp: performance.now(),
     };
     deathEvents.value = [...deathEvents.value, evt];
 }

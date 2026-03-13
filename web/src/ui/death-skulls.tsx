@@ -8,12 +8,14 @@ const SKULL_PATH = "M 48 17 L 32 28 L 18 43 L 8 61 L 3 75 L 0 90 L 0 123 L 5 141
 
 const ANIMATION_DURATION = 1500; // ms
 
+const _projVec = new THREE.Vector3();
+
 /** Project game world (x, y) to screen pixel coordinates via Three.js camera */
 function worldToScreen(worldX: number, worldY: number): { x: number; y: number } | null {
     const cam = getCamera();
     if (!cam) return null;
     // Game world 2D (x, y) maps to 3D (x, 0, y)
-    const v = new THREE.Vector3(worldX, 0.5, worldY);
+    const v = _projVec.set(worldX, 0.5, worldY);
     v.project(cam);
     // Check if behind camera
     if (v.z > 1) return null;
