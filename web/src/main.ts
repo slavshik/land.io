@@ -16,6 +16,7 @@ import {
     renderSystem,
     getCameraTargetPosition
 } from "./ecs";
+import {emitDeath} from "./death-events";
 
 const RESPAWN_DELAY = 1.0;
 const NUM_BOTS = 5;
@@ -56,6 +57,9 @@ async function start() {
     const stride = game.player_stride();
     const timer = new THREE.Timer();
     let respawnTimer = -1;
+
+    // Track previous dying state per player id to detect death transitions
+    const prevDying = new Map<number, boolean>();
 
     function loop(timestamp: number = 0) {
         requestAnimationFrame(loop);
@@ -107,6 +111,22 @@ async function start() {
                 if (id === 1) {
                     setCameraTarget(world, eid);
                 }
+            }
+
+            // Detect deaths: trigger skull when dying starts or player goes straight to dead
+            for (let i = 0; i < pCount; i++) {
+                const pid = pData[i * stride + 4];
+                const dyingProgress = pData[i * stride + 5];
+                const isAlive = pData[i * stride + 3] > 0.5;
+                const isDying = dyingProgress > 0 || !isAlive;
+                const wasDying = prevDying.get(pid) ?? false;
+                if (!wasDying && isDying) {
+                    const wx = pData[i * stride + 0];
+                    const wy = pData[i * stride + 1];
+                    const color = game.player_color(pid);
+                    emitDeath(wx, wy, color);
+                }
+                prevDying.set(pid, isDying);
             }
 
             // System 1: Sync WASM → ECS components

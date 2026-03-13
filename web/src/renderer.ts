@@ -101,7 +101,7 @@ export class Renderer {
 
         // Bot ray debug group (hidden by default, toggle with 'R')
         this.botRayGroup = new THREE.Group();
-        this.botRayGroup.visible = true;
+        this.botRayGroup.visible = false;
         this.scene.add(this.botRayGroup);
 
         window.addEventListener("resize", () => this.resize());
