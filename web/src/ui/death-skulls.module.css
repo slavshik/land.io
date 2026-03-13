@@ -5,13 +5,22 @@
     z-index: 20;
 }
 
-.skull {
+/* Outer wrapper: positioned via translate3d in JS (compositor-only, no layout) */
+.skullPos {
     position: fixed;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    z-index: 20;
+    will-change: transform;
+}
+
+/* Inner element: CSS animation handles centering + scale + opacity */
+.skull {
     pointer-events: none;
     transform: translate(-50%, -50%) scale(0);
     opacity: 0;
     animation: skull-anim 1500ms ease-out forwards;
-    z-index: 20;
     filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.5));
 }
 

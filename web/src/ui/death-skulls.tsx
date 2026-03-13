@@ -34,15 +34,14 @@ function SkullIcon({ event }: { event: DeathEvent }) {
         return () => clearTimeout(timeout);
     }, [event.id]);
 
-    // Update position each frame to follow camera movement
+    // Update position each frame via translate3d (compositor-only, no layout)
     useEffect(() => {
         let raf: number;
         function updatePos() {
             if (!ref.current) return;
             const pos = worldToScreen(event.worldX, event.worldY);
             if (pos) {
-                ref.current.style.left = pos.x + "px";
-                ref.current.style.top = pos.y + "px";
+                ref.current.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
                 ref.current.style.display = "";
             } else {
                 ref.current.style.display = "none";
@@ -56,18 +55,22 @@ function SkullIcon({ event }: { event: DeathEvent }) {
     return (
         <div
             ref={ref}
-            className={styles.skull}
-            style={{ "--skull-color": event.color } as any}
+            className={styles.skullPos}
         >
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 263 245"
-                width="38"
-                height="38"
-                className={styles.skullSvg}
+            <div
+                className={styles.skull}
+                style={{ "--skull-color": event.color } as any}
             >
-                <path d={SKULL_PATH} fill-rule="evenodd" />
-            </svg>
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 263 245"
+                    width="38"
+                    height="38"
+                    className={styles.skullSvg}
+                >
+                    <path d={SKULL_PATH} fill-rule="evenodd" />
+                </svg>
+            </div>
         </div>
     );
 }
