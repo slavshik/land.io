@@ -287,6 +287,20 @@ impl Grid {
         }
     }
 
+    /// Check if a cell contains trail segments belonging to a specific player.
+    pub fn has_player_trail(&self, col: u32, row: u32, player_id: u8) -> bool {
+        let key = (row * self.size + col) as usize;
+        if key >= self.trail_index.len() {
+            return false;
+        }
+        self.trail_index[key].iter().any(|&(pid, _)| pid == player_id)
+    }
+
+    /// Check if a cell is owned by a specific player (zone cell).
+    pub fn cell_owner(&self, col: u32, row: u32) -> u8 {
+        self.cells[self.idx(col, row)]
+    }
+
     /// Get trail segments registered at a specific cell.
     pub fn trail_segments_at(&self, col: u32, row: u32) -> &[(u8, usize)] {
         let key = (row * self.size + col) as usize;

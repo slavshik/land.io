@@ -217,6 +217,7 @@ impl GameEngine {
                 continue;
             }
             let outside_zone = state.outside_zone;
+            let player_id = state.id;
             drop(state);
 
             let transform = self.world.get::<&Transform>(entity).unwrap();
@@ -226,11 +227,23 @@ impl GameEngine {
 
             let zone = self.world.get::<&Zone>(entity).unwrap();
             let (zone_cx, zone_cy) = bot::zone_centroid(&zone.points);
+            let zone_points = zone.points.clone();
             drop(zone);
 
             let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) else {
                 continue;
             };
+
+            // Plan new keypoints when inside zone and plan needed
+            if !outside_zone && ai.needs_plan {
+                ai.plan(&zone_points, &self.grid, player_id);
+            }
+
+            // Compute A* path to current keypoint when needed
+            if ai.needs_path {
+                ai.compute_path(x, y, &self.grid, player_id);
+            }
+
             let target_angle = ai.update(dt, x, y, outside_zone, zone_cx, zone_cy, world_half);
             drop(ai);
 
@@ -590,6 +603,10 @@ impl GameEngine {
             state.outside_zone = false;
             // Survived! Cancel dying grace period
             state.dying_timer = -1.0;
+        }
+        // Reset bot navigation so it plans a new expansion cycle
+        if let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) {
+            ai.reset_navigation();
         }
 
         self.grid_dirty = true;
