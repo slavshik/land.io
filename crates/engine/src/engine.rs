@@ -8,8 +8,8 @@ use crate::render_buffer::RenderBuffer;
 use crate::trail::Trail;
 use crate::zone::{self, Zone};
 
-const GRID_SIZE: u32 = 100;
-const CELL_SIZE: f32 = 1.5;
+const GRID_SIZE: u32 = 150;
+const CELL_SIZE: f32 = 1.0;
 const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;
@@ -187,6 +187,10 @@ impl GameEngine {
     fn tick_bots(&mut self, dt: f32) {
         let world_half = self.grid.world_extent() * 0.5;
 
+        // Collect trail snapshots for all alive, outside-zone players (for ray hunting).
+        // Done once before the bot loop so each bot can check all other trails.
+        let other_trails = self.collect_trail_snapshots();
+
         // Collect bots that need respawning
         let mut to_respawn: Vec<(Entity, usize)> = Vec::new();
 
@@ -218,11 +222,13 @@ impl GameEngine {
             }
             let outside_zone = state.outside_zone;
             let player_id = state.id;
+            let is_dying = state.is_dying();
             drop(state);
 
             let transform = self.world.get::<&Transform>(entity).unwrap();
             let x = transform.x;
             let y = transform.y;
+            let angle = transform.angle;
             drop(transform);
 
             let zone = self.world.get::<&Zone>(entity).unwrap();
@@ -234,7 +240,17 @@ impl GameEngine {
                 continue;
             };
 
-            // Plan new keypoints when inside zone and plan needed
+            // --- Evasion: highest priority, when dying try to escape to zone ---
+            if is_dying && outside_zone {
+                ai.try_escape(x, y, angle, &zone_points, &self.grid, player_id);
+            }
+
+            // --- Hunting + own-trail avoidance: cast rays when outside zone ---
+            if outside_zone && !is_dying {
+                ai.check_rays(x, y, angle, player_id, &other_trails, &self.grid);
+            }
+
+            // --- Normal planning ---
             if !outside_zone && ai.needs_plan {
                 ai.plan(&zone_points, &self.grid, player_id);
             }
@@ -260,6 +276,38 @@ impl GameEngine {
         for (entity, idx) in to_respawn {
             self.respawn_bot(entity, idx);
         }
+    }
+
+    /// Collect trail snapshots for all alive players that are outside their zone.
+    /// Used by bot ray checks to detect other players' trails.
+    fn collect_trail_snapshots(&self) -> Vec<bot::OtherTrail> {
+        let mut trails = Vec::new();
+        for &entity in &self.player_entities {
+            let Ok(state) = self.world.get::<&PlayerState>(entity) else {
+                continue;
+            };
+            if !state.alive || !state.outside_zone {
+                continue;
+            }
+            let pid = state.id;
+            drop(state);
+
+            let trail = self.world.get::<&Trail>(entity).unwrap();
+            if trail.points.len() < 2 {
+                continue;
+            }
+            let points = trail.points.clone();
+            drop(trail);
+
+            let transform = self.world.get::<&Transform>(entity).unwrap();
+            trails.push(bot::OtherTrail {
+                player_id: pid,
+                points,
+                cur_x: transform.x,
+                cur_y: transform.y,
+            });
+        }
+        trails
     }
 
     fn respawn_bot(&mut self, entity: Entity, idx: usize) {

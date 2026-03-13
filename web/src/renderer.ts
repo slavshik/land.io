@@ -7,6 +7,14 @@ const TRAIL_HEIGHT = 0.05;
 const ZONE_HEIGHT = 0.75;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
 
+// Bot ray debug constants (must match Rust HUNT_RAY_* / ESCAPE_RAY_*)
+const RAY_FORWARD_LEN = 10.0;
+const RAY_SIDE_LEN = 15.0;
+const RAY_Y = 0.4; // slight elevation above ground for visibility
+const RAY_FORWARD_COLOR = 0xff4444; // red
+const RAY_LEFT_COLOR = 0x44ff44; // green
+const RAY_RIGHT_COLOR = 0x4444ff; // blue
+
 export interface PlayerVisuals {
     cube: THREE.Mesh;
     trailMesh: THREE.Mesh;
@@ -30,6 +38,10 @@ export class Renderer {
     private zoneGridDummy = new THREE.Object3D();
 
     private readonly cellSize: number;
+
+    // Bot ray debug visualization
+    private readonly botRayGroup: THREE.Group;
+    private botRayLines: Map<number, [THREE.Line, THREE.Line, THREE.Line]> = new Map();
 
     constructor(canvas: HTMLCanvasElement, gridSize: number, cellSize: number = 1.0) {
         this.gridSize = gridSize;
@@ -86,6 +98,11 @@ export class Renderer {
         this.zoneGridMesh.position.y = ZONE_HEIGHT + 0.01;
         this.zoneGridMesh.frustumCulled = false;
         this.scene.add(this.zoneGridMesh);
+
+        // Bot ray debug group (hidden by default, toggle with 'R')
+        this.botRayGroup = new THREE.Group();
+        this.botRayGroup.visible = true;
+        this.scene.add(this.botRayGroup);
 
         window.addEventListener("resize", () => this.resize());
     }
@@ -412,5 +429,95 @@ export class Renderer {
 
     render(camera: THREE.Camera) {
         this.renderer.render(this.scene, camera);
+    }
+
+    // --- Bot ray debug visualization ---
+
+    setRaysVisible(visible: boolean) {
+        this.botRayGroup.visible = visible;
+    }
+
+    isRaysVisible(): boolean {
+        return this.botRayGroup.visible;
+    }
+
+    /**
+     * Draw 3 debug rays (forward/left/right) for each alive bot.
+     * Call every frame with the WASM player data buffer.
+     */
+    updateBotRays(data: Float32Array, count: number, stride: number) {
+        if (!this.botRayGroup.visible) return;
+
+        const activeBots = new Set<number>();
+
+        for (let i = 0; i < count; i++) {
+            const off = i * stride;
+            const px = data[off];
+            const py = data[off + 1];
+            const angle = data[off + 2];
+            const alive = data[off + 3] > 0;
+            const id = data[off + 4];
+
+            if (id === 1 || !alive) continue; // skip human + dead
+            activeBots.add(id);
+
+            let lines = this.botRayLines.get(id);
+            if (!lines) {
+                lines = this.createRayLines();
+                this.botRayLines.set(id, lines);
+            }
+
+            // Forward ray (red)
+            this.setRayEndpoints(lines[0], px, py, angle, RAY_FORWARD_LEN);
+            // Left ray (green)
+            this.setRayEndpoints(lines[1], px, py, angle + Math.PI / 2, RAY_SIDE_LEN);
+            // Right ray (blue)
+            this.setRayEndpoints(lines[2], px, py, angle - Math.PI / 2, RAY_SIDE_LEN);
+
+            for (const l of lines) l.visible = true;
+        }
+
+        // Hide rays for bots no longer alive/present
+        for (const [id, lines] of this.botRayLines) {
+            if (!activeBots.has(id)) {
+                for (const l of lines) l.visible = false;
+            }
+        }
+    }
+
+    private createRayLines(): [THREE.Line, THREE.Line, THREE.Line] {
+        const makeLine = (color: number): THREE.Line => {
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(6); // 2 vertices × 3 components
+            const attr = new THREE.BufferAttribute(pos, 3);
+            attr.setUsage(THREE.DynamicDrawUsage);
+            geo.setAttribute("position", attr);
+            const mat = new THREE.LineBasicMaterial({ color, depthTest: false });
+            const line = new THREE.Line(geo, mat);
+            line.frustumCulled = false;
+            line.renderOrder = 999; // draw on top
+            this.botRayGroup.add(line);
+            return line;
+        };
+        return [
+            makeLine(RAY_FORWARD_COLOR),
+            makeLine(RAY_LEFT_COLOR),
+            makeLine(RAY_RIGHT_COLOR),
+        ];
+    }
+
+    private setRayEndpoints(
+        line: THREE.Line,
+        px: number, py: number,
+        angle: number, length: number,
+    ) {
+        const arr = (line.geometry.getAttribute("position") as THREE.BufferAttribute)
+            .array as Float32Array;
+        const ex = px + Math.cos(angle) * length;
+        const ey = py + Math.sin(angle) * length;
+        // 2D (x, y) → 3D (x, RAY_Y, y)
+        arr[0] = px;  arr[1] = RAY_Y; arr[2] = py;
+        arr[3] = ex;  arr[4] = RAY_Y; arr[5] = ey;
+        (line.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     }
 }

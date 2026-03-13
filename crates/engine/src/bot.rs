@@ -1,32 +1,40 @@
-/// Bot AI: 4-waypoint territorial expansion cycle with A* pathfinding.
+/// Bot AI: 4-waypoint territorial expansion cycle with A* pathfinding,
+/// hunting (chase other players' trails), and evasion (escape to own zone).
 ///
-/// When a bot enters its own zone, it generates 4 keypoints:
+/// Expansion cycle (when bot enters own zone):
 ///   1. Exit point (random zone boundary vertex)
 ///   2. Outside point 1 (wander distance away, NOT in own zone)
 ///   3. Outside point 2 (wander distance from point 1, NOT in own zone)
 ///   4. Re-enter point (random zone boundary vertex)
+///   A* path computed between each pair of keypoints, avoiding own trail cells.
 ///
-/// Between each pair of keypoints, an A* path is computed on the grid,
-/// avoiding the bot's own trail cells. The bot steers toward each waypoint
-/// in sequence.
+/// Hunting (while outside zone, following path):
+///   Cast 3 rays: forward, left, right.
+///   If a ray intersects another player's trail → pathfind to intersection + offset.
+///   If a ray intersects own trail → recompute path to avoid it.
+///
+/// Evasion (when dying):
+///   Cast extended left/right rays against own zone boundary.
+///   Pathfind to nearest zone boundary intersection.
 
-use std::collections::BinaryHeap;
 use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 
+use crate::geometry;
 use crate::grid::Grid;
 
-/// How close (in world units) the bot must be to a waypoint to consider it reached.
+// -- Navigation constants --
 const WAYPOINT_REACH_DIST: f32 = 1.2;
-/// How close to a keypoint to consider it reached.
 const KEYPOINT_REACH_DIST: f32 = 1.5;
-/// Min wander distance (world units) for outside points.
 const WANDER_DIST_MIN: f32 = 7.0;
-/// Max wander distance (world units) for outside points.
 const WANDER_DIST_MAX: f32 = 18.0;
-/// Max attempts to find an outside point not in own zone.
 const OUTSIDE_POINT_RETRIES: u32 = 20;
-/// Max A* iterations to prevent infinite loops on large/blocked grids.
 const ASTAR_MAX_ITERATIONS: u32 = 5000;
+
+// -- Ray constants (matching legacy) --
+const HUNT_RAY_FORWARD: f32 = 10.0;
+const HUNT_RAY_SIDES: f32 = 15.0;
+const ESCAPE_RAY_LENGTH: f32 = 50.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum BotState {
@@ -38,28 +46,34 @@ pub enum BotState {
     DirectSteering,
 }
 
+/// Snapshot of another player's trail, collected by the engine for ray checks.
+pub struct OtherTrail {
+    pub player_id: u8,
+    pub points: Vec<(f32, f32)>,
+    pub cur_x: f32,
+    pub cur_y: f32,
+}
+
 /// Bot AI component — attached to bot entities.
 pub struct BotAI {
     pub state: BotState,
-    /// Seed for deterministic randomness
     seed: u32,
-    /// Respawn cooldown (counts down when dead)
     pub respawn_timer: f32,
 
-    /// The 4 keypoints for the current expansion cycle.
+    // -- Navigation --
     keypoints: Vec<(f32, f32)>,
-    /// Index of the current keypoint we're navigating toward.
     current_keypoint: usize,
-    /// A* waypoints (cell centers) to reach the current keypoint.
     waypoints: Vec<(f32, f32)>,
-    /// Index of the current waypoint in the path.
     current_waypoint: usize,
-    /// Whether the bot needs a new plan (set when entering zone or all keypoints exhausted).
     pub needs_plan: bool,
-    /// Whether the bot needs an A* path to the next keypoint.
     pub needs_path: bool,
-    /// Fallback angle for wall avoidance / direct steering.
     fallback_angle: f32,
+
+    // -- Hunting & evasion --
+    /// Currently chasing another player's trail intersection.
+    hunting: bool,
+    /// Currently escaping to own zone boundary (dying state).
+    escaping: bool,
 }
 
 impl BotAI {
@@ -75,6 +89,8 @@ impl BotAI {
             needs_plan: true,
             needs_path: false,
             fallback_angle: cheap_random(seed, 1) * std::f32::consts::TAU,
+            hunting: false,
+            escaping: false,
         }
     }
 
@@ -87,31 +103,31 @@ impl BotAI {
         self.needs_plan = true;
         self.needs_path = false;
         self.state = BotState::Planning;
+        self.hunting = false;
+        self.escaping = false;
     }
 
+    // -----------------------------------------------------------------------
+    // Expansion planning
+    // -----------------------------------------------------------------------
+
     /// Generate 4 keypoints for the next expansion cycle.
-    /// Called when the bot is inside its zone and needs a new plan.
     pub fn plan(&mut self, zone_points: &[[f32; 2]], grid: &Grid, player_id: u8) {
         self.keypoints.clear();
         self.current_keypoint = 0;
         self.waypoints.clear();
         self.current_waypoint = 0;
         self.needs_plan = false;
+        self.hunting = false;
+        self.escaping = false;
 
         if zone_points.len() < 3 {
             return;
         }
 
-        // 1. Exit point: random zone boundary vertex
         let exit = self.random_zone_point(zone_points);
-
-        // 2. Outside point 1: wander from exit, NOT in own zone
         let outside1 = self.random_outside_point(exit.0, exit.1, grid, player_id);
-
-        // 3. Outside point 2: wander from point 1, NOT in own zone
         let outside2 = self.random_outside_point(outside1.0, outside1.1, grid, player_id);
-
-        // 4. Re-enter point: random zone boundary vertex
         let enter = self.random_zone_point(zone_points);
 
         self.keypoints = vec![exit, outside1, outside2, enter];
@@ -119,7 +135,6 @@ impl BotAI {
     }
 
     /// Compute A* path from current position to the current keypoint.
-    /// Called when the bot needs a path (after plan or after reaching a keypoint).
     pub fn compute_path(&mut self, x: f32, y: f32, grid: &Grid, player_id: u8) {
         self.waypoints.clear();
         self.current_waypoint = 0;
@@ -131,7 +146,6 @@ impl BotAI {
             return;
         };
 
-        // Convert world positions to grid cells
         let Some(start_cell) = grid.world_to_cell(x, y) else {
             self.state = BotState::DirectSteering;
             return;
@@ -141,33 +155,246 @@ impl BotAI {
             return;
         };
 
-        // A* pathfinding, blocking own trail cells
-        let path = astar_path(
-            grid.size,
-            start_cell,
-            goal_cell,
-            |col, row| grid.has_player_trail(col, row, player_id),
-        );
+        let path = astar_path(grid.size, start_cell, goal_cell, |col, row| {
+            grid.has_player_trail(col, row, player_id)
+        });
 
         if let Some(cells) = path {
-            // Convert cell path to world coordinates, skip first cell (current position)
             self.waypoints = cells
                 .into_iter()
                 .skip(1)
                 .map(|(col, row)| grid.cell_to_world(col, row))
                 .collect();
-            // Always append the exact keypoint as the final waypoint for precision
             if self.waypoints.is_empty() || self.waypoints.last() != Some(&target) {
                 self.waypoints.push(target);
             }
             self.state = BotState::FollowingPath;
         } else {
-            // A* failed — fall back to direct steering toward keypoint
             self.state = BotState::DirectSteering;
         }
     }
 
-    /// Advance AI each tick. Returns the desired steering angle.
+    // -----------------------------------------------------------------------
+    // Ray casting: hunting + own-trail avoidance
+    // -----------------------------------------------------------------------
+
+    /// Cast 3 rays to detect other players' trails (hunting) and own trail
+    /// (avoidance). Called each tick when bot is outside its zone.
+    ///
+    /// - If another player's trail is hit → switch to hunting mode.
+    /// - If own trail is hit ahead → trigger path recompute to route around.
+    pub fn check_rays(
+        &mut self,
+        x: f32,
+        y: f32,
+        angle: f32,
+        player_id: u8,
+        other_trails: &[OtherTrail],
+        grid: &Grid,
+    ) {
+        if self.hunting || self.escaping {
+            return; // Already committed to a hunt/escape — skip ray checks
+        }
+
+        let rays: [(f32, f32); 3] = [
+            (angle, HUNT_RAY_FORWARD),
+            (angle + std::f32::consts::FRAC_PI_2, HUNT_RAY_SIDES),
+            (angle - std::f32::consts::FRAC_PI_2, HUNT_RAY_SIDES),
+        ];
+
+        let mut best_hunt: Option<(f32, f32, f32)> = None; // (target_x, target_y, dist_sq)
+        let mut own_trail_ahead = false;
+
+        for &(ray_angle, ray_length) in &rays {
+            let ray_dx = ray_angle.cos();
+            let ray_dy = ray_angle.sin();
+            let ray_end_x = x + ray_dx * ray_length;
+            let ray_end_y = y + ray_dy * ray_length;
+
+            let ray_origin = [x, y];
+            let ray_end = [ray_end_x, ray_end_y];
+
+            // Use grid spatial index: get cells along ray, check trail segments
+            let cells = grid.get_cells_line(x, y, ray_end_x, ray_end_y);
+
+            // Deduplicate (player_id, seg_idx) pairs across cells
+            let mut checked: Vec<(u8, usize)> = Vec::new();
+
+            for &(col, row) in &cells {
+                for &(trail_pid, seg_idx) in grid.trail_segments_at(col, row) {
+                    if checked.contains(&(trail_pid, seg_idx)) {
+                        continue;
+                    }
+                    checked.push((trail_pid, seg_idx));
+
+                    if trail_pid == player_id {
+                        // Own trail — check for avoidance
+                        // We need own trail points to resolve the segment.
+                        // The engine doesn't pass own trail in other_trails,
+                        // so we use the grid index as a proxy: if the ray hits
+                        // a cell with own trail, that's enough to trigger reroute.
+                        own_trail_ahead = true;
+                        continue;
+                    }
+
+                    // Other player's trail — check exact intersection
+                    let Some(other) =
+                        other_trails.iter().find(|t| t.player_id == trail_pid)
+                    else {
+                        continue;
+                    };
+                    if seg_idx + 1 >= other.points.len() {
+                        continue;
+                    }
+
+                    let (ax, ay) = other.points[seg_idx];
+                    let (bx, by) = other.points[seg_idx + 1];
+
+                    if let Some(pt) =
+                        geometry::line_intersection(ray_origin, ray_end, [ax, ay], [bx, by])
+                    {
+                        let dx = pt[0] - x;
+                        let dy = pt[1] - y;
+                        let dist_sq = dx * dx + dy * dy;
+                        if best_hunt.map_or(true, |(_, _, bd)| dist_sq < bd) {
+                            // Nudge target 1 cell forward along ray direction
+                            let tx = pt[0] + ray_dx * grid.cell_size;
+                            let ty = pt[1] + ray_dy * grid.cell_size;
+                            best_hunt = Some((tx, ty, dist_sq));
+                        }
+                    }
+                }
+            }
+
+            // Also check live segments of other players (not in grid index)
+            for other in other_trails {
+                if other.player_id == player_id || other.points.is_empty() {
+                    continue;
+                }
+                let &(lx, ly) = other.points.last().unwrap();
+                let ldx = other.cur_x - lx;
+                let ldy = other.cur_y - ly;
+                if ldx * ldx + ldy * ldy < 1e-8 {
+                    continue;
+                }
+                if let Some(pt) = geometry::line_intersection(
+                    ray_origin,
+                    ray_end,
+                    [lx, ly],
+                    [other.cur_x, other.cur_y],
+                ) {
+                    let dx = pt[0] - x;
+                    let dy = pt[1] - y;
+                    let dist_sq = dx * dx + dy * dy;
+                    if best_hunt.map_or(true, |(_, _, bd)| dist_sq < bd) {
+                        let tx = pt[0] + ray_dx * grid.cell_size;
+                        let ty = pt[1] + ray_dy * grid.cell_size;
+                        best_hunt = Some((tx, ty, dist_sq));
+                    }
+                }
+            }
+        }
+
+        // Hunting takes priority over own-trail avoidance
+        if let Some((tx, ty, _)) = best_hunt {
+            self.start_hunting(tx, ty);
+        } else if own_trail_ahead {
+            // Own trail detected — recompute path to route around it.
+            // A* blocks own trail cells, so the new path will avoid them.
+            self.needs_path = true;
+        }
+    }
+
+    /// Switch to hunting mode: pathfind to the trail intersection target.
+    fn start_hunting(&mut self, target_x: f32, target_y: f32) {
+        self.hunting = true;
+        self.keypoints = vec![(target_x, target_y)];
+        self.current_keypoint = 0;
+        self.waypoints.clear();
+        self.current_waypoint = 0;
+        self.needs_path = true;
+    }
+
+    // -----------------------------------------------------------------------
+    // Evasion: escape to own zone when dying
+    // -----------------------------------------------------------------------
+
+    /// When the bot is dying (trail crossed), cast extended left/right rays
+    /// against own zone polygon boundary to find the nearest escape point.
+    /// Returns true if an escape path was set.
+    pub fn try_escape(
+        &mut self,
+        x: f32,
+        y: f32,
+        angle: f32,
+        zone_points: &[[f32; 2]],
+        _grid: &Grid,
+        _player_id: u8,
+    ) -> bool {
+        if self.escaping || zone_points.len() < 3 {
+            return false;
+        }
+
+        let left_angle = angle + std::f32::consts::FRAC_PI_2;
+        let right_angle = angle - std::f32::consts::FRAC_PI_2;
+
+        let left_end = [
+            x + left_angle.cos() * ESCAPE_RAY_LENGTH,
+            y + left_angle.sin() * ESCAPE_RAY_LENGTH,
+        ];
+        let right_end = [
+            x + right_angle.cos() * ESCAPE_RAY_LENGTH,
+            y + right_angle.sin() * ESCAPE_RAY_LENGTH,
+        ];
+
+        let left_hit =
+            geometry::segment_polygon_intersection([x, y], left_end, zone_points);
+        let right_hit =
+            geometry::segment_polygon_intersection([x, y], right_end, zone_points);
+
+        let escape_target = match (left_hit, right_hit) {
+            (Some((lp, _)), Some((rp, _))) => {
+                let ld = (lp[0] - x) * (lp[0] - x) + (lp[1] - y) * (lp[1] - y);
+                let rd = (rp[0] - x) * (rp[0] - x) + (rp[1] - y) * (rp[1] - y);
+                if ld <= rd {
+                    Some(lp)
+                } else {
+                    Some(rp)
+                }
+            }
+            (Some((lp, _)), None) => Some(lp),
+            (None, Some((rp, _))) => Some(rp),
+            (None, None) => {
+                // No zone boundary found via side rays — try forward ray as last resort
+                let fwd_end = [
+                    x + angle.cos() * ESCAPE_RAY_LENGTH,
+                    y + angle.sin() * ESCAPE_RAY_LENGTH,
+                ];
+                geometry::segment_polygon_intersection([x, y], fwd_end, zone_points)
+                    .map(|(pt, _)| pt)
+            }
+        };
+
+        if let Some(target) = escape_target {
+            self.escaping = true;
+            self.hunting = false;
+            self.keypoints = vec![(target[0], target[1])];
+            self.current_keypoint = 0;
+            self.waypoints.clear();
+            self.current_waypoint = 0;
+            // Compute A* path avoiding own trail
+            self.needs_path = true;
+            true
+        } else {
+            // No escape found — zone centroid fallback will kick in via update()
+            false
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Tick update: returns desired steering angle
+    // -----------------------------------------------------------------------
+
     pub fn update(
         &mut self,
         _dt: f32,
@@ -180,11 +407,9 @@ impl BotAI {
     ) -> f32 {
         match self.state {
             BotState::Planning => {
-                // Waiting for engine to call plan(). Wander in place.
                 self.avoid_walls(x, y, self.fallback_angle, world_half)
             }
             BotState::FollowingPath => {
-                // Follow waypoints
                 if let Some(&(wx, wy)) = self.waypoints.get(self.current_waypoint) {
                     let dx = wx - x;
                     let dy = wy - y;
@@ -193,72 +418,92 @@ impl BotAI {
                     if dist_sq < WAYPOINT_REACH_DIST * WAYPOINT_REACH_DIST {
                         self.current_waypoint += 1;
 
-                        // Check if we've exhausted waypoints (reached current keypoint)
                         if self.current_waypoint >= self.waypoints.len() {
-                            self.current_keypoint += 1;
-                            self.waypoints.clear();
-                            self.current_waypoint = 0;
+                            self.on_keypoint_reached(zone_cx, zone_cy, x, y);
 
-                            if self.current_keypoint >= self.keypoints.len() {
-                                // All keypoints done — need a new plan
-                                self.needs_plan = true;
-                                self.state = BotState::Planning;
-                                // Steer toward zone center while waiting
+                            if self.state == BotState::Planning {
                                 return (zone_cy - y).atan2(zone_cx - x);
-                            } else {
-                                // Need path to next keypoint
-                                self.needs_path = true;
                             }
                         }
                     }
 
-                    // Steer toward current waypoint
-                    let target_wp = self.waypoints.get(self.current_waypoint)
+                    let target_wp = self
+                        .waypoints
+                        .get(self.current_waypoint)
                         .copied()
                         .unwrap_or((wx, wy));
                     let angle = (target_wp.1 - y).atan2(target_wp.0 - x);
                     self.avoid_walls(x, y, angle, world_half)
                 } else {
-                    // No waypoints — need path
                     self.needs_path = true;
                     self.avoid_walls(x, y, self.fallback_angle, world_half)
                 }
             }
             BotState::DirectSteering => {
-                // Steer directly toward current keypoint
                 if let Some(&(tx, ty)) = self.keypoints.get(self.current_keypoint) {
                     let dx = tx - x;
                     let dy = ty - y;
                     let dist_sq = dx * dx + dy * dy;
 
                     if dist_sq < KEYPOINT_REACH_DIST * KEYPOINT_REACH_DIST {
-                        self.current_keypoint += 1;
-                        if self.current_keypoint >= self.keypoints.len() {
-                            self.needs_plan = true;
-                            self.state = BotState::Planning;
+                        self.on_keypoint_reached(zone_cx, zone_cy, x, y);
+
+                        if self.state == BotState::Planning {
                             return (zone_cy - y).atan2(zone_cx - x);
                         }
-                        // Try A* for next keypoint
-                        self.needs_path = true;
                     }
 
                     let angle = dy.atan2(dx);
                     self.avoid_walls(x, y, angle, world_half)
+                } else if outside_zone {
+                    (zone_cy - y).atan2(zone_cx - x)
                 } else {
-                    // No keypoints — head toward zone
-                    if outside_zone {
-                        (zone_cy - y).atan2(zone_cx - x)
-                    } else {
-                        self.needs_plan = true;
-                        self.state = BotState::Planning;
-                        self.fallback_angle
-                    }
+                    self.needs_plan = true;
+                    self.state = BotState::Planning;
+                    self.fallback_angle
                 }
             }
         }
     }
 
-    /// Pick a random vertex from the zone boundary polygon.
+    /// Handle reaching a keypoint: advance to next or finish cycle.
+    fn on_keypoint_reached(&mut self, zone_cx: f32, zone_cy: f32, x: f32, y: f32) {
+        // If hunting, the single keypoint is the hunt target. Done hunting.
+        if self.hunting {
+            self.hunting = false;
+            // Resume previous expansion: need new plan since we deviated
+            self.needs_plan = true;
+            self.state = BotState::Planning;
+            return;
+        }
+
+        // If escaping, we reached the zone boundary. Engine will detect zone entry.
+        if self.escaping {
+            // Steer toward zone center to ensure re-entry
+            self.escaping = false;
+            self.fallback_angle = (zone_cy - y).atan2(zone_cx - x);
+            self.needs_plan = true;
+            self.state = BotState::Planning;
+            return;
+        }
+
+        // Normal expansion: advance to next keypoint
+        self.current_keypoint += 1;
+        self.waypoints.clear();
+        self.current_waypoint = 0;
+
+        if self.current_keypoint >= self.keypoints.len() {
+            self.needs_plan = true;
+            self.state = BotState::Planning;
+        } else {
+            self.needs_path = true;
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Helper methods
+    // -----------------------------------------------------------------------
+
     fn random_zone_point(&mut self, zone_points: &[[f32; 2]]) -> (f32, f32) {
         if zone_points.is_empty() {
             return (0.0, 0.0);
@@ -270,8 +515,6 @@ impl BotAI {
         (p[0], p[1])
     }
 
-    /// Pick a random point at wander distance from origin, NOT in own zone.
-    /// Snaps to grid cell center.
     fn random_outside_point(
         &mut self,
         origin_x: f32,
@@ -291,46 +534,42 @@ impl BotAI {
             let dist = WANDER_DIST_MIN + r1 * (WANDER_DIST_MAX - WANDER_DIST_MIN);
             let angle = r2 * std::f32::consts::TAU;
 
-            let wx = origin_x + angle.cos() * dist;
-            let wy = origin_y + angle.sin() * dist;
+            let wx = (origin_x + angle.cos() * dist).clamp(-world_half + margin, world_half - margin);
+            let wy = (origin_y + angle.sin() * dist).clamp(-world_half + margin, world_half - margin);
 
-            // Clamp to world bounds with margin
-            let wx = wx.clamp(-world_half + margin, world_half - margin);
-            let wy = wy.clamp(-world_half + margin, world_half - margin);
-
-            // Snap to grid cell center
             if let Some((col, row)) = grid.world_to_cell(wx, wy) {
-                // Check if this cell is NOT in the bot's zone
                 if grid.cell_owner(col, row) != player_id {
                     return grid.cell_to_world(col, row);
                 }
             }
         }
 
-        // Fallback: return the point even if inside zone
         let wx = origin_x.clamp(-world_half + margin, world_half - margin);
         let wy = origin_y.clamp(-world_half + margin, world_half - margin);
         (wx, wy)
     }
 
-    /// Steer away from world boundaries.
     fn avoid_walls(&self, x: f32, y: f32, angle: f32, world_half: f32) -> f32 {
         let margin = world_half * 0.15;
         let mut a = angle;
 
         if x > world_half - margin {
-            a = std::f32::consts::PI; // go left
+            a = std::f32::consts::PI;
         } else if x < -world_half + margin {
-            a = 0.0; // go right
+            a = 0.0;
         }
         if y > world_half - margin {
-            a = -std::f32::consts::FRAC_PI_2; // go up (negative y)
+            a = -std::f32::consts::FRAC_PI_2;
         } else if y < -world_half + margin {
-            a = std::f32::consts::FRAC_PI_2; // go down (positive y)
+            a = std::f32::consts::FRAC_PI_2;
         }
         a
     }
 }
+
+// ---------------------------------------------------------------------------
+// Public utilities
+// ---------------------------------------------------------------------------
 
 /// Compute zone centroid from polygon points.
 pub fn zone_centroid(points: &[[f32; 2]]) -> (f32, f32) {
@@ -349,7 +588,9 @@ pub fn zone_centroid(points: &[[f32; 2]]) -> (f32, f32) {
 
 /// Cheap deterministic pseudo-random in [0, 1).
 fn cheap_random(seed: u32, salt: u32) -> f32 {
-    let mut h = seed.wrapping_mul(2654435761).wrapping_add(salt.wrapping_mul(2246822519));
+    let mut h = seed
+        .wrapping_mul(2654435761)
+        .wrapping_add(salt.wrapping_mul(2246822519));
     h ^= h >> 16;
     h = h.wrapping_mul(0x45d9f3b);
     h ^= h >> 16;
@@ -362,15 +603,14 @@ fn cheap_random(seed: u32, salt: u32) -> f32 {
 
 #[derive(Clone, Eq, PartialEq)]
 struct AstarNode {
-    f: u32,   // f = g + h (estimated total cost)
-    g: u32,   // cost from start
+    f: u32,
+    g: u32,
     col: u32,
     row: u32,
 }
 
 impl Ord for AstarNode {
     fn cmp(&self, other: &Self) -> Ordering {
-        // Min-heap: reverse comparison on f, break ties by lower g
         other.f.cmp(&self.f).then_with(|| other.g.cmp(&self.g))
     }
 }
@@ -381,17 +621,13 @@ impl PartialOrd for AstarNode {
     }
 }
 
-/// Octile distance heuristic for 8-directional movement.
-/// Cardinal cost = 10, diagonal cost = 14.
 fn octile_heuristic(a: (u32, u32), b: (u32, u32)) -> u32 {
     let dx = (a.0 as i32 - b.0 as i32).unsigned_abs();
     let dy = (a.1 as i32 - b.1 as i32).unsigned_abs();
     let (min, max) = if dx < dy { (dx, dy) } else { (dy, dx) };
-    10 * max + 4 * min // = 10*(max-min) + 14*min
+    10 * max + 4 * min
 }
 
-/// A* pathfinding on the grid. 8-directional movement.
-/// Returns cell path from start to goal (inclusive), or None if no path.
 fn astar_path(
     grid_size: u32,
     start: (u32, u32),
@@ -421,10 +657,15 @@ fn astar_path(
         row: start.1,
     });
 
-    // 8-directional neighbors: (dcol, drow, cost)
     const DIRS: [(i32, i32, u32); 8] = [
-        (-1, 0, 10), (1, 0, 10), (0, -1, 10), (0, 1, 10),
-        (-1, -1, 14), (-1, 1, 14), (1, -1, 14), (1, 1, 14),
+        (-1, 0, 10),
+        (1, 0, 10),
+        (0, -1, 10),
+        (0, 1, 10),
+        (-1, -1, 14),
+        (-1, 1, 14),
+        (1, -1, 14),
+        (1, 1, 14),
     ];
 
     let mut iterations = 0u32;
@@ -432,7 +673,7 @@ fn astar_path(
     while let Some(current) = open.pop() {
         iterations += 1;
         if iterations > ASTAR_MAX_ITERATIONS {
-            return None; // Bail to avoid blocking the game loop
+            return None;
         }
 
         let ck = key(current.col, current.row);
@@ -442,7 +683,6 @@ fn astar_path(
         closed[ck] = true;
 
         if current.col == goal.0 && current.row == goal.1 {
-            // Reconstruct path
             let mut path = Vec::new();
             let mut cur = key(goal.0, goal.1);
             loop {
@@ -487,5 +727,5 @@ fn astar_path(
         }
     }
 
-    None // No path found
+    None
 }

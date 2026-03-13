@@ -40,6 +40,9 @@ async function start() {
         if (e.key.toLowerCase() === "g") {
             gridDebug.setVisible(!gridDebug.isVisible());
         }
+        if (e.key.toLowerCase() === "r") {
+            renderer.setRaysVisible(!renderer.isRaysVisible());
+        }
     });
 
     // Create ECS world
@@ -117,6 +120,9 @@ async function start() {
 
             // System 4: Render (ECS → Three.js)
             renderSystem(world, renderer);
+
+            // Bot ray debug (computed in JS from WASM player data)
+            renderer.updateBotRays(pData, pCount, stride);
         }
 
         // Grid/trail debug data (global resources, not per-entity)
