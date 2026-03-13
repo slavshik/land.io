@@ -1,0 +1,30 @@
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    touch-action: none;
+}
+
+.base {
+    position: absolute;
+    width: calc(var(--joystick-radius) * 2 * 1px);
+    height: calc(var(--joystick-radius) * 2 * 1px);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    display: none;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.knob {
+    position: absolute;
+    width: calc(var(--joystick-knob-radius) * 2 * 1px);
+    height: calc(var(--joystick-knob-radius) * 2 * 1px);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.3);
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
