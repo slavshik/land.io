@@ -8,8 +8,8 @@ import {mountUI} from "./ui";
 import {GridDebugOverlay} from "./grid-debug";
 import {
     createIWorld,
-    ensurePlayerEntity,
-    setCameraTarget,
+    entitySyncSystem,
+    deathDetectionSystem,
     wasmSyncSystem,
     trailSyncSystem,
     zoneSyncSystem,
@@ -39,6 +39,9 @@ async function start() {
     window.addEventListener("keydown", e => {
         if (e.key.toLowerCase() === "g") {
             gridDebug.setVisible(!gridDebug.isVisible());
+        }
+        if (e.key.toLowerCase() === "r") {
+            renderer.setRaysVisible(!renderer.isRaysVisible());
         }
     });
 
@@ -92,31 +95,14 @@ async function start() {
         if (pLen > 0) {
             const pData = new Float32Array(memory.buffer, pPtr, pLen);
 
-            // Ensure ECS entities exist for all WASM players
-            const eidByIndex: number[] = [];
-            for (let i = 0; i < pCount; i++) {
-                const id = pData[i * stride + 4];
-                const color = game.player_color(id);
-                const eid = ensurePlayerEntity(world, id, color);
-                eidByIndex.push(eid);
-
-                // Human player (id=1) is camera target
-                if (id === 1) {
-                    setCameraTarget(world, eid);
-                }
-            }
-
-            // System 1: Sync WASM → ECS components
+            const eidByIndex = entitySyncSystem(world, game, pData, pCount, stride);
+            deathDetectionSystem(game, pData, pCount, stride);
             wasmSyncSystem(world, pData, pCount, stride, eidByIndex);
-
-            // System 2: Sync trail data
             trailSyncSystem(world, game, memory, pCount, eidByIndex);
-
-            // System 3: Sync zone data
             zoneSyncSystem(world, game, memory, pCount, eidByIndex);
-
-            // System 4: Render (ECS → Three.js)
             renderSystem(world, renderer);
+
+            renderer.updateBotRays(pData, pCount, stride);
         }
 
         // Grid/trail debug data (global resources, not per-entity)

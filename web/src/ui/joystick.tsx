@@ -1,6 +1,7 @@
 import {signal} from "@preact/signals";
 import {useRef} from "preact/hooks";
 import type {Vec2} from "../input";
+import styles from "./joystick.module.css";
 
 const SENS_MIN_DISTANCE = 5;
 const JOYSTICK_RADIUS = 60;
@@ -53,7 +54,7 @@ export function Joystick() {
 
     return (
         <div
-            style="position:fixed;inset:0;z-index:10;touch-action:none;"
+            className={styles.overlay}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -61,11 +62,17 @@ export function Joystick() {
         >
             <div
                 ref={baseRef}
-                style={`position:absolute;width:${JOYSTICK_RADIUS * 2}px;height:${JOYSTICK_RADIUS * 2}px;border-radius:50%;background:rgba(255,255,255,0.1);border:2px solid rgba(255,255,255,0.2);display:none;transform:translate(-50%,-50%);pointer-events:none;`}
+                className={styles.base}
+                style={{
+                    "--joystick-radius": JOYSTICK_RADIUS,
+                } as any}
             >
                 <div
                     ref={knobRef}
-                    style={`position:absolute;width:${JOYSTICK_KNOB_RADIUS * 2}px;height:${JOYSTICK_KNOB_RADIUS * 2}px;border-radius:50%;background:rgba(255,255,255,0.3);left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;`}
+                    className={styles.knob}
+                    style={{
+                        "--joystick-knob-radius": JOYSTICK_KNOB_RADIUS,
+                    } as any}
                 />
             </div>
         </div>

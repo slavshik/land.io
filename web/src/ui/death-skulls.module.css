@@ -1,0 +1,50 @@
+.container {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+}
+
+/* Outer wrapper: positioned via translate3d in JS (compositor-only, no layout) */
+.skullPos {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    will-change: transform;
+}
+
+/* Inner element: CSS animation handles centering + scale + opacity */
+.skull {
+    pointer-events: none;
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0;
+    animation: skull-anim 1500ms ease-out forwards;
+    filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.5));
+}
+
+.skullSvg {
+    fill: var(--skull-color);
+}
+
+@keyframes skull-anim {
+    0% {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.3);
+    }
+    15% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1.2);
+    }
+    25% {
+        transform: translate(-50%, -50%) scale(1.0);
+    }
+    60% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1.0);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-50%, -100%) scale(0.8);
+    }
+}

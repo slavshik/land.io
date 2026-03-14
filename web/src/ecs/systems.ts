@@ -1,12 +1,66 @@
 import {defineQuery, IWorld} from "bitecs";
 import {CameraTarget, PlayerData, Position, Rotation, TrailState, ZoneState} from "./components";
-import {trailDataStore, zoneDataStore} from "./world";
+import {ensurePlayerEntity, setCameraTarget, trailDataStore, zoneDataStore} from "./world";
 import type {Renderer} from "../renderer";
 import type {Game} from "paper-io-engine";
+import {emitDeath} from "../death-events";
 
 // Queries
 const playerQuery = defineQuery([Position, Rotation, PlayerData]);
 const cameraQuery = defineQuery([CameraTarget, Position]);
+
+/**
+ * Ensure ECS entities exist for all WASM players.
+ * Returns eidByIndex array for use by subsequent systems.
+ */
+export function entitySyncSystem(
+    world: IWorld,
+    game: Game,
+    pData: Float32Array,
+    pCount: number,
+    stride: number
+): number[] {
+    const eidByIndex: number[] = [];
+    for (let i = 0; i < pCount; i++) {
+        const id = pData[i * stride + 4];
+        const color = game.player_color(id);
+        const eid = ensurePlayerEntity(world, id, color);
+        eidByIndex.push(eid);
+
+        if (id === 1) {
+            setCameraTarget(world, eid);
+        }
+    }
+    return eidByIndex;
+}
+
+/** Track previous dying state per player id to detect death transitions */
+const prevDying = new Map<number, boolean>();
+
+/**
+ * Detect death transitions and emit skull events.
+ */
+export function deathDetectionSystem(
+    game: Game,
+    pData: Float32Array,
+    pCount: number,
+    stride: number
+) {
+    for (let i = 0; i < pCount; i++) {
+        const pid = pData[i * stride + 4];
+        const dyingProgress = pData[i * stride + 5];
+        const isAlive = pData[i * stride + 3] > 0.5;
+        const isDying = dyingProgress > 0 || !isAlive;
+        const wasDying = prevDying.get(pid) ?? false;
+        if (!wasDying && isDying) {
+            const wx = pData[i * stride + 0];
+            const wy = pData[i * stride + 1];
+            const color = game.player_color(pid);
+            emitDeath(wx, wy, color);
+        }
+        prevDying.set(pid, isDying);
+    }
+}
 
 /**
  * Sync WASM shared memory → ECS components.
