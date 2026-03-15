@@ -5,7 +5,7 @@ import {FollowCamera} from "./camera";
 import {keyboardDirection} from "./input";
 import {joystickDirection} from "./ui/joystick";
 import {mountUI} from "./ui";
-import {GridDebugOverlay} from "./grid-debug";
+import type {GridDebugOverlay as GridDebugOverlayType} from "./grid-debug";
 import {
     createIWorld,
     entitySyncSystem,
@@ -32,18 +32,24 @@ async function start() {
 
     const canvas = document.getElementById("game") as HTMLCanvasElement;
     const renderer = new Renderer(canvas, game.grid_size(), game.cell_size());
-    const gridDebug = new GridDebugOverlay(game.grid_size());
+    let gridDebug: GridDebugOverlayType | null = null;
+    if (import.meta.env.DEV) {
+        const { GridDebugOverlay } = await import("./grid-debug");
+        gridDebug = new GridDebugOverlay(game.grid_size());
+    }
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
     mountUI();
 
-    window.addEventListener("keydown", e => {
-        if (e.key.toLowerCase() === "g") {
-            gridDebug.setVisible(!gridDebug.isVisible());
-        }
-        if (e.key.toLowerCase() === "r") {
-            renderer.setRaysVisible(!renderer.isRaysVisible());
-        }
-    });
+    if (import.meta.env.DEV) {
+        window.addEventListener("keydown", e => {
+            if (e.key.toLowerCase() === "g" && gridDebug) {
+                gridDebug.setVisible(!gridDebug.isVisible());
+            }
+            if (e.key.toLowerCase() === "r") {
+                renderer.setRaysVisible(!renderer.isRaysVisible());
+            }
+        });
+    }
 
     // Create ECS world
     const world = createIWorld();
@@ -108,14 +114,16 @@ async function start() {
             renderSystem(world, renderer);
             renderer.updateZoneCutouts(gridData);
 
-            renderer.updateBotRays(pData, pCount, stride);
+            if (import.meta.env.DEV) {
+                renderer.updateBotRays(pData, pCount, stride);
+            }
         }
 
         if (game.grid_dirty()) {
             renderer.updateZoneGrid(gridData);
         }
 
-        if (gridDebug.isVisible()) {
+        if (import.meta.env.DEV && gridDebug?.isVisible()) {
             const tPtr = game.trail_cells_ptr();
             const tLen = game.trail_cells_len();
             const trailData = new Uint8Array(memory.buffer, tPtr, tLen);
