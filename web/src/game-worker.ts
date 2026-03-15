@@ -112,6 +112,8 @@ function doTick(dt: number) {
             if (zLen >= 6 && zoneOffset + zLen <= zoneBuf.length) {
                 const src = new Float32Array(memory.buffer, zPtr, zLen);
                 zoneBuf.set(src, zoneOffset);
+            } else {
+                zLen = -1; // signal: zone cleared
             }
         }
 
@@ -125,7 +127,7 @@ function doTick(dt: number) {
         headerBuf[h + 5] = pData[off + 5];  // dyingProgress
         headerBuf[h + 6] = color;
         headerBuf[h + 7] = tLen >= 4 ? tLen : 0;  // trailLen (floats)
-        headerBuf[h + 8] = zoneDirty ? zLen : 0;   // zoneLen (floats, 0 if not dirty)
+        headerBuf[h + 8] = zoneDirty ? zLen : 0;   // zoneLen: >0=data, -1=cleared, 0=not dirty
         headerBuf[h + 9] = trailOffset;             // trail data offset in trailBuf
 
         if (tLen >= 4) trailOffset += tLen;
