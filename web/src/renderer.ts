@@ -544,8 +544,9 @@ export class Renderer {
 
     render(camera: THREE.Camera) {
         const r = this.renderer;
-        const w = r.domElement.width;
-        const h = r.domElement.height;
+        const sz = r.getSize(new THREE.Vector2());
+        const w = sz.x;
+        const h = sz.y;
 
         // Main render
         r.setViewport(0, 0, w, h);
@@ -556,9 +557,9 @@ export class Renderer {
         // Minimap (top-down preview, bottom-right corner)
         if (this.minimapVisible) {
             const size = Math.min(w, h) * 0.25;
-            const padding = 10;
+            const padding = 8;
             const mx = w - size - padding;
-            const my = padding; // bottom-right (WebGL y=0 is bottom)
+            const my = padding;
 
             r.setViewport(mx, my, size, size);
             r.setScissor(mx, my, size, size);
