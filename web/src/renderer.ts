@@ -50,7 +50,7 @@ export class Renderer {
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x1a1a2e);
 
-        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.resize();
 
@@ -101,7 +101,7 @@ export class Renderer {
 
         // Bot ray debug group (hidden by default, toggle with 'R')
         this.botRayGroup = new THREE.Group();
-        this.botRayGroup.visible = false;
+        this.botRayGroup.visible = true;
         this.scene.add(this.botRayGroup);
 
         window.addEventListener("resize", () => this.resize());
@@ -143,7 +143,7 @@ export class Renderer {
         const trailMat = new THREE.MeshLambertMaterial({
             color,
             side: THREE.DoubleSide,
-            transparent: true
+            transparent: true,
         });
         const trailMesh = new THREE.Mesh(trailGeo, trailMat);
         trailMesh.frustumCulled = false;
@@ -152,7 +152,7 @@ export class Renderer {
         // Zone polygon mesh
         const zoneMat = new THREE.MeshLambertMaterial({
             color,
-            side: THREE.DoubleSide
+            side: THREE.DoubleSide,
         });
         const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
         zoneMesh.position.y = 0;

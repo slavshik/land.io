@@ -192,6 +192,36 @@ pub fn circle_path(steps: usize, radius: f32) -> Vec<[f32; 2]> {
     points
 }
 
+/// Chaikin's corner-cutting subdivision — smooths a closed polygon.
+/// Each iteration replaces every edge with two points at 25%/75%,
+/// rounding off sharp corners while preserving overall shape.
+pub fn chaikin_smooth(poly: &[[f32; 2]], iterations: u32) -> Vec<[f32; 2]> {
+    if poly.len() < 3 || iterations == 0 {
+        return poly.to_vec();
+    }
+    let mut current = poly.to_vec();
+    for _ in 0..iterations {
+        let n = current.len();
+        let mut smoothed = Vec::with_capacity(n * 2);
+        for i in 0..n {
+            let a = current[i];
+            let b = current[(i + 1) % n];
+            // Q = 0.75 * A + 0.25 * B
+            smoothed.push([
+                0.75 * a[0] + 0.25 * b[0],
+                0.75 * a[1] + 0.25 * b[1],
+            ]);
+            // R = 0.25 * A + 0.75 * B
+            smoothed.push([
+                0.25 * a[0] + 0.75 * b[0],
+                0.25 * a[1] + 0.75 * b[1],
+            ]);
+        }
+        current = smoothed;
+    }
+    current
+}
+
 /// Shoelace formula for polygon area.
 pub fn polygon_area(poly: &[[f32; 2]]) -> f32 {
     if poly.len() < 3 {

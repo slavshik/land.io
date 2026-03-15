@@ -26,9 +26,9 @@ use crate::grid::Grid;
 // -- Navigation constants --
 const WAYPOINT_REACH_DIST: f32 = 1.2;
 const KEYPOINT_REACH_DIST: f32 = 1.5;
-/// Per-axis wander range (matching legacy wanderDistance 5..15).
-const WANDER_DIST_MIN: f32 = 5.0;
-const WANDER_DIST_MAX: f32 = 15.0;
+/// Radial wander range — kept short so bots stay near their zone.
+const WANDER_DIST_MIN: f32 = 3.0;
+const WANDER_DIST_MAX: f32 = 8.0;
 const OUTSIDE_POINT_RETRIES: u32 = 20;
 const ASTAR_MAX_ITERATIONS: u32 = 5000;
 
@@ -517,8 +517,8 @@ impl BotAI {
     }
 
     /// Pick a random point near origin, NOT in own zone.
-    /// Per-axis independent offset ±(WANDER_DIST_MIN..WANDER_DIST_MAX),
-    /// matching legacy getRandomWorldDest. Snaps to grid cell center.
+    /// Uses radial offset (random angle + random distance) for natural-looking
+    /// movement instead of per-axis independent offsets.
     fn random_outside_point(
         &mut self,
         origin_x: f32,
@@ -530,22 +530,17 @@ impl BotAI {
         let margin = world_half * 0.1;
 
         for attempt in 0..OUTSIDE_POINT_RETRIES {
-            // Per-axis sign: ±1
+            // Random angle [0, 2π)
             self.seed = self.seed.wrapping_add(13);
-            let sign_x = if cheap_random(self.seed, 20 + attempt) < 0.5 { -1.0 } else { 1.0 };
-            self.seed = self.seed.wrapping_add(3);
-            let sign_y = if cheap_random(self.seed, 30 + attempt) < 0.5 { -1.0 } else { 1.0 };
+            let angle = cheap_random(self.seed, 20 + attempt) * std::f32::consts::TAU;
 
-            // Per-axis wander distance
+            // Random radial distance [WANDER_DIST_MIN, WANDER_DIST_MAX)
             self.seed = self.seed.wrapping_add(7);
-            let dx = WANDER_DIST_MIN
+            let dist = WANDER_DIST_MIN
                 + cheap_random(self.seed, 40 + attempt) * (WANDER_DIST_MAX - WANDER_DIST_MIN);
-            self.seed = self.seed.wrapping_add(11);
-            let dy = WANDER_DIST_MIN
-                + cheap_random(self.seed, 50 + attempt) * (WANDER_DIST_MAX - WANDER_DIST_MIN);
 
-            let wx = (origin_x + dx * sign_x).clamp(-world_half + margin, world_half - margin);
-            let wy = (origin_y + dy * sign_y).clamp(-world_half + margin, world_half - margin);
+            let wx = (origin_x + angle.cos() * dist).clamp(-world_half + margin, world_half - margin);
+            let wy = (origin_y + angle.sin() * dist).clamp(-world_half + margin, world_half - margin);
 
             if let Some((col, row)) = grid.world_to_cell(wx, wy) {
                 if grid.cell_owner(col, row) != player_id {
