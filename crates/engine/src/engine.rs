@@ -154,8 +154,8 @@ impl GameEngine {
             self.tick_entity(entity, idx, dt);
         }
 
-        // DEBUG: trail collisions disabled temporarily
-        // self.check_trail_collisions();
+        // Trail collision system: check all players against all other trails
+        self.check_trail_collisions();
 
         self.update_render_buffer();
     }

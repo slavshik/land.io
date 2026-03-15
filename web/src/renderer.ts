@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import zoneCutoutVertexShader from "./shaders/zone-cutout.vert.glsl?raw";
+import zoneCutoutFragmentShader from "./shaders/zone-cutout.frag.glsl?raw";
 
 const FIELD_COLOR = 0x2a2a4a;
 const CUBE_SIZE = 1.0;
@@ -34,69 +36,6 @@ export interface PlayerVisuals {
 const MAX_TRAIL_VERTS = 4096;
 const MAX_TRAIL_SEGMENTS = 512; // max trail points for cutout shader
 const TRAIL_CUT_WIDTH = CUBE_SIZE * 0.55; // half-width of trail cutout
-
-// Zone cutout shader: discards fragments near trail segments
-const zoneCutoutVertexShader = /* glsl */ `
-varying vec3 vWorldPos;
-varying vec3 vNormal;
-void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
-    vNormal = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * viewMatrix * wp;
-}
-`;
-
-const zoneCutoutFragmentShader = /* glsl */ `
-uniform vec3 uColor;
-uniform sampler2D uTrailData;    // 1D texture: each texel = (x, y, 0, 0)
-uniform float uTrailCount;       // number of trail points
-uniform float uCutWidth;         // half-width of cutout
-
-varying vec3 vWorldPos;
-varying vec3 vNormal;
-
-// Distance from point p to line segment a-b
-float distToSegment(vec2 p, vec2 a, vec2 b) {
-    vec2 ab = b - a;
-    vec2 ap = p - a;
-    float t = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
-    vec2 closest = a + t * ab;
-    return length(p - closest);
-}
-
-void main() {
-    // Check distance to each trail segment (using xz plane, y is up)
-    vec2 pos = vWorldPos.xz;
-    float texelSize = 1.0 / ${MAX_TRAIL_SEGMENTS}.0;
-
-    if (uTrailCount >= 2.0) {
-        for (float i = 0.0; i < ${MAX_TRAIL_SEGMENTS - 1}.0; i += 1.0) {
-            if (i >= uTrailCount - 1.0) break;
-            vec2 a = texture2D(uTrailData, vec2((i + 0.5) * texelSize, 0.5)).xy;
-            vec2 b = texture2D(uTrailData, vec2((i + 1.5) * texelSize, 0.5)).xy;
-            // Skip degenerate segments (both points at origin = empty data)
-            if (length(a - b) < 0.001) continue;
-            float d = distToSegment(pos, a, b);
-            if (d < uCutWidth) {
-                discard;
-            }
-        }
-    }
-
-    // Match Three.js HemisphereLight(0xffffff, 0x444466, 1.2) + DirectionalLight(0xffffff, 0.6)
-    vec3 skyColor = vec3(1.0, 1.0, 1.0) * 1.2;
-    vec3 groundColor = vec3(0.267, 0.267, 0.4) * 1.2;
-    float hemiMix = dot(vNormal, vec3(0.0, 1.0, 0.0)) * 0.5 + 0.5;
-    vec3 hemi = mix(groundColor, skyColor, hemiMix);
-
-    vec3 dirLightDir = normalize(vec3(10.0, 20.0, 10.0));
-    float dirDiff = max(dot(vNormal, dirLightDir), 0.0) * 0.6;
-
-    vec3 lighting = hemi + vec3(dirDiff);
-    gl_FragColor = vec4(uColor * lighting, 1.0);
-}
-`;
 
 
 export class Renderer {
@@ -241,6 +180,7 @@ export class Renderer {
                 uTrailData: { value: trailDataTex },
                 uTrailCount: { value: 0.0 },
                 uCutWidth: { value: TRAIL_CUT_WIDTH },
+                uMaxSegments: { value: MAX_TRAIL_SEGMENTS },
             },
             side: THREE.DoubleSide,
         });
