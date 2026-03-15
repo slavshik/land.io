@@ -19,16 +19,16 @@ void main() {
     vec2 pos = vWorldPos.xz;
     float texelSize = 1.0 / uMaxSegments;
 
+    // Find minimum distance to any trail segment
+    float minDist = 99999.0;
     if (uTrailCount >= 2.0) {
-        for (float i = 0.0; i < 511.0; i += 1.0) {
-            if (i >= uTrailCount - 1.0) break;
+        for (float i = 0.0; i < 511.0; i += 2.0) {
+            if (i + 1.0 >= uTrailCount) break;
             vec2 a = texture2D(uTrailData, vec2((i + 0.5) * texelSize, 0.5)).xy;
             vec2 b = texture2D(uTrailData, vec2((i + 1.5) * texelSize, 0.5)).xy;
             if (length(a - b) < 0.001) continue;
             float d = distToSegment(pos, a, b);
-            if (d < uCutWidth) {
-                discard;
-            }
+            minDist = min(minDist, d);
         }
     }
 
@@ -42,5 +42,13 @@ void main() {
     float dirDiff = max(dot(vNormal, dirLightDir), 0.0) * 0.6;
 
     vec3 lighting = hemi + vec3(dirDiff);
-    gl_FragColor = vec4(uColor * lighting, 1.0);
+
+    if (minDist < uCutWidth) {
+        // Inner wall — darker shade simulating the cut face
+        float depth = 1.0 - minDist / uCutWidth; // 0 at edge, 1 at center
+        vec3 wallColor = uColor * mix(0.4, 0.25, depth) * lighting;
+        gl_FragColor = vec4(wallColor, 1.0);
+    } else {
+        gl_FragColor = vec4(uColor * lighting, 1.0);
+    }
 }
