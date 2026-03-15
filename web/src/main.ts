@@ -26,6 +26,32 @@ async function start() {
     const canvas = document.getElementById("game") as HTMLCanvasElement;
     mountUI();
 
+    // --- Frame buffer (set up BEFORE init to avoid race condition) ---
+    let latestFrame: GameFrame | null = null;
+    let latestAlive = true;
+    let latestDt = 0;
+    // Accumulate dirty flags + data across frames so render loop never misses them
+    const pendingZones = new Map<number, { zone: Float32Array; count: number; color: number }>();
+    let pendingGridData: Uint8Array | null = null;
+
+    worker.addEventListener("message", (e: MessageEvent) => {
+        if (e.data.type === "frame") {
+            const frame: GameFrame = e.data.frame;
+            // Accumulate zone dirty data
+            for (const p of frame.players) {
+                if (p.zoneDirty && p.zone) {
+                    pendingZones.set(p.id, { zone: p.zone, count: p.zoneCount, color: p.color });
+                }
+            }
+            if (frame.gridDirty && frame.gridData) {
+                pendingGridData = frame.gridData;
+            }
+            latestFrame = frame;
+            latestAlive = e.data.alive;
+            latestDt = e.data.dt;
+        }
+    });
+
     // Wait for worker to initialize WASM and send grid info
     const { gridSize, cellSize } = await new Promise<{ gridSize: number; cellSize: number }>(
         resolve => {
@@ -77,18 +103,6 @@ async function start() {
     }
     sendInput();
 
-    // --- Handle frames from worker ---
-    let latestFrame: GameFrame | null = null;
-    let latestAlive = true;
-    let latestDt = 0;
-
-    worker.addEventListener("message", (e: MessageEvent) => {
-        if (e.data.type !== "frame") return;
-        latestFrame = e.data.frame;
-        latestAlive = e.data.alive;
-        latestDt = e.data.dt;
-    });
-
     // --- Render loop ---
     function render() {
         requestAnimationFrame(render);
@@ -124,13 +138,15 @@ async function start() {
             }
             renderer.setTrailOpacity(p.id, 1.0 - p.dyingProgress);
 
-            // Zone (only when dirty)
-            if (p.zoneDirty) {
-                if (p.zone && p.zoneCount >= 3) {
-                    renderer.updateZonePolygon(p.id, p.zone, p.zoneCount, p.color);
+            // Zone (accumulated dirty data from worker)
+            const pz = pendingZones.get(p.id);
+            if (pz) {
+                if (pz.count >= 3) {
+                    renderer.updateZonePolygon(p.id, pz.zone, pz.count, pz.color);
                 } else {
                     renderer.clearZonePolygon(p.id);
                 }
+                pendingZones.delete(p.id);
             }
 
             // Death detection
@@ -150,9 +166,10 @@ async function start() {
         // Zone cutouts
         renderer.updateZoneCutouts();
 
-        // Grid
-        if (frame.gridDirty && frame.gridData) {
-            renderer.updateZoneGrid(frame.gridData);
+        // Grid (accumulated)
+        if (pendingGridData) {
+            renderer.updateZoneGrid(pendingGridData);
+            pendingGridData = null;
         }
 
         // Camera
