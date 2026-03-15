@@ -5,7 +5,7 @@ import { keyboardDirection } from "./input";
 import { joystickDirection } from "./ui/joystick";
 import { mountUI } from "./ui";
 import { emitDeath } from "./death-events";
-import type { GridDebugOverlay as GridDebugOverlayType } from "./grid-debug";
+import { GridDebugOverlay } from "./grid-debug";
 import type { FpsMeter as FpsMeterType } from "./fps-meter";
 
 const RESPAWN_DELAY = 1.0;
@@ -87,24 +87,22 @@ async function start() {
     const renderer = new Renderer(canvas, gridSize, cellSize);
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
 
-    let gridDebug: GridDebugOverlayType | null = null;
+    const gridDebug = new GridDebugOverlay(gridSize);
+
     let fpsMeter: FpsMeterType | null = null;
     if (import.meta.env.DEV) {
-        const { GridDebugOverlay } = await import("./grid-debug");
-        gridDebug = new GridDebugOverlay(gridSize);
         const { FpsMeter } = await import("./fps-meter");
         fpsMeter = new FpsMeter();
-        worker.postMessage({ type: "debug", enabled: true });
-
-        window.addEventListener("keydown", e => {
-            if (e.key.toLowerCase() === "g" && gridDebug) {
-                gridDebug.setVisible(!gridDebug.isVisible());
-            }
-            if (e.key.toLowerCase() === "r") {
-                renderer.setRaysVisible(!renderer.isRaysVisible());
-            }
-        });
     }
+
+    window.addEventListener("keydown", e => {
+        if (e.key.toLowerCase() === "g") {
+            gridDebug.setVisible(!gridDebug.isVisible());
+        }
+        if (import.meta.env.DEV && e.key.toLowerCase() === "r") {
+            renderer.setRaysVisible(!renderer.isRaysVisible());
+        }
+    });
 
     const prevDying = new Map<number, boolean>();
     let respawnTimer = -1;
@@ -197,8 +195,8 @@ async function start() {
             pendingGridData = null;
         }
 
-        // Grid debug overlay
-        if (import.meta.env.DEV && gridDebug?.isVisible() && lastGridData && frameTrailCells && frameHeaders) {
+        // Grid overlay
+        if (gridDebug?.isVisible() && lastGridData && frameTrailCells && frameHeaders) {
             // Build color lookup from frame headers
             const colorMap = new Map<number, number>();
             for (let i = 0; i < framePCount; i++) {
