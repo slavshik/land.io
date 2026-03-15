@@ -368,32 +368,63 @@ export class Renderer {
     }
 
     /**
-     * Update zone cutout textures: each zone gets trail data from ALL OTHER players.
+     * Convert world position to grid cell index.
+     * Returns -1 if out of bounds.
+     */
+    private worldToGridIdx(wx: number, wy: number): number {
+        const half = this.gridSize * this.cellSize * 0.5;
+        const col = Math.floor((wx + half) / this.cellSize);
+        const row = Math.floor((wy + half) / this.cellSize);
+        if (col < 0 || col >= this.gridSize || row < 0 || row >= this.gridSize) return -1;
+        return row * this.gridSize + col;
+    }
+
+    /**
+     * Update zone cutout textures: each zone gets trail segments from OTHER players
+     * that pass through cells owned by this zone.
      * Call once per frame after all updateTrail() calls.
      */
-    updateZoneCutouts() {
+    updateZoneCutouts(gridData: Uint8Array) {
         for (const [zoneOwnerId, zoneVis] of this.playerVisuals) {
             const texData = zoneVis.trailDataTex.image.data as Float32Array;
-
-            // Clear entire texture first to avoid stale data
             texData.fill(0);
 
             let totalPts = 0;
 
-            // Collect trail points from all OTHER players
             for (const [trailOwnerId, trailVis] of this.playerVisuals) {
-                if (trailOwnerId === zoneOwnerId) continue; // Skip own trail
+                if (trailOwnerId === zoneOwnerId) continue;
                 if (!trailVis.rawTrailData || trailVis.rawTrailCount < 2) continue;
 
-                const pts = Math.min(trailVis.rawTrailCount, MAX_TRAIL_SEGMENTS - totalPts);
-                for (let i = 0; i < pts; i++) {
-                    const ti = (totalPts + i) * 4;
-                    texData[ti] = trailVis.rawTrailData[i * 2];       // x
-                    texData[ti + 1] = trailVis.rawTrailData[i * 2 + 1]; // y
+                const td = trailVis.rawTrailData;
+                const count = trailVis.rawTrailCount;
+
+                // Collect only segments where at least one endpoint is on a zone-owned cell
+                for (let i = 0; i < count - 1; i++) {
+                    if (totalPts >= MAX_TRAIL_SEGMENTS - 1) break;
+
+                    const ax = td[i * 2], ay = td[i * 2 + 1];
+                    const bx = td[(i + 1) * 2], by = td[(i + 1) * 2 + 1];
+
+                    const idxA = this.worldToGridIdx(ax, ay);
+                    const idxB = this.worldToGridIdx(bx, by);
+
+                    const aInZone = idxA >= 0 && gridData[idxA] === zoneOwnerId;
+                    const bInZone = idxB >= 0 && gridData[idxB] === zoneOwnerId;
+
+                    if (!aInZone && !bInZone) continue;
+
+                    // Write both endpoints of this segment
+                    const ti = totalPts * 4;
+                    texData[ti] = ax;
+                    texData[ti + 1] = ay;
                     texData[ti + 2] = 0;
                     texData[ti + 3] = 1;
+                    texData[ti + 4] = bx;
+                    texData[ti + 5] = by;
+                    texData[ti + 6] = 0;
+                    texData[ti + 7] = 1;
+                    totalPts += 2;
                 }
-                totalPts += pts;
             }
 
             zoneVis.trailDataTex.needsUpdate = true;
