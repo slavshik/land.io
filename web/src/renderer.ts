@@ -34,7 +34,7 @@ export interface PlayerVisuals {
 }
 
 const MAX_TRAIL_VERTS = 4096;
-const MAX_TRAIL_SEGMENTS = 512; // max trail points for cutout shader
+const MAX_TRAIL_SEGMENTS = 128; // max trail points for cutout shader
 const TRAIL_CUT_WIDTH = CUBE_SIZE * 0.5; // half-width of trail cutout (matches trail width)
 
 

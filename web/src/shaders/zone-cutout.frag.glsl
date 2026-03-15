@@ -28,11 +28,16 @@ void main() {
     vec2 nearestDir = vec2(0.0, 1.0);
     if (uTrailCount >= 2.0) {
         // Step by 2: each segment is stored as a pair (a, b) at indices (2i, 2i+1)
-        for (float i = 0.0; i < 511.0; i += 2.0) {
+        for (float i = 0.0; i < uMaxSegments - 1.0; i += 2.0) {
             if (i + 1.0 >= uTrailCount) break;
             vec2 a = texture2D(uTrailData, vec2((i + 0.5) * texelSize, 0.5)).xy;
             vec2 b = texture2D(uTrailData, vec2((i + 1.5) * texelSize, 0.5)).xy;
-            if (length(a - b) < 0.001) continue;
+
+            // Cheap AABB reject: skip segments clearly too far
+            vec2 segMin = min(a, b) - uCutWidth;
+            vec2 segMax = max(a, b) + uCutWidth;
+            if (pos.x < segMin.x || pos.x > segMax.x || pos.y < segMin.y || pos.y > segMax.y) continue;
+
             vec3 result = distToSegmentWithDir(pos, a, b);
             if (result.x < minDist) {
                 minDist = result.x;
