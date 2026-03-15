@@ -51,6 +51,8 @@ export class Renderer {
     private readonly botRayGroup: THREE.Group;
     private botRayLines: Map<number, [THREE.Line, THREE.Line, THREE.Line]> = new Map();
     private grooveNormalTex: THREE.Texture;
+    private minimapCam: THREE.OrthographicCamera;
+    private minimapVisible = false;
 
 
     constructor(canvas: HTMLCanvasElement, gridSize: number, cellSize: number = 1.0) {
@@ -113,6 +115,16 @@ export class Renderer {
         this.botRayGroup = new THREE.Group();
         this.botRayGroup.visible = false;
         this.scene.add(this.botRayGroup);
+
+        // Minimap: top-down orthographic camera
+        const worldExtentHalf = (gridSize * cellSize) * 0.5;
+        this.minimapCam = new THREE.OrthographicCamera(
+            -worldExtentHalf, worldExtentHalf,
+            worldExtentHalf, -worldExtentHalf,
+            0.1, 100
+        );
+        this.minimapCam.position.set(0, 50, 0);
+        this.minimapCam.lookAt(0, 0, 0);
 
         // Groove normal map for zone cutout
         this.grooveNormalTex = new THREE.TextureLoader().load('/groove-normal.png');
@@ -522,8 +534,42 @@ export class Renderer {
         return vis.cube.position;
     }
 
+    setMinimapVisible(visible: boolean) {
+        this.minimapVisible = visible;
+    }
+
+    isMinimapVisible(): boolean {
+        return this.minimapVisible;
+    }
+
     render(camera: THREE.Camera) {
-        this.renderer.render(this.scene, camera);
+        const r = this.renderer;
+        const w = r.domElement.width;
+        const h = r.domElement.height;
+
+        // Main render
+        r.setViewport(0, 0, w, h);
+        r.setScissor(0, 0, w, h);
+        r.setScissorTest(false);
+        r.render(this.scene, camera);
+
+        // Minimap (top-down preview, bottom-right corner)
+        if (this.minimapVisible) {
+            const size = Math.min(w, h) * 0.25;
+            const padding = 10;
+            const mx = w - size - padding;
+            const my = padding; // bottom-right (WebGL y=0 is bottom)
+
+            r.setViewport(mx, my, size, size);
+            r.setScissor(mx, my, size, size);
+            r.setScissorTest(true);
+            r.setClearColor(0x0a0a1e, 1);
+            r.clearColor();
+            r.render(this.scene, this.minimapCam);
+            r.setScissorTest(false);
+            // Restore background
+            r.setClearColor((this.scene.background as THREE.Color).getHex(), 1);
+        }
     }
 
     // --- Bot ray debug visualization ---

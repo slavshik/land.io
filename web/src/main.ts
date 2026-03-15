@@ -5,7 +5,6 @@ import { keyboardDirection } from "./input";
 import { joystickDirection } from "./ui/joystick";
 import { mountUI } from "./ui";
 import { emitDeath } from "./death-events";
-import { GridDebugOverlay } from "./grid-debug";
 import type { FpsMeter as FpsMeterType } from "./fps-meter";
 
 const RESPAWN_DELAY = 1.0;
@@ -35,9 +34,6 @@ async function start() {
     // Accumulated zone + grid data (persists until consumed by render)
     const pendingZones = new Map<number, { data: Float32Array; offset: number; len: number; color: number }>();
     let pendingGridData: Uint8Array | null = null;
-    let lastGridData: Uint8Array | null = null; // kept for debug overlay
-
-    let frameTrailCells: Uint8Array | null = null;
 
     worker.addEventListener("message", (e: MessageEvent) => {
         const msg = e.data;
@@ -48,7 +44,6 @@ async function start() {
             framePCount = msg.pCount;
             frameHeaders = msg.headers ?? null;
             frameTrails = msg.trails ?? null;
-            frameTrailCells = msg.trailCells ?? null;
 
             // Accumulate zone data
             if (msg.zones && msg.headers) {
@@ -87,17 +82,17 @@ async function start() {
     const renderer = new Renderer(canvas, gridSize, cellSize);
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
 
-    const gridDebug = new GridDebugOverlay(gridSize);
-
     let fpsMeter: FpsMeterType | null = null;
     if (import.meta.env.DEV) {
         const { FpsMeter } = await import("./fps-meter");
         fpsMeter = new FpsMeter();
     }
 
+    // Minimap toggle (M key) + dev debug keys
+    renderer.setMinimapVisible(true); // on by default
     window.addEventListener("keydown", e => {
-        if (e.key.toLowerCase() === "g") {
-            gridDebug.setVisible(!gridDebug.isVisible());
+        if (e.key.toLowerCase() === "m") {
+            renderer.setMinimapVisible(!renderer.isMinimapVisible());
         }
         if (import.meta.env.DEV && e.key.toLowerCase() === "r") {
             renderer.setRaysVisible(!renderer.isRaysVisible());
@@ -191,20 +186,7 @@ async function start() {
 
         if (pendingGridData) {
             renderer.updateZoneGrid(pendingGridData);
-            lastGridData = pendingGridData;
             pendingGridData = null;
-        }
-
-        // Grid overlay
-        if (gridDebug?.isVisible() && lastGridData && frameTrailCells && frameHeaders) {
-            // Build color lookup from frame headers
-            const colorMap = new Map<number, number>();
-            for (let i = 0; i < framePCount; i++) {
-                const id = frameHeaders[i * PLAYER_HEADER];
-                const color = frameHeaders[i * PLAYER_HEADER + 6];
-                colorMap.set(id, color);
-            }
-            gridDebug.update(lastGridData, frameTrailCells, (owner: number) => colorMap.get(owner) ?? 0x888888);
         }
 
         if (camTarget) {
