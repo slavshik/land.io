@@ -35,7 +35,7 @@ export interface PlayerVisuals {
 
 const MAX_TRAIL_VERTS = 4096;
 const MAX_TRAIL_SEGMENTS = 512; // max trail points for cutout shader
-const TRAIL_CUT_WIDTH = CUBE_SIZE * 0.55; // half-width of trail cutout
+const TRAIL_CUT_WIDTH = CUBE_SIZE * 0.5; // half-width of trail cutout (matches trail width)
 
 
 export class Renderer {
@@ -53,6 +53,7 @@ export class Renderer {
     // Bot ray debug visualization
     private readonly botRayGroup: THREE.Group;
     private botRayLines: Map<number, [THREE.Line, THREE.Line, THREE.Line]> = new Map();
+    private grooveNormalTex: THREE.Texture;
 
     constructor(canvas: HTMLCanvasElement, gridSize: number, cellSize: number = 1.0) {
         this.gridSize = gridSize;
@@ -114,6 +115,12 @@ export class Renderer {
         this.botRayGroup = new THREE.Group();
         this.botRayGroup.visible = false;
         this.scene.add(this.botRayGroup);
+
+        // Groove normal map for zone cutout
+        this.grooveNormalTex = new THREE.TextureLoader().load('/groove-normal.png');
+        this.grooveNormalTex.minFilter = THREE.LinearFilter;
+        this.grooveNormalTex.magFilter = THREE.LinearFilter;
+        this.grooveNormalTex.wrapS = THREE.ClampToEdgeWrapping;
 
         window.addEventListener("resize", () => this.resize());
     }
@@ -178,6 +185,7 @@ export class Renderer {
             uniforms: {
                 uColor: { value: new THREE.Vector3(c.r, c.g, c.b) },
                 uTrailData: { value: trailDataTex },
+                uGrooveNormal: { value: this.grooveNormalTex },
                 uTrailCount: { value: 0.0 },
                 uCutWidth: { value: TRAIL_CUT_WIDTH },
                 uMaxSegments: { value: MAX_TRAIL_SEGMENTS },
