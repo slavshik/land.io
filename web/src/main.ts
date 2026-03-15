@@ -6,6 +6,7 @@ import {keyboardDirection} from "./input";
 import {joystickDirection} from "./ui/joystick";
 import {mountUI} from "./ui";
 import type {GridDebugOverlay as GridDebugOverlayType} from "./grid-debug";
+import type {FpsMeter as FpsMeterType} from "./fps-meter";
 import {
     createIWorld,
     entitySyncSystem,
@@ -33,9 +34,12 @@ async function start() {
     const canvas = document.getElementById("game") as HTMLCanvasElement;
     const renderer = new Renderer(canvas, game.grid_size(), game.cell_size());
     let gridDebug: GridDebugOverlayType | null = null;
+    let fpsMeter: FpsMeterType | null = null;
     if (import.meta.env.DEV) {
         const { GridDebugOverlay } = await import("./grid-debug");
         gridDebug = new GridDebugOverlay(game.grid_size());
+        const { FpsMeter } = await import("./fps-meter");
+        fpsMeter = new FpsMeter();
     }
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
     mountUI();
@@ -112,7 +116,8 @@ async function start() {
             trailSyncSystem(world, game, memory, pCount, eidByIndex);
             zoneSyncSystem(world, game, memory, pCount, eidByIndex);
             renderSystem(world, renderer);
-            renderer.updateZoneCutouts(gridData);
+
+            renderer.updateZoneCutouts();
 
             if (import.meta.env.DEV) {
                 renderer.updateBotRays(pData, pCount, stride);
@@ -136,6 +141,7 @@ async function start() {
             followCam.update(new THREE.Vector3(camTarget.x, 0, camTarget.y));
         }
         renderer.render(followCam.camera);
+        if (import.meta.env.DEV) fpsMeter?.tick();
     }
 
     loop();
