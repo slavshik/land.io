@@ -405,7 +405,7 @@ impl GameEngine {
             let state = self.world.get::<&PlayerState>(entity).unwrap();
             if state.outside_zone && !state.is_dying() {
                 let trail = self.world.get::<&Trail>(entity).unwrap();
-                if trail.check_self_intersection(new_x, new_y) {
+                if trail.check_self_intersection_segment(prev_x, prev_y, new_x, new_y) {
                     drop(trail);
                     drop(state);
                     let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();

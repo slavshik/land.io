@@ -113,25 +113,48 @@ impl Trail {
     /// Check if segment from prev_pos to cur_pos intersects any earlier trail segment.
     /// Returns true if self-intersection detected.
     pub fn check_self_intersection(&self, cur_x: f32, cur_y: f32) -> bool {
-        // Need at least 3 points (2 completed segments) before the current moving segment
-        // can intersect a non-adjacent segment.
-        if self.points.len() < 3 {
+        self.check_self_intersection_segment(cur_x, cur_y, cur_x, cur_y)
+    }
+
+    /// Check if the movement segment (prev→cur) intersects any existing trail segment.
+    /// Also checks the "head" segment (last_point→cur) against non-adjacent segments.
+    pub fn check_self_intersection_segment(
+        &self,
+        prev_x: f32,
+        prev_y: f32,
+        cur_x: f32,
+        cur_y: f32,
+    ) -> bool {
+        if self.points.len() < 2 {
             return false;
         }
 
-        // Current moving segment: from last waypoint to current position
         let last_idx = self.points.len() - 1;
-        let (cx, cy) = self.points[last_idx];
-        let (dx, dy) = (cur_x, cur_y);
 
-        // Check against all segments except the one immediately before (adjacent)
-        for i in 0..(last_idx - 1) {
-            let (ax, ay) = self.points[i];
-            let (bx, by) = self.points[i + 1];
-            if segments_intersect(ax, ay, bx, by, cx, cy, dx, dy) {
-                return true;
+        // Check movement segment (prev→cur) against all trail segments except the last one
+        // (the last segment shares an endpoint with the movement)
+        if prev_x != cur_x || prev_y != cur_y {
+            for i in 0..(last_idx.saturating_sub(1)) {
+                let (ax, ay) = self.points[i];
+                let (bx, by) = self.points[i + 1];
+                if segments_intersect(ax, ay, bx, by, prev_x, prev_y, cur_x, cur_y) {
+                    return true;
+                }
             }
         }
+
+        // Also check head segment (last_point→cur) against non-adjacent segments
+        if self.points.len() >= 3 {
+            let (cx, cy) = self.points[last_idx];
+            for i in 0..(last_idx - 1) {
+                let (ax, ay) = self.points[i];
+                let (bx, by) = self.points[i + 1];
+                if segments_intersect(ax, ay, bx, by, cx, cy, cur_x, cur_y) {
+                    return true;
+                }
+            }
+        }
+
         false
     }
 
