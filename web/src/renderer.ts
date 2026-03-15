@@ -200,9 +200,13 @@ export class Renderer {
             stencilWrite: false,
             stencilRef: 1,
             stencilFunc: THREE.EqualStencilFunc,
+            stencilFail: THREE.KeepStencilOp,
+            stencilZFail: THREE.KeepStencilOp,
+            stencilZPass: THREE.KeepStencilOp,
         });
         const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
         grooveMesh.frustumCulled = false;
+        grooveMesh.renderOrder = 2; // render after zones (stencil test)
         this.scene.add(grooveMesh);
 
         // Trail data texture for zone cutout shader (RGBA float, 1D)
@@ -226,11 +230,14 @@ export class Renderer {
             stencilWrite: true,
             stencilRef: 1,
             stencilFunc: THREE.AlwaysStencilFunc,
+            stencilFail: THREE.KeepStencilOp,
+            stencilZFail: THREE.KeepStencilOp,
             stencilZPass: THREE.ReplaceStencilOp,
         });
         const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
         zoneMesh.position.y = 0;
         zoneMesh.frustumCulled = false;
+        zoneMesh.renderOrder = 1; // render zones first to write stencil
         this.scene.add(zoneMesh);
 
         const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
