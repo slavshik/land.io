@@ -425,6 +425,18 @@ impl GameEngine {
 
             if outside_zone {
                 if in_own_zone {
+                    let is_dying = self.world.get::<&PlayerState>(entity).unwrap().is_dying();
+
+                    if is_dying {
+                        // Trail self-intersected (death timer ticking) — don't capture.
+                        // Just clear the trail and let player survive.
+                        self.world.get::<&mut Trail>(entity).unwrap().clear();
+                        let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
+                        state.outside_zone = false;
+                        state.dying_timer = -1.0; // cancel death
+                        return;
+                    }
+
                     // Find exact entry point
                     let zone = self.world.get::<&Zone>(entity).unwrap();
                     let entry_point = geometry::segment_polygon_intersection(
