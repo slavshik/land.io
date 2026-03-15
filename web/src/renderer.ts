@@ -190,19 +190,10 @@ export class Renderer {
         trailDataTex.magFilter = THREE.NearestFilter;
         trailDataTex.needsUpdate = true;
 
-        // Zone polygon mesh with cutout shader
+        // Zone polygon mesh (flat color, cutout shader disabled temporarily)
         const c = new THREE.Color(color);
-        const zoneMat = new THREE.ShaderMaterial({
-            vertexShader: zoneCutoutVertexShader,
-            fragmentShader: zoneCutoutFragmentShader,
-            uniforms: {
-                uColor: { value: new THREE.Vector3(c.r, c.g, c.b) },
-                uTrailData: { value: trailDataTex },
-                uGrooveNormal: { value: this.grooveNormalTex },
-                uTrailCount: { value: 0.0 },
-                uCutWidth: { value: TRAIL_CUT_WIDTH },
-                uMaxSegments: { value: MAX_TRAIL_SEGMENTS },
-            },
+        const zoneMat = new THREE.MeshLambertMaterial({
+            color: c,
             side: THREE.DoubleSide,
             polygonOffset: true,
             polygonOffsetFactor: 1,
@@ -397,42 +388,7 @@ export class Renderer {
      * Shader steps by 1, AABB reject + degenerate skip handle the rest.
      */
     updateZoneCutouts() {
-        for (const [zoneOwnerId, zoneVis] of this.playerVisuals) {
-            const texData = zoneVis.trailDataTex.image.data as Float32Array;
-            texData.fill(0);
-            let totalPts = 0;
-
-            for (const [trailOwnerId, trailVis] of this.playerVisuals) {
-                if (trailOwnerId === zoneOwnerId) continue;
-                if (!trailVis.rawTrailData || trailVis.rawTrailCount < 2) continue;
-
-                // Insert degenerate gap between different players' trails
-                if (totalPts > 0 && totalPts < MAX_TRAIL_SEGMENTS) {
-                    const gi = totalPts * 4;
-                    texData[gi] = 0; texData[gi+1] = 0; texData[gi+2] = 0; texData[gi+3] = 0;
-                    totalPts++;
-                }
-
-                const td = trailVis.rawTrailData;
-                const count = Math.min(trailVis.rawTrailCount, MAX_TRAIL_SEGMENTS - totalPts);
-
-                for (let i = 0; i < count; i++) {
-                    const ti = (totalPts + i) * 4;
-                    texData[ti]     = td[i * 2];
-                    texData[ti + 1] = td[i * 2 + 1];
-                    texData[ti + 2] = 0;
-                    texData[ti + 3] = 1;
-                }
-                totalPts += count;
-            }
-
-            zoneVis.trailDataTex.needsUpdate = true;
-
-            const zoneMat = zoneVis.zoneMesh.material as THREE.ShaderMaterial;
-            if (zoneMat.uniforms) {
-                zoneMat.uniforms.uTrailCount.value = totalPts;
-            }
-        }
+        // Cutout shader temporarily disabled — zones use flat MeshLambertMaterial
     }
 
     /**
@@ -470,11 +426,8 @@ export class Renderer {
 
         // Update color if changed
         if (vis.color !== color) {
-            const zoneMat = vis.zoneMesh.material as THREE.ShaderMaterial;
-            if (zoneMat.uniforms) {
-                const c = new THREE.Color(color);
-                zoneMat.uniforms.uColor.value.set(c.r, c.g, c.b);
-            }
+            const zoneMat = vis.zoneMesh.material as THREE.MeshLambertMaterial;
+            zoneMat.color.set(color);
         }
     }
 
