@@ -21,7 +21,7 @@ let game: Game;
 let memory: WebAssembly.Memory;
 let stride: number;
 let pendingAngle: number | null = null;
-let sendTrailCells = false;
+
 
 // Pre-allocated buffers to avoid GC
 let trailBuf: Float32Array;
@@ -148,14 +148,11 @@ function doTick(dt: number) {
         transferables.push(gridSlice.buffer);
     }
 
-    // Trail cells (for debug overlay — only in dev)
-    let trailCellsSlice: Uint8Array | null = null;
-    if (sendTrailCells) {
-        const tcPtr = game.trail_cells_ptr();
-        const tcLen = game.trail_cells_len();
-        trailCellsSlice = new Uint8Array(memory.buffer, tcPtr, tcLen).slice();
-        transferables.push(trailCellsSlice.buffer);
-    }
+    // Trail cells (grid overlay)
+    const tcPtr = game.trail_cells_ptr();
+    const tcLen = game.trail_cells_len();
+    const trailCellsSlice = new Uint8Array(memory.buffer, tcPtr, tcLen).slice();
+    transferables.push(trailCellsSlice.buffer);
 
     self.postMessage({
         type: "frame",
@@ -187,8 +184,6 @@ self.addEventListener("message", (e: MessageEvent) => {
         case "addBot":
             game?.add_bot();
             break;
-        case "debug":
-            sendTrailCells = msg.enabled ?? false;
-            break;
+
     }
 });
