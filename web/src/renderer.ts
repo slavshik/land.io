@@ -197,6 +197,9 @@ export class Renderer {
             opacity: 0.35,
             side: THREE.DoubleSide,
             depthWrite: false,
+            stencilWrite: false,
+            stencilRef: 1,
+            stencilFunc: THREE.EqualStencilFunc,
         });
         const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
         grooveMesh.frustumCulled = false;
@@ -220,6 +223,10 @@ export class Renderer {
             polygonOffset: true,
             polygonOffsetFactor: 1,
             polygonOffsetUnits: 1,
+            stencilWrite: true,
+            stencilRef: 1,
+            stencilFunc: THREE.AlwaysStencilFunc,
+            stencilZPass: THREE.ReplaceStencilOp,
         });
         const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
         zoneMesh.position.y = 0;
