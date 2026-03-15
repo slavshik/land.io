@@ -46,16 +46,19 @@ async function start() {
             frameTrails = msg.trails ?? null;
 
             // Accumulate zone data
-            if (msg.zones && msg.headers) {
+            if (msg.headers) {
                 let zoneOff = 0;
                 for (let i = 0; i < msg.pCount; i++) {
                     const h = i * PLAYER_HEADER;
                     const id = msg.headers[h];
                     const zLen = msg.headers[h + 8];
                     const color = msg.headers[h + 6];
-                    if (zLen > 0) {
+                    if (zLen > 0 && msg.zones) {
                         pendingZones.set(id, { data: msg.zones, offset: zoneOff, len: zLen, color });
                         zoneOff += zLen;
+                    } else if (zLen < 0) {
+                        // Zone cleared (player died)
+                        pendingZones.set(id, { data: new Float32Array(0), offset: 0, len: 0, color });
                     }
                 }
             }
@@ -164,8 +167,12 @@ async function start() {
             // Zone (accumulated)
             const pz = pendingZones.get(id);
             if (pz) {
-                const zoneView = pz.data.subarray(pz.offset, pz.offset + pz.len);
-                renderer.updateZonePolygon(id, zoneView, pz.len / 2, pz.color);
+                if (pz.len >= 6) {
+                    const zoneView = pz.data.subarray(pz.offset, pz.offset + pz.len);
+                    renderer.updateZonePolygon(id, zoneView, pz.len / 2, pz.color);
+                } else {
+                    renderer.clearZonePolygon(id);
+                }
                 pendingZones.delete(id);
             }
 
