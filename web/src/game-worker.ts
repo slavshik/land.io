@@ -148,11 +148,7 @@ function doTick(dt: number) {
         transferables.push(gridSlice.buffer);
     }
 
-    // Trail cells (grid overlay)
-    const tcPtr = game.trail_cells_ptr();
-    const tcLen = game.trail_cells_len();
-    const trailCellsSlice = new Uint8Array(memory.buffer, tcPtr, tcLen).slice();
-    transferables.push(trailCellsSlice.buffer);
+
 
     self.postMessage({
         type: "frame",
@@ -162,7 +158,7 @@ function doTick(dt: number) {
         zones: zoneSlice,
         gridData: gridSlice,
         gridDirty,
-        trailCells: trailCellsSlice,
+
     }, transferables as any);
 }
 

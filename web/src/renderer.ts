@@ -9,10 +9,10 @@ const TRAIL_HEIGHT = 0.05;
 const ZONE_HEIGHT = 0.75;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
 
-// Bot ray debug constants (renderer-side, matching Rust HUNT_RAY_*_CELLS)
-const RAY_Y = 0.4;
-const RAY_FORWARD_CELLS = 5.0;
-const RAY_SIDE_CELLS = 6.0;
+// Bot ray debug constants (must match Rust HUNT_RAY_* / ESCAPE_RAY_*)
+const RAY_FORWARD_LEN = 10.0;
+const RAY_SIDE_LEN = 15.0;
+const RAY_Y = 0.4; // slight elevation above ground for visibility
 const RAY_FORWARD_COLOR = 0xff4444; // red
 const RAY_LEFT_COLOR = 0x44ff44; // green
 const RAY_RIGHT_COLOR = 0x4444ff; // blue
@@ -20,11 +20,8 @@ const RAY_RIGHT_COLOR = 0x4444ff; // blue
 export interface PlayerVisuals {
     cube: THREE.Mesh;
     trailMesh: THREE.Mesh;
-    grooveMesh: THREE.Mesh;       // dark overlay trail above zone
     trailPositions: THREE.BufferAttribute;
     trailIndex: THREE.BufferAttribute;
-    groovePositions: THREE.BufferAttribute;
-    grooveIndex: THREE.BufferAttribute;
     taperScratch: Float32Array;
     zoneMesh: THREE.Mesh;
     color: number;
@@ -121,14 +118,12 @@ export class Renderer {
 
         // Minimap: top-down orthographic camera
         const worldExtentHalf = (gridSize * cellSize) * 0.5;
-        const minimapFar = Math.max(100, 100 * cellSize);
         this.minimapCam = new THREE.OrthographicCamera(
             -worldExtentHalf, worldExtentHalf,
             worldExtentHalf, -worldExtentHalf,
-            0.1, minimapFar
+            0.1, 100
         );
-        this.minimapCam.position.set(0, minimapFar * 0.5, 0);
-        this.minimapCam.up.set(0, 0, 1);
+        this.minimapCam.position.set(0, 50, 0);
         this.minimapCam.lookAt(0, 0, 0);
 
         // Groove normal map for zone cutout
@@ -182,28 +177,7 @@ export class Renderer {
         });
         const trailMesh = new THREE.Mesh(trailGeo, trailMat);
         trailMesh.frustumCulled = false;
-        trailMesh.renderOrder = 3; // render trail on top of groove
         this.scene.add(trailMesh);
-
-        // Groove overlay — same shape as trail but dark, semi-transparent, just above zone
-        const grooveGeo = new THREE.BufferGeometry();
-        const groovePositions = new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_VERTS * 3), 3);
-        groovePositions.setUsage(THREE.DynamicDrawUsage);
-        grooveGeo.setAttribute("position", groovePositions);
-        const grooveIndex = new THREE.BufferAttribute(new Uint16Array((MAX_TRAIL_VERTS / 2) * 6), 1);
-        grooveIndex.setUsage(THREE.DynamicDrawUsage);
-        grooveGeo.setIndex(grooveIndex);
-        const grooveMat = new THREE.MeshBasicMaterial({
-            color: 0x000000,
-            transparent: true,
-            opacity: 0.35,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-        });
-        const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
-        grooveMesh.frustumCulled = false;
-        grooveMesh.renderOrder = 2; // render after zones (stencil test)
-        this.scene.add(grooveMesh);
 
         // Trail data texture for zone cutout shader (RGBA float, 1D)
         const trailTexData = new Float32Array(MAX_TRAIL_SEGMENTS * 4);
@@ -215,10 +189,19 @@ export class Renderer {
         trailDataTex.magFilter = THREE.NearestFilter;
         trailDataTex.needsUpdate = true;
 
-        // Zone polygon mesh (flat color, cutout shader disabled temporarily)
+        // Zone polygon mesh with cutout shader
         const c = new THREE.Color(color);
-        const zoneMat = new THREE.MeshLambertMaterial({
-            color: c,
+        const zoneMat = new THREE.ShaderMaterial({
+            vertexShader: zoneCutoutVertexShader,
+            fragmentShader: zoneCutoutFragmentShader,
+            uniforms: {
+                uColor: { value: new THREE.Vector3(c.r, c.g, c.b) },
+                uTrailData: { value: trailDataTex },
+                uGrooveNormal: { value: this.grooveNormalTex },
+                uTrailCount: { value: 0.0 },
+                uCutWidth: { value: TRAIL_CUT_WIDTH },
+                uMaxSegments: { value: MAX_TRAIL_SEGMENTS },
+            },
             side: THREE.DoubleSide,
             polygonOffset: true,
             polygonOffsetFactor: 1,
@@ -227,12 +210,11 @@ export class Renderer {
         const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
         zoneMesh.position.y = 0;
         zoneMesh.frustumCulled = false;
-        zoneMesh.renderOrder = 1; // render zones first to write stencil
         this.scene.add(zoneMesh);
 
         const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
 
-        vis = { cube, trailMesh, grooveMesh, trailPositions, trailIndex, groovePositions, grooveIndex, taperScratch, zoneMesh, color, trailDataTex, rawTrailData: null, rawTrailCount: 0 };
+        vis = { cube, trailMesh, trailPositions, trailIndex, taperScratch, zoneMesh, color, trailDataTex, rawTrailData: null, rawTrailCount: 0 };
         this.playerVisuals.set(id, vis);
         return vis;
     }
@@ -248,10 +230,6 @@ export class Renderer {
         this.scene.remove(vis.trailMesh);
         vis.trailMesh.geometry.dispose();
         (vis.trailMesh.material as THREE.Material).dispose();
-
-        this.scene.remove(vis.grooveMesh);
-        vis.grooveMesh.geometry.dispose();
-        (vis.grooveMesh.material as THREE.Material).dispose();
 
         this.scene.remove(vis.zoneMesh);
         vis.zoneMesh.geometry.dispose();
@@ -285,15 +263,13 @@ export class Renderer {
     /**
      * Update trail mesh for a specific player.
      * Same taper logic as before, but per player with their color.
-     * grooveData: sampled trail points over foreign zones [x,y,...] with NaN separators between runs.
      */
-    updateTrail(id: number, data: Float32Array | null, count: number, grooveData: Float32Array | null = null) {
+    updateTrail(id: number, data: Float32Array | null, count: number) {
         const vis = this.playerVisuals.get(id);
         if (!vis) return;
 
         if (!data || count < 2) {
             vis.trailMesh.geometry.setDrawRange(0, 0);
-            vis.grooveMesh.geometry.setDrawRange(0, 0);
             vis.rawTrailData = null;
             vis.rawTrailCount = 0;
             return;
@@ -409,79 +385,6 @@ export class Renderer {
         vis.trailIndex.needsUpdate = true;
         vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
 
-        // Groove overlay — pre-computed sampled points over foreign zones.
-        // grooveData format: [x0,y0, x1,y1, ..., NaN,NaN, x10,y10, ...] — NaN pairs separate runs.
-        const GROOVE_Y = ZONE_HEIGHT + 0.005;
-        const gpos = vis.groovePositions.array as Float32Array;
-        const gidx = vis.grooveIndex.array as Uint16Array;
-
-        let grooveVerts = 0;
-        let grooveIdxCount = 0;
-
-        if (grooveData && grooveData.length >= 4) {
-            const ghw = CUBE_SIZE * 0.5;
-            const floatCount = grooveData.length;
-
-            // Parse runs separated by NaN pairs
-            let runStartIdx = 0; // index into grooveData (in floats)
-            let i = 0;
-            while (i < floatCount) {
-                // Find end of this run (NaN or end of data)
-                let runEnd = i;
-                while (runEnd < floatCount && !isNaN(grooveData[runEnd])) {
-                    runEnd += 2;
-                }
-
-                const runPts = (runEnd - i) / 2;
-                if (runPts >= 2) {
-                    const runOff = i;
-                    const runStartVert = grooveVerts;
-
-                    for (let j = 0; j < runPts; j++) {
-                        const fi = runOff + j * 2;
-                        const px = grooveData[fi], py = grooveData[fi + 1];
-
-                        let pnx = 0, pnz = 0;
-                        if (j < runPts - 1) {
-                            const nx = grooveData[fi + 2] - px;
-                            const ny = grooveData[fi + 3] - py;
-                            const len = Math.sqrt(nx * nx + ny * ny);
-                            if (len > 0.001) { pnx = -ny / len; pnz = nx / len; }
-                        } else if (j > 0) {
-                            const nx = px - grooveData[fi - 2];
-                            const ny = py - grooveData[fi - 1];
-                            const len = Math.sqrt(nx * nx + ny * ny);
-                            if (len > 0.001) { pnx = -ny / len; pnz = nx / len; }
-                        }
-
-                        const vi = grooveVerts * 2 * 3;
-                        gpos[vi]     = px + pnx * ghw;
-                        gpos[vi + 1] = GROOVE_Y;
-                        gpos[vi + 2] = py + pnz * ghw;
-                        gpos[vi + 3] = px - pnx * ghw;
-                        gpos[vi + 4] = GROOVE_Y;
-                        gpos[vi + 5] = py - pnz * ghw;
-
-                        if (j > 0) {
-                            const v = grooveVerts * 2;
-                            const ii = grooveIdxCount;
-                            gidx[ii]     = v - 2; gidx[ii + 1] = v - 1; gidx[ii + 2] = v;
-                            gidx[ii + 3] = v - 1; gidx[ii + 4] = v + 1; gidx[ii + 5] = v;
-                            grooveIdxCount += 6;
-                        }
-                        grooveVerts++;
-                    }
-                }
-
-                // Skip NaN separator
-                i = runEnd + 2;
-            }
-        }
-
-        vis.groovePositions.needsUpdate = true;
-        vis.grooveIndex.needsUpdate = true;
-        vis.grooveMesh.geometry.setDrawRange(0, grooveIdxCount);
-
         // Store raw trail data for cross-player zone cutout
         vis.rawTrailData = data;
         vis.rawTrailCount = count;
@@ -493,7 +396,42 @@ export class Renderer {
      * Shader steps by 1, AABB reject + degenerate skip handle the rest.
      */
     updateZoneCutouts() {
-        // Cutout shader temporarily disabled — zones use flat MeshLambertMaterial
+        for (const [zoneOwnerId, zoneVis] of this.playerVisuals) {
+            const texData = zoneVis.trailDataTex.image.data as Float32Array;
+            texData.fill(0);
+            let totalPts = 0;
+
+            for (const [trailOwnerId, trailVis] of this.playerVisuals) {
+                if (trailOwnerId === zoneOwnerId) continue;
+                if (!trailVis.rawTrailData || trailVis.rawTrailCount < 2) continue;
+
+                // Insert degenerate gap between different players' trails
+                if (totalPts > 0 && totalPts < MAX_TRAIL_SEGMENTS) {
+                    const gi = totalPts * 4;
+                    texData[gi] = 0; texData[gi+1] = 0; texData[gi+2] = 0; texData[gi+3] = 0;
+                    totalPts++;
+                }
+
+                const td = trailVis.rawTrailData;
+                const count = Math.min(trailVis.rawTrailCount, MAX_TRAIL_SEGMENTS - totalPts);
+
+                for (let i = 0; i < count; i++) {
+                    const ti = (totalPts + i) * 4;
+                    texData[ti]     = td[i * 2];
+                    texData[ti + 1] = td[i * 2 + 1];
+                    texData[ti + 2] = 0;
+                    texData[ti + 3] = 1;
+                }
+                totalPts += count;
+            }
+
+            zoneVis.trailDataTex.needsUpdate = true;
+
+            const zoneMat = zoneVis.zoneMesh.material as THREE.ShaderMaterial;
+            if (zoneMat.uniforms) {
+                zoneMat.uniforms.uTrailCount.value = totalPts;
+            }
+        }
     }
 
     /**
@@ -531,25 +469,11 @@ export class Renderer {
 
         // Update color if changed
         if (vis.color !== color) {
-            const zoneMat = vis.zoneMesh.material as THREE.MeshLambertMaterial;
-            zoneMat.color.set(color);
-        }
-    }
-
-    /**
-     * Visual indicator for bot hunting mode — bright red emissive glow on cube.
-     */
-    setPlayerHunting(id: number, hunting: boolean) {
-        const vis = this.playerVisuals.get(id);
-        if (!vis) return;
-
-        const mat = vis.cube.material as THREE.MeshLambertMaterial;
-        if (hunting) {
-            mat.emissive.set(0xff0000);
-            mat.emissiveIntensity = 0.8;
-        } else {
-            mat.emissive.set(0x000000);
-            mat.emissiveIntensity = 0;
+            const zoneMat = vis.zoneMesh.material as THREE.ShaderMaterial;
+            if (zoneMat.uniforms) {
+                const c = new THREE.Color(color);
+                zoneMat.uniforms.uColor.value.set(c.r, c.g, c.b);
+            }
         }
     }
 
@@ -620,9 +544,8 @@ export class Renderer {
 
     render(camera: THREE.Camera) {
         const r = this.renderer;
-        const sz = r.getSize(new THREE.Vector2());
-        const w = sz.x;
-        const h = sz.y;
+        const w = r.domElement.width;
+        const h = r.domElement.height;
 
         // Main render
         r.setViewport(0, 0, w, h);
@@ -633,9 +556,9 @@ export class Renderer {
         // Minimap (top-down preview, bottom-right corner)
         if (this.minimapVisible) {
             const size = Math.min(w, h) * 0.25;
-            const padding = 8;
+            const padding = 10;
             const mx = w - size - padding;
-            const my = padding;
+            const my = padding; // bottom-right (WebGL y=0 is bottom)
 
             r.setViewport(mx, my, size, size);
             r.setScissor(mx, my, size, size);
@@ -660,43 +583,47 @@ export class Renderer {
     }
 
     /**
-     * Draw 3 debug rays (forward/left/right) for a player.
-     * Pure renderer-side — computed from position + angle, no WASM ray data needed.
+     * Draw 3 debug rays (forward/left/right) for each alive bot.
+     * Call every frame with the WASM player data buffer.
      */
-    updatePlayerRays(id: number, x: number, y: number, angle: number, alive: boolean) {
+    updateBotRays(data: Float32Array, count: number, stride: number) {
         if (!this.botRayGroup.visible) return;
 
-        let lines = this.botRayLines.get(id);
-        if (!lines) {
-            lines = this.createRayLines();
-            this.botRayLines.set(id, lines);
+        const activeBots = new Set<number>();
+
+        for (let i = 0; i < count; i++) {
+            const off = i * stride;
+            const px = data[off];
+            const py = data[off + 1];
+            const angle = data[off + 2];
+            const alive = data[off + 3] > 0;
+            const id = data[off + 4];
+
+            if (id === 1 || !alive) continue; // skip human + dead
+            activeBots.add(id);
+
+            let lines = this.botRayLines.get(id);
+            if (!lines) {
+                lines = this.createRayLines();
+                this.botRayLines.set(id, lines);
+            }
+
+            // Forward ray (red)
+            this.setRayEndpoints(lines[0], px, py, angle, RAY_FORWARD_LEN);
+            // Left ray (green)
+            this.setRayEndpoints(lines[1], px, py, angle + Math.PI / 2, RAY_SIDE_LEN);
+            // Right ray (blue)
+            this.setRayEndpoints(lines[2], px, py, angle - Math.PI / 2, RAY_SIDE_LEN);
+
+            for (const l of lines) l.visible = true;
         }
 
-        if (!alive) {
-            for (const l of lines) l.visible = false;
-            return;
+        // Hide rays for bots no longer alive/present
+        for (const [id, lines] of this.botRayLines) {
+            if (!activeBots.has(id)) {
+                for (const l of lines) l.visible = false;
+            }
         }
-
-        // Forward ray (red) — along movement angle
-        const fwdLen = RAY_FORWARD_CELLS * this.cellSize;
-        const fwdX = x + Math.cos(angle) * fwdLen;
-        const fwdY = y + Math.sin(angle) * fwdLen;
-        this.setRayLine(lines[0], x, y, fwdX, fwdY);
-
-        // Left ray (green) — 90° left
-        const sideLen = RAY_SIDE_CELLS * this.cellSize;
-        const leftAngle = angle + Math.PI / 2;
-        const leftX = x + Math.cos(leftAngle) * sideLen;
-        const leftY = y + Math.sin(leftAngle) * sideLen;
-        this.setRayLine(lines[1], x, y, leftX, leftY);
-
-        // Right ray (blue) — 90° right
-        const rightAngle = angle - Math.PI / 2;
-        const rightX = x + Math.cos(rightAngle) * sideLen;
-        const rightY = y + Math.sin(rightAngle) * sideLen;
-        this.setRayLine(lines[2], x, y, rightX, rightY);
-
-        for (const l of lines) l.visible = true;
     }
 
     private createRayLines(): [THREE.Line, THREE.Line, THREE.Line] {
@@ -720,15 +647,17 @@ export class Renderer {
         ];
     }
 
-    private setRayLine(
+    private setRayEndpoints(
         line: THREE.Line,
-        ox: number, oy: number,
-        ex: number, ey: number,
+        px: number, py: number,
+        angle: number, length: number,
     ) {
         const arr = (line.geometry.getAttribute("position") as THREE.BufferAttribute)
             .array as Float32Array;
+        const ex = px + Math.cos(angle) * length;
+        const ey = py + Math.sin(angle) * length;
         // 2D (x, y) → 3D (x, RAY_Y, y)
-        arr[0] = ox;  arr[1] = RAY_Y; arr[2] = oy;
+        arr[0] = px;  arr[1] = RAY_Y; arr[2] = py;
         arr[3] = ex;  arr[4] = RAY_Y; arr[5] = ey;
         (line.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     }
