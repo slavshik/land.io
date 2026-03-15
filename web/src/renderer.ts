@@ -20,8 +20,11 @@ const RAY_RIGHT_COLOR = 0x4444ff; // blue
 export interface PlayerVisuals {
     cube: THREE.Mesh;
     trailMesh: THREE.Mesh;
+    grooveMesh: THREE.Mesh;       // dark overlay trail above zone
     trailPositions: THREE.BufferAttribute;
     trailIndex: THREE.BufferAttribute;
+    groovePositions: THREE.BufferAttribute;
+    grooveIndex: THREE.BufferAttribute;
     taperScratch: Float32Array;
     zoneMesh: THREE.Mesh;
     color: number;
@@ -180,6 +183,25 @@ export class Renderer {
         trailMesh.frustumCulled = false;
         this.scene.add(trailMesh);
 
+        // Groove overlay — same shape as trail but dark, semi-transparent, just above zone
+        const grooveGeo = new THREE.BufferGeometry();
+        const groovePositions = new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_VERTS * 3), 3);
+        groovePositions.setUsage(THREE.DynamicDrawUsage);
+        grooveGeo.setAttribute("position", groovePositions);
+        const grooveIndex = new THREE.BufferAttribute(new Uint16Array((MAX_TRAIL_VERTS / 2) * 6), 1);
+        grooveIndex.setUsage(THREE.DynamicDrawUsage);
+        grooveGeo.setIndex(grooveIndex);
+        const grooveMat = new THREE.MeshBasicMaterial({
+            color: 0x000000,
+            transparent: true,
+            opacity: 0.35,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+        });
+        const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
+        grooveMesh.frustumCulled = false;
+        this.scene.add(grooveMesh);
+
         // Trail data texture for zone cutout shader (RGBA float, 1D)
         const trailTexData = new Float32Array(MAX_TRAIL_SEGMENTS * 4);
         const trailDataTex = new THREE.DataTexture(
@@ -206,7 +228,7 @@ export class Renderer {
 
         const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
 
-        vis = { cube, trailMesh, trailPositions, trailIndex, taperScratch, zoneMesh, color, trailDataTex, rawTrailData: null, rawTrailCount: 0 };
+        vis = { cube, trailMesh, grooveMesh, trailPositions, trailIndex, groovePositions, grooveIndex, taperScratch, zoneMesh, color, trailDataTex, rawTrailData: null, rawTrailCount: 0 };
         this.playerVisuals.set(id, vis);
         return vis;
     }
@@ -222,6 +244,10 @@ export class Renderer {
         this.scene.remove(vis.trailMesh);
         vis.trailMesh.geometry.dispose();
         (vis.trailMesh.material as THREE.Material).dispose();
+
+        this.scene.remove(vis.grooveMesh);
+        vis.grooveMesh.geometry.dispose();
+        (vis.grooveMesh.material as THREE.Material).dispose();
 
         this.scene.remove(vis.zoneMesh);
         vis.zoneMesh.geometry.dispose();
@@ -262,6 +288,7 @@ export class Renderer {
 
         if (!data || count < 2) {
             vis.trailMesh.geometry.setDrawRange(0, 0);
+            vis.grooveMesh.geometry.setDrawRange(0, 0);
             vis.rawTrailData = null;
             vis.rawTrailCount = 0;
             return;
@@ -376,6 +403,49 @@ export class Renderer {
         vis.trailPositions.needsUpdate = true;
         vis.trailIndex.needsUpdate = true;
         vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
+
+        // Groove overlay — same shape, wider, just above zone surface
+        const GROOVE_Y = 0.01; // just above zone (y=0)
+        const GROOVE_SCALE = 1.4; // wider than trail
+        const gpos = vis.groovePositions.array as Float32Array;
+        const gidx = vis.grooveIndex.array as Uint16Array;
+
+        for (let i = 0; i < totalPts; i++) {
+            const bi = i * 3;
+            const x = taperBuf[bi], y = taperBuf[bi + 1];
+
+            let pnx = 0, pnz = 0;
+            if (i < totalPts - 1) {
+                const ni = (i + 1) * 3;
+                const dx = taperBuf[ni] - x, dy = taperBuf[ni + 1] - y;
+                const len = Math.sqrt(dx * dx + dy * dy);
+                if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
+            } else if (i > 0) {
+                const pi = (i - 1) * 3;
+                const dx = x - taperBuf[pi], dy = y - taperBuf[pi + 1];
+                const len = Math.sqrt(dx * dx + dy * dy);
+                if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
+            }
+
+            const gw = taperBuf[bi + 2] * GROOVE_SCALE;
+            const vi = i * 2 * 3;
+            gpos[vi]     = x + pnx * gw;
+            gpos[vi + 1] = GROOVE_Y;
+            gpos[vi + 2] = y + pnz * gw;
+            gpos[vi + 3] = x - pnx * gw;
+            gpos[vi + 4] = GROOVE_Y;
+            gpos[vi + 5] = y - pnz * gw;
+
+            if (i < totalPts - 1) {
+                const ii = i * 6, v = i * 2;
+                gidx[ii] = v; gidx[ii+1] = v+1; gidx[ii+2] = v+2;
+                gidx[ii+3] = v+1; gidx[ii+4] = v+3; gidx[ii+5] = v+2;
+            }
+        }
+
+        vis.groovePositions.needsUpdate = true;
+        vis.grooveIndex.needsUpdate = true;
+        vis.grooveMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
 
         // Store raw trail data for cross-player zone cutout
         vis.rawTrailData = data;
