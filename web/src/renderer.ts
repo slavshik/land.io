@@ -23,9 +23,81 @@ export interface PlayerVisuals {
     taperScratch: Float32Array;
     zoneMesh: THREE.Mesh;
     color: number;
+    // Trail data for zone cutout shader
+    trailDataTex: THREE.DataTexture;
+    trailPointCount: number;
+    // Raw trail points (x, y pairs) for sharing with other zones
+    rawTrailData: Float32Array | null;
+    rawTrailCount: number;
 }
 
 const MAX_TRAIL_VERTS = 4096;
+const MAX_TRAIL_SEGMENTS = 512; // max trail points for cutout shader
+const TRAIL_CUT_WIDTH = CUBE_SIZE * 0.55; // half-width of trail cutout
+
+// Zone cutout shader: discards fragments near trail segments
+const zoneCutoutVertexShader = /* glsl */ `
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    vNormal = normalize(normalMatrix * normal);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const zoneCutoutFragmentShader = /* glsl */ `
+uniform vec3 uColor;
+uniform sampler2D uTrailData;    // 1D texture: each texel = (x, y, 0, 0)
+uniform float uTrailCount;       // number of trail points
+uniform float uCutWidth;         // half-width of cutout
+
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+
+// Distance from point p to line segment a-b
+float distToSegment(vec2 p, vec2 a, vec2 b) {
+    vec2 ab = b - a;
+    vec2 ap = p - a;
+    float t = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
+    vec2 closest = a + t * ab;
+    return length(p - closest);
+}
+
+void main() {
+    // Check distance to each trail segment (using xz plane, y is up)
+    vec2 pos = vWorldPos.xz;
+    float texelSize = 1.0 / ${MAX_TRAIL_SEGMENTS}.0;
+
+    if (uTrailCount >= 2.0) {
+        for (float i = 0.0; i < ${MAX_TRAIL_SEGMENTS - 1}.0; i += 1.0) {
+            if (i >= uTrailCount - 1.0) break;
+            vec2 a = texture2D(uTrailData, vec2((i + 0.5) * texelSize, 0.5)).xy;
+            vec2 b = texture2D(uTrailData, vec2((i + 1.5) * texelSize, 0.5)).xy;
+            // Skip degenerate segments (both points at origin = empty data)
+            if (length(a - b) < 0.001) continue;
+            float d = distToSegment(pos, a, b);
+            if (d < uCutWidth) {
+                discard;
+            }
+        }
+    }
+
+    // Match Three.js HemisphereLight(0xffffff, 0x444466, 1.2) + DirectionalLight(0xffffff, 0.6)
+    vec3 skyColor = vec3(1.0, 1.0, 1.0) * 1.2;
+    vec3 groundColor = vec3(0.267, 0.267, 0.4) * 1.2;
+    float hemiMix = dot(vNormal, vec3(0.0, 1.0, 0.0)) * 0.5 + 0.5;
+    vec3 hemi = mix(groundColor, skyColor, hemiMix);
+
+    vec3 dirLightDir = normalize(vec3(10.0, 20.0, 10.0));
+    float dirDiff = max(dot(vNormal, dirLightDir), 0.0) * 0.6;
+
+    vec3 lighting = hemi + vec3(dirDiff);
+    gl_FragColor = vec4(uColor * lighting, 1.0);
+}
+`;
+
 
 export class Renderer {
     readonly scene: THREE.Scene;
@@ -149,9 +221,27 @@ export class Renderer {
         trailMesh.frustumCulled = false;
         this.scene.add(trailMesh);
 
-        // Zone polygon mesh
-        const zoneMat = new THREE.MeshLambertMaterial({
-            color,
+        // Trail data texture for zone cutout shader (RGBA float, 1D)
+        const trailTexData = new Float32Array(MAX_TRAIL_SEGMENTS * 4);
+        const trailDataTex = new THREE.DataTexture(
+            trailTexData, MAX_TRAIL_SEGMENTS, 1,
+            THREE.RGBAFormat, THREE.FloatType
+        );
+        trailDataTex.minFilter = THREE.NearestFilter;
+        trailDataTex.magFilter = THREE.NearestFilter;
+        trailDataTex.needsUpdate = true;
+
+        // Zone polygon mesh with cutout shader
+        const c = new THREE.Color(color);
+        const zoneMat = new THREE.ShaderMaterial({
+            vertexShader: zoneCutoutVertexShader,
+            fragmentShader: zoneCutoutFragmentShader,
+            uniforms: {
+                uColor: { value: new THREE.Vector3(c.r, c.g, c.b) },
+                uTrailData: { value: trailDataTex },
+                uTrailCount: { value: 0.0 },
+                uCutWidth: { value: TRAIL_CUT_WIDTH },
+            },
             side: THREE.DoubleSide,
         });
         const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
@@ -161,7 +251,7 @@ export class Renderer {
 
         const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
 
-        vis = { cube, trailMesh, trailPositions, trailIndex, taperScratch, zoneMesh, color };
+        vis = { cube, trailMesh, trailPositions, trailIndex, taperScratch, zoneMesh, color, trailDataTex, trailPointCount: 0, rawTrailData: null, rawTrailCount: 0 };
         this.playerVisuals.set(id, vis);
         return vis;
     }
@@ -217,6 +307,8 @@ export class Renderer {
 
         if (!data || count < 2) {
             vis.trailMesh.geometry.setDrawRange(0, 0);
+            vis.rawTrailData = null;
+            vis.rawTrailCount = 0;
             return;
         }
 
@@ -329,6 +421,49 @@ export class Renderer {
         vis.trailPositions.needsUpdate = true;
         vis.trailIndex.needsUpdate = true;
         vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
+
+        // Store raw trail data for cross-player zone cutout
+        vis.rawTrailData = data;
+        vis.rawTrailCount = count;
+    }
+
+    /**
+     * Update zone cutout textures: each zone gets trail data from ALL OTHER players.
+     * Call once per frame after all updateTrail() calls.
+     */
+    updateZoneCutouts() {
+        for (const [zoneOwnerId, zoneVis] of this.playerVisuals) {
+            const texData = zoneVis.trailDataTex.image.data as Float32Array;
+
+            // Clear entire texture first to avoid stale data
+            texData.fill(0);
+
+            let totalPts = 0;
+
+            // Collect trail points from all OTHER players
+            for (const [trailOwnerId, trailVis] of this.playerVisuals) {
+                if (trailOwnerId === zoneOwnerId) continue; // Skip own trail
+                if (!trailVis.rawTrailData || trailVis.rawTrailCount < 2) continue;
+
+                const pts = Math.min(trailVis.rawTrailCount, MAX_TRAIL_SEGMENTS - totalPts);
+                for (let i = 0; i < pts; i++) {
+                    const ti = (totalPts + i) * 4;
+                    texData[ti] = trailVis.rawTrailData[i * 2];       // x
+                    texData[ti + 1] = trailVis.rawTrailData[i * 2 + 1]; // y
+                    texData[ti + 2] = 0;
+                    texData[ti + 3] = 1;
+                }
+                totalPts += pts;
+            }
+
+            zoneVis.trailDataTex.needsUpdate = true;
+            zoneVis.trailPointCount = totalPts;
+
+            const zoneMat = zoneVis.zoneMesh.material as THREE.ShaderMaterial;
+            if (zoneMat.uniforms) {
+                zoneMat.uniforms.uTrailCount.value = totalPts;
+            }
+        }
     }
 
     /**
@@ -366,7 +501,11 @@ export class Renderer {
 
         // Update color if changed
         if (vis.color !== color) {
-            (vis.zoneMesh.material as THREE.MeshLambertMaterial).color.set(color);
+            const zoneMat = vis.zoneMesh.material as THREE.ShaderMaterial;
+            if (zoneMat.uniforms) {
+                const c = new THREE.Color(color);
+                zoneMat.uniforms.uColor.value.set(c.r, c.g, c.b);
+            }
         }
     }
 

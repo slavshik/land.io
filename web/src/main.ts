@@ -101,6 +101,7 @@ async function start() {
             trailSyncSystem(world, game, memory, pCount, eidByIndex);
             zoneSyncSystem(world, game, memory, pCount, eidByIndex);
             renderSystem(world, renderer);
+            renderer.updateZoneCutouts();
 
             renderer.updateBotRays(pData, pCount, stride);
         }

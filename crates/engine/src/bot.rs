@@ -193,6 +193,8 @@ impl BotAI {
         other_trails: &[OtherTrail],
         grid: &Grid,
     ) {
+        // DEBUG: hunting disabled temporarily
+        return;
         if self.hunting || self.escaping {
             return; // Already committed to a hunt/escape — skip ray checks
         }
