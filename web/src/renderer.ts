@@ -183,6 +183,9 @@ export class Renderer {
                 uMaxSegments: { value: MAX_TRAIL_SEGMENTS },
             },
             side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
         });
         const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
         zoneMesh.position.y = 0;
