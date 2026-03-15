@@ -124,6 +124,7 @@ export class Renderer {
             0.1, 100
         );
         this.minimapCam.position.set(0, 50, 0);
+        this.minimapCam.up.set(0, 0, 1);
         this.minimapCam.lookAt(0, 0, 0);
 
         // Groove normal map for zone cutout
