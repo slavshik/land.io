@@ -404,9 +404,8 @@ export class Renderer {
         vis.trailIndex.needsUpdate = true;
         vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
 
-        // Groove overlay — same shape, wider, just above zone surface
-        const GROOVE_Y = 0.01; // just above zone (y=0)
-        const GROOVE_SCALE = 1.4; // wider than trail
+        // Groove overlay — same width as trail, just above zone top
+        const GROOVE_Y = ZONE_HEIGHT + 0.005;
         const gpos = vis.groovePositions.array as Float32Array;
         const gidx = vis.grooveIndex.array as Uint16Array;
 
@@ -427,7 +426,7 @@ export class Renderer {
                 if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
             }
 
-            const gw = taperBuf[bi + 2] * GROOVE_SCALE;
+            const gw = taperBuf[bi + 2]; // same width as trail
             const vi = i * 2 * 3;
             gpos[vi]     = x + pnx * gw;
             gpos[vi + 1] = GROOVE_Y;
