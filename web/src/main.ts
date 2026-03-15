@@ -18,7 +18,7 @@ import {
 } from "./ecs";
 
 const RESPAWN_DELAY = 1.0;
-const NUM_BOTS = 5;
+const NUM_BOTS = 3;
 
 // Prevent pull-to-refresh / pull-to-close in Telegram WebView
 document.addEventListener("touchmove", e => e.preventDefault(), {passive: false});
