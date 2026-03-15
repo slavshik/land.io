@@ -25,16 +25,13 @@ export interface PlayerVisuals {
     taperScratch: Float32Array;
     zoneMesh: THREE.Mesh;
     color: number;
-    // Trail data for zone cutout shader
     trailDataTex: THREE.DataTexture;
-    trailPointCount: number;
-    // Raw trail points (x, y pairs) for sharing with other zones
     rawTrailData: Float32Array | null;
     rawTrailCount: number;
 }
 
 const MAX_TRAIL_VERTS = 4096;
-const MAX_TRAIL_SEGMENTS = 512; // max trail points for cutout shader
+const MAX_TRAIL_SEGMENTS = 256; // max trail points for cutout shader
 const TRAIL_CUT_WIDTH = CUBE_SIZE * 0.5; // half-width of trail cutout (matches trail width)
 
 
@@ -54,6 +51,7 @@ export class Renderer {
     private readonly botRayGroup: THREE.Group;
     private botRayLines: Map<number, [THREE.Line, THREE.Line, THREE.Line]> = new Map();
     private grooveNormalTex: THREE.Texture;
+
 
     constructor(canvas: HTMLCanvasElement, gridSize: number, cellSize: number = 1.0) {
         this.gridSize = gridSize;
@@ -121,6 +119,8 @@ export class Renderer {
         this.grooveNormalTex.minFilter = THREE.LinearFilter;
         this.grooveNormalTex.magFilter = THREE.LinearFilter;
         this.grooveNormalTex.wrapS = THREE.ClampToEdgeWrapping;
+
+
 
         window.addEventListener("resize", () => this.resize());
     }
@@ -202,7 +202,7 @@ export class Renderer {
 
         const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
 
-        vis = { cube, trailMesh, trailPositions, trailIndex, taperScratch, zoneMesh, color, trailDataTex, trailPointCount: 0, rawTrailData: null, rawTrailCount: 0 };
+        vis = { cube, trailMesh, trailPositions, trailIndex, taperScratch, zoneMesh, color, trailDataTex, rawTrailData: null, rawTrailCount: 0 };
         this.playerVisuals.set(id, vis);
         return vis;
     }
@@ -379,67 +379,41 @@ export class Renderer {
     }
 
     /**
-     * Convert world position to grid cell index.
-     * Returns -1 if out of bounds.
+     * Update zone cutout textures: all foreign trail segments.
+     * Points written sequentially per trail, with degenerate gap between trails.
+     * Shader steps by 1, AABB reject + degenerate skip handle the rest.
      */
-    private worldToGridIdx(wx: number, wy: number): number {
-        const half = this.gridSize * this.cellSize * 0.5;
-        const col = Math.floor((wx + half) / this.cellSize);
-        const row = Math.floor((wy + half) / this.cellSize);
-        if (col < 0 || col >= this.gridSize || row < 0 || row >= this.gridSize) return -1;
-        return row * this.gridSize + col;
-    }
-
-    /**
-     * Update zone cutout textures: each zone gets trail segments from OTHER players
-     * that pass through cells owned by this zone.
-     * Call once per frame after all updateTrail() calls.
-     */
-    updateZoneCutouts(gridData: Uint8Array) {
+    updateZoneCutouts() {
         for (const [zoneOwnerId, zoneVis] of this.playerVisuals) {
             const texData = zoneVis.trailDataTex.image.data as Float32Array;
             texData.fill(0);
-
             let totalPts = 0;
 
             for (const [trailOwnerId, trailVis] of this.playerVisuals) {
                 if (trailOwnerId === zoneOwnerId) continue;
                 if (!trailVis.rawTrailData || trailVis.rawTrailCount < 2) continue;
 
+                // Insert degenerate gap between different players' trails
+                if (totalPts > 0 && totalPts < MAX_TRAIL_SEGMENTS) {
+                    const gi = totalPts * 4;
+                    texData[gi] = 0; texData[gi+1] = 0; texData[gi+2] = 0; texData[gi+3] = 0;
+                    totalPts++;
+                }
+
                 const td = trailVis.rawTrailData;
-                const count = trailVis.rawTrailCount;
+                const count = Math.min(trailVis.rawTrailCount, MAX_TRAIL_SEGMENTS - totalPts);
 
-                // Collect only segments where at least one endpoint is on a zone-owned cell
-                for (let i = 0; i < count - 1; i++) {
-                    if (totalPts >= MAX_TRAIL_SEGMENTS - 1) break;
-
-                    const ax = td[i * 2], ay = td[i * 2 + 1];
-                    const bx = td[(i + 1) * 2], by = td[(i + 1) * 2 + 1];
-
-                    const idxA = this.worldToGridIdx(ax, ay);
-                    const idxB = this.worldToGridIdx(bx, by);
-
-                    const aInZone = idxA >= 0 && gridData[idxA] === zoneOwnerId;
-                    const bInZone = idxB >= 0 && gridData[idxB] === zoneOwnerId;
-
-                    if (!aInZone && !bInZone) continue;
-
-                    // Write both endpoints of this segment
-                    const ti = totalPts * 4;
-                    texData[ti] = ax;
-                    texData[ti + 1] = ay;
+                for (let i = 0; i < count; i++) {
+                    const ti = (totalPts + i) * 4;
+                    texData[ti]     = td[i * 2];
+                    texData[ti + 1] = td[i * 2 + 1];
                     texData[ti + 2] = 0;
                     texData[ti + 3] = 1;
-                    texData[ti + 4] = bx;
-                    texData[ti + 5] = by;
-                    texData[ti + 6] = 0;
-                    texData[ti + 7] = 1;
-                    totalPts += 2;
                 }
+                totalPts += count;
             }
 
             zoneVis.trailDataTex.needsUpdate = true;
-            zoneVis.trailPointCount = totalPts;
 
             const zoneMat = zoneVis.zoneMesh.material as THREE.ShaderMaterial;
             if (zoneMat.uniforms) {
