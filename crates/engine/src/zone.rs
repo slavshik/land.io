@@ -60,7 +60,7 @@ impl Zone {
         if let Some(new_poly) = geometry::union_polygon_and_trail(&self.points, &trail_arr, head) {
             if new_poly.len() >= 3 {
                 // Smooth the polygon with 2 iterations of Chaikin subdivision
-                self.points = geometry::chaikin_smooth(&new_poly, 2);
+                self.points = new_poly;
                 self.area = geometry::polygon_area(&self.points);
             }
         }
