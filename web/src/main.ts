@@ -92,6 +92,11 @@ async function start() {
         const pPtr = game.players_ptr();
         const pLen = game.players_len();
 
+        // Grid cell data (needed for zone cutouts + debug overlay)
+        const gPtr = game.grid_cells_ptr();
+        const gLen = game.grid_cells_len();
+        const gridData = new Uint8Array(memory.buffer, gPtr, gLen);
+
         if (pLen > 0) {
             const pData = new Float32Array(memory.buffer, pPtr, pLen);
 
@@ -101,14 +106,10 @@ async function start() {
             trailSyncSystem(world, game, memory, pCount, eidByIndex);
             zoneSyncSystem(world, game, memory, pCount, eidByIndex);
             renderSystem(world, renderer);
+            renderer.updateZoneCutouts(gridData);
 
             renderer.updateBotRays(pData, pCount, stride);
         }
-
-        // Grid/trail debug data (global resources, not per-entity)
-        const gPtr = game.grid_cells_ptr();
-        const gLen = game.grid_cells_len();
-        const gridData = new Uint8Array(memory.buffer, gPtr, gLen);
 
         if (game.grid_dirty()) {
             renderer.updateZoneGrid(gridData);
