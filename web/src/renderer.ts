@@ -181,6 +181,7 @@ export class Renderer {
         });
         const trailMesh = new THREE.Mesh(trailGeo, trailMat);
         trailMesh.frustumCulled = false;
+        trailMesh.renderOrder = 3; // render trail on top of groove
         this.scene.add(trailMesh);
 
         // Groove overlay — same shape as trail but dark, semi-transparent, just above zone
@@ -197,6 +198,7 @@ export class Renderer {
             opacity: 0.35,
             side: THREE.DoubleSide,
             depthWrite: false,
+            depthTest: false, // always render on zone surface
             stencilWrite: false,
             stencilRef: 1,
             stencilFunc: THREE.EqualStencilFunc,
