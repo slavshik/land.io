@@ -913,6 +913,62 @@ impl GameEngine {
                 &mut self.render_buf.trail_buffers[idx],
             );
 
+            // Build groove buffer: sample trail segments at cell_size intervals,
+            // keep only points over foreign zones. NaN pairs separate runs.
+            let player_id = self.world.get::<&PlayerState>(entity).unwrap().id;
+            let trail_buf = &self.render_buf.trail_buffers[idx];
+            let point_count = trail_buf.len() / 2;
+            self.render_buf.groove_buffers[idx].clear();
+
+            if point_count >= 2 {
+                let cs = self.grid.cell_size;
+                let mut in_run = false;
+
+                for seg in 0..point_count - 1 {
+                    let ax = trail_buf[seg * 2];
+                    let ay = trail_buf[seg * 2 + 1];
+                    let bx = trail_buf[(seg + 1) * 2];
+                    let by = trail_buf[(seg + 1) * 2 + 1];
+
+                    let dx = bx - ax;
+                    let dy = by - ay;
+                    let seg_len = (dx * dx + dy * dy).sqrt();
+                    let steps = ((seg_len / cs).ceil() as usize).max(1);
+
+                    for s in 0..=steps {
+                        // Skip last sample on non-final segments to avoid duplicates
+                        if s == steps && seg < point_count - 2 {
+                            continue;
+                        }
+                        let t = if steps > 0 { s as f32 / steps as f32 } else { 0.0 };
+                        let sx = ax + dx * t;
+                        let sy = ay + dy * t;
+
+                        let in_foreign = if let Some((col, row)) = self.grid.world_to_cell(sx, sy) {
+                            let owner = self.grid.get(col, row);
+                            owner != 0 && owner != player_id
+                        } else {
+                            false
+                        };
+
+                        if in_foreign {
+                            if !in_run {
+                                // Start new run — add NaN separator if not first run
+                                if !self.render_buf.groove_buffers[idx].is_empty() {
+                                    self.render_buf.groove_buffers[idx].push(f32::NAN);
+                                    self.render_buf.groove_buffers[idx].push(f32::NAN);
+                                }
+                                in_run = true;
+                            }
+                            self.render_buf.groove_buffers[idx].push(sx);
+                            self.render_buf.groove_buffers[idx].push(sy);
+                        } else {
+                            in_run = false;
+                        }
+                    }
+                }
+            }
+
             if idx < self.zone_dirty_flags.len() && self.zone_dirty_flags[idx] {
                 self.render_buf.zone_buffers[idx].clear();
                 let zone = self.world.get::<&Zone>(entity).unwrap();
@@ -968,6 +1024,14 @@ impl GameEngine {
 
     pub fn trail_cells_len(&self) -> usize {
         self.grid.trail_cells_len()
+    }
+
+    pub fn groove_ptr(&self, idx: usize) -> *const f32 {
+        self.render_buf.groove_data(idx).as_ptr()
+    }
+
+    pub fn groove_len(&self, idx: usize) -> usize {
+        self.render_buf.groove_data(idx).len()
     }
 }
 
