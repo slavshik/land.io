@@ -198,13 +198,6 @@ export class Renderer {
             opacity: 0.35,
             side: THREE.DoubleSide,
             depthWrite: false,
-            depthTest: false, // always render on zone surface
-            stencilWrite: false,
-            stencilRef: 1,
-            stencilFunc: THREE.EqualStencilFunc,
-            stencilFail: THREE.KeepStencilOp,
-            stencilZFail: THREE.KeepStencilOp,
-            stencilZPass: THREE.KeepStencilOp,
         });
         const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
         grooveMesh.frustumCulled = false;
@@ -229,12 +222,6 @@ export class Renderer {
             polygonOffset: true,
             polygonOffsetFactor: 1,
             polygonOffsetUnits: 1,
-            stencilWrite: true,
-            stencilRef: 1,
-            stencilFunc: THREE.AlwaysStencilFunc,
-            stencilFail: THREE.KeepStencilOp,
-            stencilZFail: THREE.KeepStencilOp,
-            stencilZPass: THREE.ReplaceStencilOp,
         });
         const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
         zoneMesh.position.y = 0;
@@ -297,8 +284,9 @@ export class Renderer {
     /**
      * Update trail mesh for a specific player.
      * Same taper logic as before, but per player with their color.
+     * grooveData: sampled trail points over foreign zones [x,y,...] with NaN separators between runs.
      */
-    updateTrail(id: number, data: Float32Array | null, count: number) {
+    updateTrail(id: number, data: Float32Array | null, count: number, grooveData: Float32Array | null = null) {
         const vis = this.playerVisuals.get(id);
         if (!vis) return;
 
@@ -420,47 +408,78 @@ export class Renderer {
         vis.trailIndex.needsUpdate = true;
         vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
 
-        // Groove overlay — same width as trail, just above zone top
+        // Groove overlay — pre-computed sampled points over foreign zones.
+        // grooveData format: [x0,y0, x1,y1, ..., NaN,NaN, x10,y10, ...] — NaN pairs separate runs.
         const GROOVE_Y = ZONE_HEIGHT + 0.005;
         const gpos = vis.groovePositions.array as Float32Array;
         const gidx = vis.grooveIndex.array as Uint16Array;
 
-        for (let i = 0; i < totalPts; i++) {
-            const bi = i * 3;
-            const x = taperBuf[bi], y = taperBuf[bi + 1];
+        let grooveVerts = 0;
+        let grooveIdxCount = 0;
 
-            let pnx = 0, pnz = 0;
-            if (i < totalPts - 1) {
-                const ni = (i + 1) * 3;
-                const dx = taperBuf[ni] - x, dy = taperBuf[ni + 1] - y;
-                const len = Math.sqrt(dx * dx + dy * dy);
-                if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
-            } else if (i > 0) {
-                const pi = (i - 1) * 3;
-                const dx = x - taperBuf[pi], dy = y - taperBuf[pi + 1];
-                const len = Math.sqrt(dx * dx + dy * dy);
-                if (len > 0.001) { pnx = -dy / len; pnz = dx / len; }
-            }
+        if (grooveData && grooveData.length >= 4) {
+            const ghw = CUBE_SIZE * 0.5;
+            const floatCount = grooveData.length;
 
-            const gw = taperBuf[bi + 2]; // same width as trail
-            const vi = i * 2 * 3;
-            gpos[vi]     = x + pnx * gw;
-            gpos[vi + 1] = GROOVE_Y;
-            gpos[vi + 2] = y + pnz * gw;
-            gpos[vi + 3] = x - pnx * gw;
-            gpos[vi + 4] = GROOVE_Y;
-            gpos[vi + 5] = y - pnz * gw;
+            // Parse runs separated by NaN pairs
+            let runStartIdx = 0; // index into grooveData (in floats)
+            let i = 0;
+            while (i < floatCount) {
+                // Find end of this run (NaN or end of data)
+                let runEnd = i;
+                while (runEnd < floatCount && !isNaN(grooveData[runEnd])) {
+                    runEnd += 2;
+                }
 
-            if (i < totalPts - 1) {
-                const ii = i * 6, v = i * 2;
-                gidx[ii] = v; gidx[ii+1] = v+1; gidx[ii+2] = v+2;
-                gidx[ii+3] = v+1; gidx[ii+4] = v+3; gidx[ii+5] = v+2;
+                const runPts = (runEnd - i) / 2;
+                if (runPts >= 2) {
+                    const runOff = i;
+                    const runStartVert = grooveVerts;
+
+                    for (let j = 0; j < runPts; j++) {
+                        const fi = runOff + j * 2;
+                        const px = grooveData[fi], py = grooveData[fi + 1];
+
+                        let pnx = 0, pnz = 0;
+                        if (j < runPts - 1) {
+                            const nx = grooveData[fi + 2] - px;
+                            const ny = grooveData[fi + 3] - py;
+                            const len = Math.sqrt(nx * nx + ny * ny);
+                            if (len > 0.001) { pnx = -ny / len; pnz = nx / len; }
+                        } else if (j > 0) {
+                            const nx = px - grooveData[fi - 2];
+                            const ny = py - grooveData[fi - 1];
+                            const len = Math.sqrt(nx * nx + ny * ny);
+                            if (len > 0.001) { pnx = -ny / len; pnz = nx / len; }
+                        }
+
+                        const vi = grooveVerts * 2 * 3;
+                        gpos[vi]     = px + pnx * ghw;
+                        gpos[vi + 1] = GROOVE_Y;
+                        gpos[vi + 2] = py + pnz * ghw;
+                        gpos[vi + 3] = px - pnx * ghw;
+                        gpos[vi + 4] = GROOVE_Y;
+                        gpos[vi + 5] = py - pnz * ghw;
+
+                        if (j > 0) {
+                            const v = grooveVerts * 2;
+                            const ii = grooveIdxCount;
+                            gidx[ii]     = v - 2; gidx[ii + 1] = v - 1; gidx[ii + 2] = v;
+                            gidx[ii + 3] = v - 1; gidx[ii + 4] = v + 1; gidx[ii + 5] = v;
+                            grooveIdxCount += 6;
+                        }
+                        grooveVerts++;
+                    }
+                }
+
+                // Skip NaN separator
+                i = runEnd + 2;
             }
         }
 
         vis.groovePositions.needsUpdate = true;
         vis.grooveIndex.needsUpdate = true;
-        vis.grooveMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
+        vis.grooveMesh.geometry.setDrawRange(0, grooveIdxCount);
 
         // Store raw trail data for cross-player zone cutout
         vis.rawTrailData = data;

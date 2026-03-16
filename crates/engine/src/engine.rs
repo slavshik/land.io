@@ -8,15 +8,15 @@ use crate::render_buffer::RenderBuffer;
 use crate::trail::Trail;
 use crate::zone::{self, Zone};
 
-const GRID_SIZE: u32 = 30;
-const CELL_SIZE: f32 = 5.0;
+const GRID_SIZE: u32 = 150;
+const CELL_SIZE: f32 = 1.0;
 const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;
 const ROTATE_SPEED: f32 = 8.0;
 
 /// Per-player floats in the render buffer
-const PLAYER_STRIDE: usize = 7; // x, y, angle, alive, id, dying_progress, hunting
+const PLAYER_STRIDE: usize = 6; // x, y, angle, alive, id, dying_progress
 
 pub struct GameEngine {
     pub world: World,
@@ -886,7 +886,7 @@ impl GameEngine {
     fn update_render_buffer(&mut self) {
         self.render_buf.ensure_capacity(self.player_entities.len());
 
-        // Player data: [x, y, angle, alive, id, dying_progress, hunting]
+        // Player data: [x, y, angle, alive, id, dying_progress]
         self.render_buf.players.clear();
         for &entity in &self.player_entities {
             let transform = self.world.get::<&Transform>(entity).unwrap();
@@ -900,11 +900,6 @@ impl GameEngine {
                 .push(if state.alive { 1.0 } else { 0.0 });
             self.render_buf.players.push(state.id as f32);
             self.render_buf.players.push(state.dying_progress());
-
-            // Hunting flag (1.0 if bot is in hunting mode, 0.0 otherwise)
-            let hunting = self.world.get::<&BotAI>(entity)
-                .map_or(false, |ai| ai.is_hunting());
-            self.render_buf.players.push(if hunting { 1.0 } else { 0.0 });
         }
 
         // Trail and zone data per player
@@ -928,8 +923,6 @@ impl GameEngine {
             if point_count >= 2 {
                 let cs = self.grid.cell_size;
                 let mut in_run = false;
-                let mut prev_x = f32::NAN;
-                let mut prev_y = f32::NAN;
 
                 for seg in 0..point_count - 1 {
                     let ax = trail_buf[seg * 2];
@@ -965,26 +958,13 @@ impl GameEngine {
                                     self.render_buf.groove_buffers[idx].push(f32::NAN);
                                     self.render_buf.groove_buffers[idx].push(f32::NAN);
                                 }
-                                // Extend groove past zone boundary: include previous point for overlap
-                                if !prev_x.is_nan() {
-                                    self.render_buf.groove_buffers[idx].push(prev_x);
-                                    self.render_buf.groove_buffers[idx].push(prev_y);
-                                }
                                 in_run = true;
                             }
                             self.render_buf.groove_buffers[idx].push(sx);
                             self.render_buf.groove_buffers[idx].push(sy);
                         } else {
-                            if in_run {
-                                // Extend groove past zone boundary: include first non-foreign point
-                                self.render_buf.groove_buffers[idx].push(sx);
-                                self.render_buf.groove_buffers[idx].push(sy);
-                            }
                             in_run = false;
                         }
-
-                        prev_x = sx;
-                        prev_y = sy;
                     }
                 }
             }
@@ -1053,7 +1033,6 @@ impl GameEngine {
     pub fn groove_len(&self, idx: usize) -> usize {
         self.render_buf.groove_data(idx).len()
     }
-
 }
 
 fn polygons_equal_approx(a: &[[f32; 2]], b: &[[f32; 2]]) -> bool {

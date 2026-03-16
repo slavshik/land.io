@@ -26,8 +26,10 @@ let pendingAngle: number | null = null;
 // Pre-allocated buffers to avoid GC
 let trailBuf: Float32Array;
 let zoneBuf: Float32Array;
+let grooveBuf: Float32Array;
 const MAX_TRAIL_FLOATS = 512;  // max trail points * 2
 const MAX_ZONE_FLOATS = 2048;  // max zone points * 2
+const MAX_GROOVE_FLOATS = 2048; // sampled groove points * 2
 const MAX_PLAYERS = 8;
 
 // Track what changed to avoid redundant copies
@@ -48,6 +50,7 @@ async function initialize() {
     // Pre-allocate buffers
     trailBuf = new Float32Array(MAX_PLAYERS * MAX_TRAIL_FLOATS);
     zoneBuf = new Float32Array(MAX_PLAYERS * MAX_ZONE_FLOATS);
+    grooveBuf = new Float32Array(MAX_PLAYERS * MAX_GROOVE_FLOATS);
     prevTrailLens = new Array(MAX_PLAYERS).fill(0);
 
     self.postMessage({
@@ -81,12 +84,13 @@ function doTick(dt: number) {
 
     const pData = new Float32Array(memory.buffer, pPtr, pLen);
 
-    // Pack player data into a flat array: [id, x, y, angle, alive, dying, color, trailLen, zoneLen, zoneDirty]
-    const PLAYER_HEADER = 10;
+    // Pack player data into a flat array: [id, x, y, angle, alive, dying, color, trailLen, zoneLen, trailOffset, maskOffset, maskLen]
+    const PLAYER_HEADER = 12;
     const headerBuf = new Float32Array(pCount * PLAYER_HEADER);
 
     let trailOffset = 0;
     let zoneOffset = 0;
+    let grooveOffset = 0;
     const transferables: ArrayBuffer[] = [];
 
     for (let i = 0; i < pCount; i++) {
@@ -101,6 +105,14 @@ function doTick(dt: number) {
         if (tLen >= 4 && trailOffset + tLen <= trailBuf.length) {
             const src = new Float32Array(memory.buffer, tPtr, tLen);
             trailBuf.set(src, trailOffset);
+        }
+
+        // Groove (sampled trail points over foreign zones)
+        const gPtr = game.groove_ptr(i);
+        const gLen = game.groove_len(i);
+        if (gLen > 0 && grooveOffset + gLen <= grooveBuf.length) {
+            const src = new Float32Array(memory.buffer, gPtr, gLen);
+            grooveBuf.set(src, grooveOffset);
         }
 
         // Zone (only copy when dirty)
@@ -129,16 +141,21 @@ function doTick(dt: number) {
         headerBuf[h + 7] = tLen >= 4 ? tLen : 0;  // trailLen (floats)
         headerBuf[h + 8] = zoneDirty ? zLen : 0;   // zoneLen: >0=data, -1=cleared, 0=not dirty
         headerBuf[h + 9] = trailOffset;             // trail data offset in trailBuf
+        headerBuf[h + 10] = grooveOffset;            // groove data offset in grooveBuf
+        headerBuf[h + 11] = gLen;                    // groove length (floats)
 
         if (tLen >= 4) trailOffset += tLen;
         if (zoneDirty && zLen >= 6) zoneOffset += zLen;
+        grooveOffset += gLen;
     }
 
     // Copy only used portions
     const trailSlice = trailBuf.slice(0, trailOffset);
     const zoneSlice = zoneOffset > 0 ? zoneBuf.slice(0, zoneOffset) : null;
+    const grooveSlice = grooveOffset > 0 ? grooveBuf.slice(0, grooveOffset) : null;
     transferables.push(trailSlice.buffer);
     if (zoneSlice) transferables.push(zoneSlice.buffer);
+    if (grooveSlice) transferables.push(grooveSlice.buffer);
 
     // Grid
     const gridDirty = game.grid_dirty();
@@ -158,6 +175,7 @@ function doTick(dt: number) {
         headers: headerBuf,
         trails: trailSlice,
         zones: zoneSlice,
+        grooves: grooveSlice,
         gridData: gridSlice,
         gridDirty,
 
