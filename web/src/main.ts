@@ -8,7 +8,7 @@ import { emitDeath } from "./death-events";
 import type { FpsMeter as FpsMeterType } from "./fps-meter";
 
 const RESPAWN_DELAY = 1.0;
-const PLAYER_HEADER = 10; // floats per player in header buffer
+const PLAYER_HEADER = 12; // floats per player in header buffer
 
 // Prevent pull-to-refresh / pull-to-close in Telegram WebView
 document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
@@ -31,6 +31,7 @@ async function start() {
     let framePCount = 0;
     let frameHeaders: Float32Array | null = null;
     let frameTrails: Float32Array | null = null;
+    let frameGrooves: Float32Array | null = null;
     // Accumulated zone + grid data (persists until consumed by render)
     const pendingZones = new Map<number, { data: Float32Array; offset: number; len: number; color: number }>();
     let pendingGridData: Uint8Array | null = null;
@@ -44,6 +45,7 @@ async function start() {
             framePCount = msg.pCount;
             frameHeaders = msg.headers ?? null;
             frameTrails = msg.trails ?? null;
+            frameGrooves = msg.grooves ?? null;
 
             // Accumulate zone data
             if (msg.headers) {
@@ -151,16 +153,21 @@ async function start() {
             const color = frameHeaders[h + 6];
             const trailLen = frameHeaders[h + 7]; // in floats
             const trailOffset = frameHeaders[h + 9];
+            const grooveOffset = frameHeaders[h + 10];
+            const grooveLen = frameHeaders[h + 11]; // in floats
 
             renderer.ensurePlayer(id, color);
             renderer.updatePlayerTransform(id, x, y, angle, alive);
 
             // Trail — use sub-view into shared trail buffer
+            const grooveView = (grooveLen > 0 && frameGrooves)
+                ? frameGrooves.subarray(grooveOffset, grooveOffset + grooveLen)
+                : null;
             if (trailLen > 0 && frameTrails) {
                 const trailView = frameTrails.subarray(trailOffset, trailOffset + trailLen);
-                renderer.updateTrail(id, trailView, trailLen / 2);
+                renderer.updateTrail(id, trailView, trailLen / 2, grooveView);
             } else {
-                renderer.updateTrail(id, null, 0);
+                renderer.updateTrail(id, null, 0, null);
             }
             renderer.setTrailOpacity(id, 1.0 - dyingProgress);
 
