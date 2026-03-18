@@ -5,6 +5,7 @@ mod components;
 mod engine;
 mod geometry;
 mod grid;
+mod pathfinding;
 mod render_buffer;
 mod trail;
 mod zone;

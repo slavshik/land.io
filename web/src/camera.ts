@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
-// Isometric-style follow offset (matches legacy: y=25 up, z=-25 behind)
-const FOLLOW_OFFSET = new THREE.Vector3(0, 25, -25);
+// Base isometric-style follow offset (scaled by cellSize)
+const BASE_FOLLOW_OFFSET = new THREE.Vector3(0, 25, -25);
 
 let _activeCamera: THREE.PerspectiveCamera | null = null;
 
@@ -13,10 +13,14 @@ export function getCamera(): THREE.PerspectiveCamera | null {
 export class FollowCamera {
     readonly camera: THREE.PerspectiveCamera;
     private target = new THREE.Vector3();
+    private followOffset: THREE.Vector3;
 
-    constructor(aspect: number) {
-        this.camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 500);
-        this.camera.position.copy(FOLLOW_OFFSET);
+    constructor(aspect: number, cellSize: number = 1.0) {
+        const cameraScale = 1.0;  // fixed: camera independent of cellSize
+        this.followOffset = BASE_FOLLOW_OFFSET.clone().multiplyScalar(cameraScale);
+        const farPlane = Math.max(500, 500 * cellSize);
+        this.camera = new THREE.PerspectiveCamera(45, aspect, 0.1, farPlane);
+        this.camera.position.copy(this.followOffset);
         this.camera.lookAt(0, 0, 0);
         _activeCamera = this.camera;
 
@@ -27,7 +31,7 @@ export class FollowCamera {
     }
 
     update(playerPos: THREE.Vector3) {
-        this.target.copy(playerPos).add(FOLLOW_OFFSET);
+        this.target.copy(playerPos).add(this.followOffset);
         this.camera.position.copy(this.target);
         this.camera.lookAt(playerPos);
     }

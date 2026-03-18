@@ -17,11 +17,9 @@
 ///   Cast extended left/right rays against own zone boundary.
 ///   Pathfind to nearest zone boundary intersection.
 
-use std::cmp::Ordering;
-use std::collections::BinaryHeap;
-
 use crate::geometry;
 use crate::grid::Grid;
+use crate::pathfinding::astar_path;
 
 // -- Navigation constants --
 const WAYPOINT_REACH_DIST: f32 = 1.2;
@@ -30,11 +28,9 @@ const KEYPOINT_REACH_DIST: f32 = 1.5;
 const WANDER_DIST_MIN: f32 = 3.0;
 const WANDER_DIST_MAX: f32 = 8.0;
 const OUTSIDE_POINT_RETRIES: u32 = 20;
-const ASTAR_MAX_ITERATIONS: u32 = 5000;
-
-// -- Ray constants (matching legacy) --
-const HUNT_RAY_FORWARD: f32 = 10.0;
-const HUNT_RAY_SIDES: f32 = 15.0;
+// -- Ray constants (in grid-cells, multiplied by cell_size at runtime) --
+const HUNT_RAY_FORWARD_CELLS: f32 = 5.0;
+const HUNT_RAY_SIDES_CELLS: f32 = 6.0;
 const ESCAPE_RAY_LENGTH: f32 = 50.0;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -75,6 +71,7 @@ pub struct BotAI {
     hunting: bool,
     /// Currently escaping to own zone boundary (dying state).
     escaping: bool,
+
 }
 
 impl BotAI {
@@ -93,6 +90,10 @@ impl BotAI {
             hunting: false,
             escaping: false,
         }
+    }
+
+    pub fn is_hunting(&self) -> bool {
+        self.hunting
     }
 
     /// Reset navigation state (on respawn or zone re-entry).
@@ -197,10 +198,13 @@ impl BotAI {
             return; // Already committed to a hunt/escape — skip ray checks
         }
 
+        let ray_forward = HUNT_RAY_FORWARD_CELLS * grid.cell_size;
+        let ray_sides = HUNT_RAY_SIDES_CELLS * grid.cell_size;
+
         let rays: [(f32, f32); 3] = [
-            (angle, HUNT_RAY_FORWARD),
-            (angle + std::f32::consts::FRAC_PI_2, HUNT_RAY_SIDES),
-            (angle - std::f32::consts::FRAC_PI_2, HUNT_RAY_SIDES),
+            (angle, ray_forward),
+            (angle + std::f32::consts::FRAC_PI_2, ray_sides),
+            (angle - std::f32::consts::FRAC_PI_2, ray_sides),
         ];
 
         let mut best_hunt: Option<(f32, f32, f32)> = None; // (target_x, target_y, dist_sq)
@@ -602,145 +606,3 @@ fn cheap_random(seed: u32, salt: u32) -> f32 {
     (h & 0x00FF_FFFF) as f32 / 16777216.0
 }
 
-// ---------------------------------------------------------------------------
-// A* Pathfinding
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Eq, PartialEq)]
-struct AstarNode {
-    f: u32,
-    g: u32,
-    col: u32,
-    row: u32,
-}
-
-impl Ord for AstarNode {
-    fn cmp(&self, other: &Self) -> Ordering {
-        other.f.cmp(&self.f).then_with(|| other.g.cmp(&self.g))
-    }
-}
-
-impl PartialOrd for AstarNode {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-fn octile_heuristic(a: (u32, u32), b: (u32, u32)) -> u32 {
-    let dx = (a.0 as i32 - b.0 as i32).unsigned_abs();
-    let dy = (a.1 as i32 - b.1 as i32).unsigned_abs();
-    let (min, max) = if dx < dy { (dx, dy) } else { (dy, dx) };
-    10 * max + 4 * min
-}
-
-fn astar_path(
-    grid_size: u32,
-    start: (u32, u32),
-    goal: (u32, u32),
-    is_blocked: impl Fn(u32, u32) -> bool,
-) -> Option<Vec<(u32, u32)>> {
-    if start == goal {
-        return Some(vec![start]);
-    }
-
-    let n = grid_size as usize;
-    let total = n * n;
-    let key = |col: u32, row: u32| (row as usize) * n + (col as usize);
-
-    let mut g_score = vec![u32::MAX; total];
-    let mut came_from: Vec<u32> = vec![u32::MAX; total];
-    let mut closed = vec![false; total];
-
-    let start_key = key(start.0, start.1);
-    g_score[start_key] = 0;
-
-    let mut open = BinaryHeap::new();
-    open.push(AstarNode {
-        f: octile_heuristic(start, goal),
-        g: 0,
-        col: start.0,
-        row: start.1,
-    });
-
-    const DIRS: [(i32, i32, u32); 8] = [
-        (-1, 0, 10),
-        (1, 0, 10),
-        (0, -1, 10),
-        (0, 1, 10),
-        (-1, -1, 14),
-        (-1, 1, 14),
-        (1, -1, 14),
-        (1, 1, 14),
-    ];
-
-    let mut iterations = 0u32;
-
-    while let Some(current) = open.pop() {
-        iterations += 1;
-        if iterations > ASTAR_MAX_ITERATIONS {
-            return None;
-        }
-
-        let ck = key(current.col, current.row);
-        if closed[ck] {
-            continue;
-        }
-        closed[ck] = true;
-
-        if current.col == goal.0 && current.row == goal.1 {
-            let mut path = Vec::new();
-            let mut cur = key(goal.0, goal.1);
-            loop {
-                let row = (cur / n) as u32;
-                let col = (cur % n) as u32;
-                path.push((col, row));
-                let parent = came_from[cur];
-                if parent == u32::MAX || cur == start_key {
-                    break;
-                }
-                cur = parent as usize;
-            }
-            path.reverse();
-            return Some(path);
-        }
-
-        for &(dc, dr, cost) in &DIRS {
-            let nc = current.col as i32 + dc;
-            let nr = current.row as i32 + dr;
-            if nc < 0 || nc >= grid_size as i32 || nr < 0 || nr >= grid_size as i32 {
-                continue;
-            }
-            let (nc, nr) = (nc as u32, nr as u32);
-            let nk = key(nc, nr);
-
-            if closed[nk] || is_blocked(nc, nr) {
-                continue;
-            }
-
-            // Prevent diagonal corner-cutting: both adjacent cardinal
-            // cells must be passable to allow a diagonal move.
-            if dc != 0 && dr != 0 {
-                let card_col = (current.col as i32 + dc) as u32;
-                let card_row = (current.row as i32 + dr) as u32;
-                if is_blocked(card_col, current.row) || is_blocked(current.col, card_row) {
-                    continue;
-                }
-            }
-
-            let new_g = current.g + cost;
-            if new_g < g_score[nk] {
-                g_score[nk] = new_g;
-                came_from[nk] = ck as u32;
-                let h = octile_heuristic((nc, nr), goal);
-                open.push(AstarNode {
-                    f: new_g + h,
-                    g: new_g,
-                    col: nc,
-                    row: nr,
-                });
-            }
-        }
-    }
-
-    None
-}

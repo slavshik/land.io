@@ -15,7 +15,7 @@
 
 import init, { Game } from "paper-io-engine";
 
-const NUM_BOTS = 2;
+const NUM_BOTS = 10;
 
 let game: Game;
 let memory: WebAssembly.Memory;
@@ -30,7 +30,7 @@ let grooveBuf: Float32Array;
 const MAX_TRAIL_FLOATS = 512;  // max trail points * 2
 const MAX_ZONE_FLOATS = 2048;  // max zone points * 2
 const MAX_GROOVE_FLOATS = 2048; // sampled groove points * 2
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 16;
 
 // Track what changed to avoid redundant copies
 let prevTrailLens: number[] = [];
@@ -84,8 +84,8 @@ function doTick(dt: number) {
 
     const pData = new Float32Array(memory.buffer, pPtr, pLen);
 
-    // Pack player data into a flat array: [id, x, y, angle, alive, dying, color, trailLen, zoneLen, trailOffset, maskOffset, maskLen]
-    const PLAYER_HEADER = 12;
+    // Pack player data into a flat array: [id, x, y, angle, alive, dying, color, trailLen, zoneLen, trailOffset, maskOffset, maskLen, hunting]
+    const PLAYER_HEADER = 13;
     const headerBuf = new Float32Array(pCount * PLAYER_HEADER);
 
     let trailOffset = 0;
@@ -143,6 +143,7 @@ function doTick(dt: number) {
         headerBuf[h + 9] = trailOffset;             // trail data offset in trailBuf
         headerBuf[h + 10] = grooveOffset;            // groove data offset in grooveBuf
         headerBuf[h + 11] = gLen;                    // groove length (floats)
+        headerBuf[h + 12] = pData[off + 6];         // hunting flag
 
         if (tLen >= 4) trailOffset += tLen;
         if (zoneDirty && zLen >= 6) zoneOffset += zLen;
@@ -156,6 +157,8 @@ function doTick(dt: number) {
     transferables.push(trailSlice.buffer);
     if (zoneSlice) transferables.push(zoneSlice.buffer);
     if (grooveSlice) transferables.push(grooveSlice.buffer);
+
+    // Bot ray debug — now handled renderer-side from position+angle
 
     // Grid
     const gridDirty = game.grid_dirty();
@@ -178,7 +181,6 @@ function doTick(dt: number) {
         grooves: grooveSlice,
         gridData: gridSlice,
         gridDirty,
-
     }, transferables as any);
 }
 
