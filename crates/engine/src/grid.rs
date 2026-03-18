@@ -56,14 +56,14 @@ impl Grid {
     /// Pick a spawn position (center of a random-ish free cell, but deterministic for now).
     pub fn spawn_position(&self, seed: u32) -> (f32, f32) {
         let half = self.world_extent() * 0.5;
-        // Initial zone covers ~6 cell radii; require a clear margin of 8 cells.
-        let clear_radius = (self.cell_size * 8.0).ceil() as i32;
+        // Initial zone covers ~2 cells radius; require a clear margin of 4 cells.
+        let clear_radius: i32 = 4;
 
-        // Try up to 32 golden-angle candidates and return the first clear one.
-        for attempt in 0u32..32 {
+        // Try up to 64 golden-angle candidates and return the first clear one.
+        for attempt in 0u32..64 {
             let angle = ((seed + attempt * 7) as f32) * 2.399; // golden angle spread
-            let t = (attempt as f32 + 1.0) / 32.0;
-            let radius = half * (0.2 + 0.55 * t); // spread from inner to outer ring
+            let t = (attempt as f32 + 1.0) / 64.0;
+            let radius = half * (0.15 + 0.65 * t); // spread from inner to outer ring
             let wx = angle.cos() * radius;
             let wy = angle.sin() * radius;
 
