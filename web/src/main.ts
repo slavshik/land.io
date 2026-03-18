@@ -157,11 +157,11 @@ async function start() {
             const trailOffset = frameHeaders[h + 9];
             const grooveOffset = frameHeaders[h + 10];
             const grooveLen = frameHeaders[h + 11]; // in floats
-            const hunting = frameHeaders[h + 12] > 0.5;
+            // const hunting = frameHeaders[h + 12] > 0.5;
 
             renderer.ensurePlayer(id, color);
             renderer.updatePlayerTransform(id, x, y, angle, alive);
-            renderer.setPlayerHunting(id, hunting);
+            // renderer.setPlayerHunting(id, hunting);
 
             // Bot ray debug — renderer-side, from position + angle (skip player 1 = human)
             if (id !== 1) {
