@@ -9,10 +9,10 @@ const TRAIL_HEIGHT = 0.05;
 const ZONE_HEIGHT = 0.75;
 const LIGHT_POS = new THREE.Vector3(0, 30, 0);
 
-// Bot ray debug constants (must match Rust HUNT_RAY_* / ESCAPE_RAY_*)
-const RAY_FORWARD_LEN = 10.0;
-const RAY_SIDE_LEN = 15.0;
-const RAY_Y = 0.4; // slight elevation above ground for visibility
+// Bot ray debug constants (renderer-side, matching Rust HUNT_RAY_*_CELLS)
+const RAY_Y = 0.4;
+const RAY_FORWARD_CELLS = 5.0;
+const RAY_SIDE_CELLS = 6.0;
 const RAY_FORWARD_COLOR = 0xff4444; // red
 const RAY_LEFT_COLOR = 0x44ff44; // green
 const RAY_RIGHT_COLOR = 0x4444ff; // blue
@@ -116,17 +116,18 @@ export class Renderer {
 
         // Bot ray debug group (hidden by default, toggle with 'R')
         this.botRayGroup = new THREE.Group();
-        this.botRayGroup.visible = false;
+        this.botRayGroup.visible = true;
         this.scene.add(this.botRayGroup);
 
         // Minimap: top-down orthographic camera
         const worldExtentHalf = (gridSize * cellSize) * 0.5;
+        const minimapFar = Math.max(100, 100 * cellSize);
         this.minimapCam = new THREE.OrthographicCamera(
             -worldExtentHalf, worldExtentHalf,
             worldExtentHalf, -worldExtentHalf,
-            0.1, 100
+            0.1, minimapFar
         );
-        this.minimapCam.position.set(0, 50, 0);
+        this.minimapCam.position.set(0, minimapFar * 0.5, 0);
         this.minimapCam.up.set(0, 0, 1);
         this.minimapCam.lookAt(0, 0, 0);
 
@@ -535,6 +536,23 @@ export class Renderer {
         }
     }
 
+    /**
+     * Visual indicator for bot hunting mode — bright red emissive glow on cube.
+     */
+    setPlayerHunting(id: number, hunting: boolean) {
+        const vis = this.playerVisuals.get(id);
+        if (!vis) return;
+
+        const mat = vis.cube.material as THREE.MeshLambertMaterial;
+        if (hunting) {
+            mat.emissive.set(0xff0000);
+            mat.emissiveIntensity = 0.8;
+        } else {
+            mat.emissive.set(0x000000);
+            mat.emissiveIntensity = 0;
+        }
+    }
+
     setTrailOpacity(id: number, opacity: number) {
         const vis = this.playerVisuals.get(id);
         if (!vis) return;
@@ -642,47 +660,43 @@ export class Renderer {
     }
 
     /**
-     * Draw 3 debug rays (forward/left/right) for each alive bot.
-     * Call every frame with the WASM player data buffer.
+     * Draw 3 debug rays (forward/left/right) for a player.
+     * Pure renderer-side — computed from position + angle, no WASM ray data needed.
      */
-    updateBotRays(data: Float32Array, count: number, stride: number) {
+    updatePlayerRays(id: number, x: number, y: number, angle: number, alive: boolean) {
         if (!this.botRayGroup.visible) return;
 
-        const activeBots = new Set<number>();
-
-        for (let i = 0; i < count; i++) {
-            const off = i * stride;
-            const px = data[off];
-            const py = data[off + 1];
-            const angle = data[off + 2];
-            const alive = data[off + 3] > 0;
-            const id = data[off + 4];
-
-            if (id === 1 || !alive) continue; // skip human + dead
-            activeBots.add(id);
-
-            let lines = this.botRayLines.get(id);
-            if (!lines) {
-                lines = this.createRayLines();
-                this.botRayLines.set(id, lines);
-            }
-
-            // Forward ray (red)
-            this.setRayEndpoints(lines[0], px, py, angle, RAY_FORWARD_LEN);
-            // Left ray (green)
-            this.setRayEndpoints(lines[1], px, py, angle + Math.PI / 2, RAY_SIDE_LEN);
-            // Right ray (blue)
-            this.setRayEndpoints(lines[2], px, py, angle - Math.PI / 2, RAY_SIDE_LEN);
-
-            for (const l of lines) l.visible = true;
+        let lines = this.botRayLines.get(id);
+        if (!lines) {
+            lines = this.createRayLines();
+            this.botRayLines.set(id, lines);
         }
 
-        // Hide rays for bots no longer alive/present
-        for (const [id, lines] of this.botRayLines) {
-            if (!activeBots.has(id)) {
-                for (const l of lines) l.visible = false;
-            }
+        if (!alive) {
+            for (const l of lines) l.visible = false;
+            return;
         }
+
+        // Forward ray (red) — along movement angle
+        const fwdLen = RAY_FORWARD_CELLS * this.cellSize;
+        const fwdX = x + Math.cos(angle) * fwdLen;
+        const fwdY = y + Math.sin(angle) * fwdLen;
+        this.setRayLine(lines[0], x, y, fwdX, fwdY);
+
+        // Left ray (green) — 90° left
+        const sideLen = RAY_SIDE_CELLS * this.cellSize;
+        const leftAngle = angle + Math.PI / 2;
+        const leftX = x + Math.cos(leftAngle) * sideLen;
+        const leftY = y + Math.sin(leftAngle) * sideLen;
+        this.setRayLine(lines[1], x, y, leftX, leftY);
+
+        // Right ray (blue) — 90° right
+        const rightAngle = angle - Math.PI / 2;
+        const rightX = x + Math.cos(rightAngle) * sideLen;
+        const rightY = y + Math.sin(rightAngle) * sideLen;
+        this.setRayLine(lines[2], x, y, rightX, rightY);
+
+        for (const l of lines) l.visible = true;
     }
 
     private createRayLines(): [THREE.Line, THREE.Line, THREE.Line] {
@@ -706,17 +720,15 @@ export class Renderer {
         ];
     }
 
-    private setRayEndpoints(
+    private setRayLine(
         line: THREE.Line,
-        px: number, py: number,
-        angle: number, length: number,
+        ox: number, oy: number,
+        ex: number, ey: number,
     ) {
         const arr = (line.geometry.getAttribute("position") as THREE.BufferAttribute)
             .array as Float32Array;
-        const ex = px + Math.cos(angle) * length;
-        const ey = py + Math.sin(angle) * length;
         // 2D (x, y) → 3D (x, RAY_Y, y)
-        arr[0] = px;  arr[1] = RAY_Y; arr[2] = py;
+        arr[0] = ox;  arr[1] = RAY_Y; arr[2] = oy;
         arr[3] = ex;  arr[4] = RAY_Y; arr[5] = ey;
         (line.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     }

@@ -8,7 +8,7 @@ import { emitDeath } from "./death-events";
 import type { FpsMeter as FpsMeterType } from "./fps-meter";
 
 const RESPAWN_DELAY = 1.0;
-const PLAYER_HEADER = 12; // floats per player in header buffer
+const PLAYER_HEADER = 13; // floats per player in header buffer
 
 // Prevent pull-to-refresh / pull-to-close in Telegram WebView
 document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
@@ -32,6 +32,7 @@ async function start() {
     let frameHeaders: Float32Array | null = null;
     let frameTrails: Float32Array | null = null;
     let frameGrooves: Float32Array | null = null;
+    // ray debug now renderer-side (no WASM data needed)
     // Accumulated zone + grid data (persists until consumed by render)
     const pendingZones = new Map<number, { data: Float32Array; offset: number; len: number; color: number }>();
     let pendingGridData: Uint8Array | null = null;
@@ -46,6 +47,7 @@ async function start() {
             frameHeaders = msg.headers ?? null;
             frameTrails = msg.trails ?? null;
             frameGrooves = msg.grooves ?? null;
+            // frameRayDebug removed — rays now rendered from position+angle
 
             // Accumulate zone data
             if (msg.headers) {
@@ -85,7 +87,7 @@ async function start() {
     );
 
     const renderer = new Renderer(canvas, gridSize, cellSize);
-    const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
+    const followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
 
     let fpsMeter: FpsMeterType | null = null;
     if (import.meta.env.DEV) {
@@ -155,9 +157,16 @@ async function start() {
             const trailOffset = frameHeaders[h + 9];
             const grooveOffset = frameHeaders[h + 10];
             const grooveLen = frameHeaders[h + 11]; // in floats
+            const hunting = frameHeaders[h + 12] > 0.5;
 
             renderer.ensurePlayer(id, color);
             renderer.updatePlayerTransform(id, x, y, angle, alive);
+            renderer.setPlayerHunting(id, hunting);
+
+            // Bot ray debug — renderer-side, from position + angle (skip player 1 = human)
+            if (id !== 1) {
+                renderer.updatePlayerRays(id, x, y, angle, alive);
+            }
 
             // Trail — use sub-view into shared trail buffer
             const grooveView = (grooveLen > 0 && frameGrooves)
@@ -193,6 +202,8 @@ async function start() {
         }
 
         if (import.meta.env.DEV) fpsMeter?.measure('update');
+
+        // Bot ray debug — now handled per-player in the loop above (renderer-side)
 
         if (import.meta.env.DEV) fpsMeter?.mark('cutouts');
         renderer.updateZoneCutouts();
