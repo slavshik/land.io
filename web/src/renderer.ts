@@ -20,7 +20,7 @@ const RAY_RIGHT_COLOR = 0x4444ff; // blue
 export interface PlayerVisuals {
     cube: THREE.Mesh;
     trailMesh: THREE.Mesh;
-    grooveMesh: THREE.Mesh;       // dark overlay trail above zone
+    grooveMesh: THREE.Mesh; // dark overlay trail above zone
     trailPositions: THREE.BufferAttribute;
     trailIndex: THREE.BufferAttribute;
     groovePositions: THREE.BufferAttribute;
@@ -36,7 +36,6 @@ export interface PlayerVisuals {
 const MAX_TRAIL_VERTS = 4096;
 const MAX_TRAIL_SEGMENTS = 128; // max trail points for cutout shader
 const TRAIL_CUT_WIDTH = CUBE_SIZE * 0.5; // half-width of trail cutout (matches trail width)
-
 
 export class Renderer {
     readonly scene: THREE.Scene;
@@ -57,15 +56,24 @@ export class Renderer {
     private minimapCam: THREE.OrthographicCamera;
     private minimapVisible = false;
 
-
-    constructor(canvas: HTMLCanvasElement, gridSize: number, cellSize: number = 1.0) {
+    constructor(
+        canvas: HTMLCanvasElement,
+        gridSize: number,
+        cellSize: number = 1.0,
+        preserveDrawingBuffer: boolean = false
+    ) {
         this.gridSize = gridSize;
         this.cellSize = cellSize;
 
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x1a1a2e);
 
-        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
+        this.renderer = new THREE.WebGLRenderer({
+            canvas,
+            antialias: true,
+            stencil: true,
+            preserveDrawingBuffer
+        });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.resize();
 
@@ -120,24 +128,25 @@ export class Renderer {
         this.scene.add(this.botRayGroup);
 
         // Minimap: top-down orthographic camera
-        const worldExtentHalf = (gridSize * cellSize) * 0.5;
+        const worldExtentHalf = gridSize * cellSize * 0.5;
         const minimapFar = Math.max(100, 100 * cellSize);
         this.minimapCam = new THREE.OrthographicCamera(
-            -worldExtentHalf, worldExtentHalf,
-            worldExtentHalf, -worldExtentHalf,
-            0.1, minimapFar
+            -worldExtentHalf,
+            worldExtentHalf,
+            worldExtentHalf,
+            -worldExtentHalf,
+            0.1,
+            minimapFar
         );
         this.minimapCam.position.set(0, minimapFar * 0.5, 0);
         this.minimapCam.up.set(0, 0, 1);
         this.minimapCam.lookAt(0, 0, 0);
 
         // Groove normal map for zone cutout
-        this.grooveNormalTex = new THREE.TextureLoader().load('/groove-normal.png');
+        this.grooveNormalTex = new THREE.TextureLoader().load("/groove-normal.png");
         this.grooveNormalTex.minFilter = THREE.LinearFilter;
         this.grooveNormalTex.magFilter = THREE.LinearFilter;
         this.grooveNormalTex.wrapS = THREE.ClampToEdgeWrapping;
-
-
 
         window.addEventListener("resize", () => this.resize());
     }
@@ -178,7 +187,7 @@ export class Renderer {
         const trailMat = new THREE.MeshLambertMaterial({
             color,
             side: THREE.DoubleSide,
-            transparent: true,
+            transparent: true
         });
         const trailMesh = new THREE.Mesh(trailGeo, trailMat);
         trailMesh.frustumCulled = false;
@@ -190,7 +199,10 @@ export class Renderer {
         const groovePositions = new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_VERTS * 3), 3);
         groovePositions.setUsage(THREE.DynamicDrawUsage);
         grooveGeo.setAttribute("position", groovePositions);
-        const grooveIndex = new THREE.BufferAttribute(new Uint16Array((MAX_TRAIL_VERTS / 2) * 6), 1);
+        const grooveIndex = new THREE.BufferAttribute(
+            new Uint16Array((MAX_TRAIL_VERTS / 2) * 6),
+            1
+        );
         grooveIndex.setUsage(THREE.DynamicDrawUsage);
         grooveGeo.setIndex(grooveIndex);
         const grooveMat = new THREE.MeshBasicMaterial({
@@ -198,7 +210,7 @@ export class Renderer {
             transparent: true,
             opacity: 0.35,
             side: THREE.DoubleSide,
-            depthWrite: false,
+            depthWrite: false
         });
         const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
         grooveMesh.frustumCulled = false;
@@ -208,8 +220,11 @@ export class Renderer {
         // Trail data texture for zone cutout shader (RGBA float, 1D)
         const trailTexData = new Float32Array(MAX_TRAIL_SEGMENTS * 4);
         const trailDataTex = new THREE.DataTexture(
-            trailTexData, MAX_TRAIL_SEGMENTS, 1,
-            THREE.RGBAFormat, THREE.FloatType
+            trailTexData,
+            MAX_TRAIL_SEGMENTS,
+            1,
+            THREE.RGBAFormat,
+            THREE.FloatType
         );
         trailDataTex.minFilter = THREE.NearestFilter;
         trailDataTex.magFilter = THREE.NearestFilter;
@@ -222,7 +237,7 @@ export class Renderer {
             side: THREE.DoubleSide,
             polygonOffset: true,
             polygonOffsetFactor: 1,
-            polygonOffsetUnits: 1,
+            polygonOffsetUnits: 1
         });
         const zoneMesh = new THREE.Mesh(new THREE.BufferGeometry(), zoneMat);
         zoneMesh.position.y = 0;
@@ -232,7 +247,21 @@ export class Renderer {
 
         const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
 
-        vis = { cube, trailMesh, grooveMesh, trailPositions, trailIndex, groovePositions, grooveIndex, taperScratch, zoneMesh, color, trailDataTex, rawTrailData: null, rawTrailCount: 0 };
+        vis = {
+            cube,
+            trailMesh,
+            grooveMesh,
+            trailPositions,
+            trailIndex,
+            groovePositions,
+            grooveIndex,
+            taperScratch,
+            zoneMesh,
+            color,
+            trailDataTex,
+            rawTrailData: null,
+            rawTrailCount: 0
+        };
         this.playerVisuals.set(id, vis);
         return vis;
     }
@@ -287,7 +316,12 @@ export class Renderer {
      * Same taper logic as before, but per player with their color.
      * grooveData: sampled trail points over foreign zones [x,y,...] with NaN separators between runs.
      */
-    updateTrail(id: number, data: Float32Array | null, count: number, grooveData: Float32Array | null = null) {
+    updateTrail(
+        id: number,
+        data: Float32Array | null,
+        count: number,
+        grooveData: Float32Array | null = null
+    ) {
         const vis = this.playerVisuals.get(id);
         if (!vis) return;
 
@@ -439,23 +473,31 @@ export class Renderer {
 
                     for (let j = 0; j < runPts; j++) {
                         const fi = runOff + j * 2;
-                        const px = grooveData[fi], py = grooveData[fi + 1];
+                        const px = grooveData[fi],
+                            py = grooveData[fi + 1];
 
-                        let pnx = 0, pnz = 0;
+                        let pnx = 0,
+                            pnz = 0;
                         if (j < runPts - 1) {
                             const nx = grooveData[fi + 2] - px;
                             const ny = grooveData[fi + 3] - py;
                             const len = Math.sqrt(nx * nx + ny * ny);
-                            if (len > 0.001) { pnx = -ny / len; pnz = nx / len; }
+                            if (len > 0.001) {
+                                pnx = -ny / len;
+                                pnz = nx / len;
+                            }
                         } else if (j > 0) {
                             const nx = px - grooveData[fi - 2];
                             const ny = py - grooveData[fi - 1];
                             const len = Math.sqrt(nx * nx + ny * ny);
-                            if (len > 0.001) { pnx = -ny / len; pnz = nx / len; }
+                            if (len > 0.001) {
+                                pnx = -ny / len;
+                                pnz = nx / len;
+                            }
                         }
 
                         const vi = grooveVerts * 2 * 3;
-                        gpos[vi]     = px + pnx * ghw;
+                        gpos[vi] = px + pnx * ghw;
                         gpos[vi + 1] = GROOVE_Y;
                         gpos[vi + 2] = py + pnz * ghw;
                         gpos[vi + 3] = px - pnx * ghw;
@@ -465,8 +507,12 @@ export class Renderer {
                         if (j > 0) {
                             const v = grooveVerts * 2;
                             const ii = grooveIdxCount;
-                            gidx[ii]     = v - 2; gidx[ii + 1] = v - 1; gidx[ii + 2] = v;
-                            gidx[ii + 3] = v - 1; gidx[ii + 4] = v + 1; gidx[ii + 5] = v;
+                            gidx[ii] = v - 2;
+                            gidx[ii + 1] = v - 1;
+                            gidx[ii + 2] = v;
+                            gidx[ii + 3] = v - 1;
+                            gidx[ii + 4] = v + 1;
+                            gidx[ii + 5] = v;
                             grooveIdxCount += 6;
                         }
                         grooveVerts++;
@@ -713,23 +759,19 @@ export class Renderer {
             this.botRayGroup.add(line);
             return line;
         };
-        return [
-            makeLine(RAY_FORWARD_COLOR),
-            makeLine(RAY_LEFT_COLOR),
-            makeLine(RAY_RIGHT_COLOR),
-        ];
+        return [makeLine(RAY_FORWARD_COLOR), makeLine(RAY_LEFT_COLOR), makeLine(RAY_RIGHT_COLOR)];
     }
 
-    private setRayLine(
-        line: THREE.Line,
-        ox: number, oy: number,
-        ex: number, ey: number,
-    ) {
+    private setRayLine(line: THREE.Line, ox: number, oy: number, ex: number, ey: number) {
         const arr = (line.geometry.getAttribute("position") as THREE.BufferAttribute)
             .array as Float32Array;
         // 2D (x, y) → 3D (x, RAY_Y, y)
-        arr[0] = ox;  arr[1] = RAY_Y; arr[2] = oy;
-        arr[3] = ex;  arr[4] = RAY_Y; arr[5] = ey;
+        arr[0] = ox;
+        arr[1] = RAY_Y;
+        arr[2] = oy;
+        arr[3] = ex;
+        arr[4] = RAY_Y;
+        arr[5] = ey;
         (line.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     }
 }

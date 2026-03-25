@@ -19,10 +19,7 @@ document.addEventListener("gesturechange", e => e.preventDefault());
 async function start() {
     const gameParams = parseGameParams();
 
-    const worker = new Worker(
-        new URL("./game-worker.ts", import.meta.url),
-        { type: "module" }
-    );
+    const worker = new Worker(new URL("./game-worker.ts", import.meta.url), { type: "module" });
 
     const canvas = document.getElementById("game") as HTMLCanvasElement;
     mountUI();
@@ -37,7 +34,10 @@ async function start() {
     let frameGrooves: Float32Array | null = null;
     // ray debug now renderer-side (no WASM data needed)
     // Accumulated zone + grid data (persists until consumed by render)
-    const pendingZones = new Map<number, { data: Float32Array; offset: number; len: number; color: number }>();
+    const pendingZones = new Map<
+        number,
+        { data: Float32Array; offset: number; len: number; color: number }
+    >();
     let pendingGridData: Uint8Array | null = null;
 
     worker.addEventListener("message", (e: MessageEvent) => {
@@ -61,11 +61,21 @@ async function start() {
                     const zLen = msg.headers[h + 8];
                     const color = msg.headers[h + 6];
                     if (zLen > 0 && msg.zones) {
-                        pendingZones.set(id, { data: msg.zones, offset: zoneOff, len: zLen, color });
+                        pendingZones.set(id, {
+                            data: msg.zones,
+                            offset: zoneOff,
+                            len: zLen,
+                            color
+                        });
                         zoneOff += zLen;
                     } else if (zLen < 0) {
                         // Zone cleared (player died)
-                        pendingZones.set(id, { data: new Float32Array(0), offset: 0, len: 0, color });
+                        pendingZones.set(id, {
+                            data: new Float32Array(0),
+                            offset: 0,
+                            len: 0,
+                            color
+                        });
                     }
                 }
             }
@@ -89,7 +99,7 @@ async function start() {
         }
     );
 
-    const renderer = new Renderer(canvas, gridSize, cellSize);
+    const renderer = new Renderer(canvas, gridSize, cellSize, gameParams.preserveBuffer);
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
 
     let fpsMeter: FpsMeterType | null = null;
@@ -146,7 +156,7 @@ async function start() {
 
         let camTarget: { x: number; y: number } | null = null;
 
-        if (import.meta.env.DEV) fpsMeter?.mark('update');
+        if (import.meta.env.DEV) fpsMeter?.mark("update");
         for (let i = 0; i < framePCount; i++) {
             const h = i * PLAYER_HEADER;
             const id = frameHeaders[h];
@@ -172,9 +182,10 @@ async function start() {
             }
 
             // Trail — use sub-view into shared trail buffer
-            const grooveView = (grooveLen > 0 && frameGrooves)
-                ? frameGrooves.subarray(grooveOffset, grooveOffset + grooveLen)
-                : null;
+            const grooveView =
+                grooveLen > 0 && frameGrooves
+                    ? frameGrooves.subarray(grooveOffset, grooveOffset + grooveLen)
+                    : null;
             if (trailLen > 0 && frameTrails) {
                 const trailView = frameTrails.subarray(trailOffset, trailOffset + trailLen);
                 renderer.updateTrail(id, trailView, trailLen / 2, grooveView);
@@ -204,13 +215,13 @@ async function start() {
             if (id === 1 && alive) camTarget = { x, y };
         }
 
-        if (import.meta.env.DEV) fpsMeter?.measure('update');
+        if (import.meta.env.DEV) fpsMeter?.measure("update");
 
         // Bot ray debug — now handled per-player in the loop above (renderer-side)
 
-        if (import.meta.env.DEV) fpsMeter?.mark('cutouts');
+        if (import.meta.env.DEV) fpsMeter?.mark("cutouts");
         renderer.updateZoneCutouts();
-        if (import.meta.env.DEV) fpsMeter?.measure('cutouts');
+        if (import.meta.env.DEV) fpsMeter?.measure("cutouts");
 
         if (pendingGridData) {
             renderer.updateZoneGrid(pendingGridData);
@@ -220,9 +231,9 @@ async function start() {
         if (camTarget) {
             followCam.update(new THREE.Vector3(camTarget.x, 0, camTarget.y));
         }
-        if (import.meta.env.DEV) fpsMeter?.mark('render');
+        if (import.meta.env.DEV) fpsMeter?.mark("render");
         renderer.render(followCam.camera);
-        if (import.meta.env.DEV) fpsMeter?.measure('render');
+        if (import.meta.env.DEV) fpsMeter?.measure("render");
         if (import.meta.env.DEV) fpsMeter?.tick();
     }
 
