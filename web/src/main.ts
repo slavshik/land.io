@@ -14,8 +14,10 @@ import {
     cubeRenderSystem,
     trailRenderSystem,
     zoneRenderSystem,
-    getCameraTargetPosition
+    getCameraTargetPosition,
+    loadSnapshot
 } from "./ecs";
+import type { GameSnapshot } from "./ecs";
 import type { FpsMeter as FpsMeterType } from "./fps-meter";
 import { parseGameParams } from "./url-params";
 
@@ -30,10 +32,15 @@ document.addEventListener("gesturechange", e => e.preventDefault());
 async function start() {
     const gameParams = parseGameParams();
 
-    const worker = new Worker(new URL("./game-worker.ts", import.meta.url), { type: "module" });
-
     const canvas = document.getElementById("game") as HTMLCanvasElement;
     mountUI();
+
+    // --- Snapshot mode: skip worker, render from JSON ---
+    if (gameParams.snapshotMode) {
+        return startSnapshotMode(canvas, gameParams);
+    }
+
+    const worker = new Worker(new URL("./game-worker.ts", import.meta.url), { type: "module" });
 
     // --- ECS world ---
     const world = new GameWorld();
@@ -91,6 +98,14 @@ async function start() {
             if (msg.gridDirty && msg.gridData) {
                 pendingGridData = msg.gridData;
             }
+        } else if (msg.type === "snapshot") {
+            const blob = new Blob([msg.data], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `snapshot-${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
         }
     });
 
@@ -103,7 +118,7 @@ async function start() {
                     resolve(e.data);
                 }
             });
-            worker.postMessage({ type: "init", bots: gameParams.bots });
+            worker.postMessage({ type: "init", params: gameParams });
         }
     );
 
@@ -130,11 +145,14 @@ async function start() {
         });
     }
 
-    // Minimap toggle (M key)
+    // Minimap toggle (M key) + Snapshot (Shift+S)
     renderer.setMinimapVisible(true);
     window.addEventListener("keydown", e => {
         if (e.key.toLowerCase() === "m") {
             renderer.setMinimapVisible(!renderer.isMinimapVisible());
+        }
+        if (e.key === "S" && e.shiftKey) {
+            worker.postMessage({ type: "snapshot" });
         }
     });
 
@@ -209,6 +227,57 @@ async function start() {
     }
 
     loop();
+}
+
+async function startSnapshotMode(
+    canvas: HTMLCanvasElement,
+    gameParams: ReturnType<typeof parseGameParams>
+) {
+    const world = new GameWorld();
+
+    // Default grid params — will be overridden by snapshot
+    let gridSize = gameParams.gridSize ?? 30;
+    let cellSize = gameParams.cellSize ?? 5.0;
+    let renderer: Renderer | null = null;
+    let followCam: FollowCamera | null = null;
+
+    function renderOnce() {
+        if (!renderer || !followCam) return;
+        const scene = renderer.scene;
+
+        cubeRenderSystem(world, scene);
+        trailRenderSystem(world, scene);
+        zoneRenderSystem(world, scene);
+
+        const camTarget = getCameraTargetPosition(world);
+        if (camTarget) {
+            followCam.update(new THREE.Vector3(camTarget.x, 0, camTarget.y));
+        }
+        renderer.render(followCam.camera);
+    }
+
+    // Expose global for Playwright to call
+    (window as any).__loadSnapshot = (snapshot: GameSnapshot) => {
+        gridSize = snapshot.grid.size;
+        cellSize = snapshot.grid.cell_size;
+
+        if (!renderer) {
+            renderer = new Renderer(canvas, gridSize, cellSize, gameParams.preserveBuffer);
+            followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
+            renderer.setMinimapVisible(true);
+        }
+
+        loadSnapshot(world, snapshot);
+
+        // Update zone grid from snapshot cells
+        const gridData = new Uint8Array(snapshot.grid.cells);
+        renderer.updateZoneGrid(gridData);
+
+        renderOnce();
+    };
+
+    // Signal ready
+    (window as any).__snapshotReady = true;
 }
 
 start();

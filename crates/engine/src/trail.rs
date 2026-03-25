@@ -12,16 +12,17 @@ pub struct TrailAddResult {
 /// Trail: ordered list of 2D waypoints.
 /// A new waypoint is added when the player changes direction.
 /// The current position is always the implicit last point.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Trail {
     /// (x, y) waypoints — the first point is where the trail started
     pub points: Vec<(f32, f32)>,
     /// Running sum of distances between consecutive waypoints (excludes
     /// the live segment from the last waypoint to the current position).
     /// Maintained incrementally so `length()` is O(1).
-    cumulative_length: f32,
+    pub cumulative_length: f32,
     /// Render-only anchor point inside the zone, prepended in write_to_buffer
     /// to close the visual gap between trail and zone polygon.
-    anchor: Option<(f32, f32)>,
+    pub anchor: Option<(f32, f32)>,
 }
 
 impl Trail {

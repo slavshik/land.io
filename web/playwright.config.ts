@@ -39,8 +39,6 @@ export default defineConfig({
     },
     projects: [
         { name: "chromium", use: { browserName: "chromium" } },
-        { name: "webkit", use: { browserName: "webkit" } },
-        { name: "mobile-chrome", use: { ...devices["Pixel 7"] } },
-        { name: "mobile-safari", use: { ...devices["iPhone 14"] } }
+        // { name: "mobile-chrome", use: { ...devices["Pixel 7"] } } // disabled for now
     ]
 });

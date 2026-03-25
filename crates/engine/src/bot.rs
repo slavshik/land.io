@@ -33,7 +33,7 @@ const HUNT_RAY_FORWARD_CELLS: f32 = 5.0;
 const HUNT_RAY_SIDES_CELLS: f32 = 6.0;
 const ESCAPE_RAY_LENGTH: f32 = 50.0;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum BotState {
     /// Inside zone, planning next expansion
     Planning,
@@ -52,25 +52,26 @@ pub struct OtherTrail {
 }
 
 /// Bot AI component — attached to bot entities.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct BotAI {
     pub state: BotState,
-    seed: u32,
+    pub seed: u32,
     pub respawn_timer: f32,
 
     // -- Navigation --
-    keypoints: Vec<(f32, f32)>,
-    current_keypoint: usize,
-    waypoints: Vec<(f32, f32)>,
-    current_waypoint: usize,
+    pub keypoints: Vec<(f32, f32)>,
+    pub current_keypoint: usize,
+    pub waypoints: Vec<(f32, f32)>,
+    pub current_waypoint: usize,
     pub needs_plan: bool,
     pub needs_path: bool,
-    fallback_angle: f32,
+    pub fallback_angle: f32,
 
     // -- Hunting & evasion --
     /// Currently chasing another player's trail intersection.
-    hunting: bool,
+    pub hunting: bool,
     /// Currently escaping to own zone boundary (dying state).
-    escaping: bool,
+    pub escaping: bool,
 
 }
 

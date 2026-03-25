@@ -11,7 +11,7 @@ mod zone;
 
 use wasm_bindgen::prelude::*;
 
-use engine::GameEngine;
+use engine::{GameEngine, DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE};
 
 #[wasm_bindgen]
 pub struct Game {
@@ -21,9 +21,12 @@ pub struct Game {
 #[wasm_bindgen]
 impl Game {
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
+    pub fn new(grid_size: Option<u32>, cell_size: Option<f32>) -> Self {
         Self {
-            engine: GameEngine::new(),
+            engine: GameEngine::new(
+                grid_size.unwrap_or(DEFAULT_GRID_SIZE),
+                cell_size.unwrap_or(DEFAULT_CELL_SIZE),
+            ),
         }
     }
 
@@ -151,5 +154,11 @@ impl Game {
 
     pub fn cell_size(&self) -> f32 {
         self.engine.grid.cell_size
+    }
+
+    /// Serialize the full game state to JSON.
+    pub fn snapshot(&self) -> String {
+        let snap = self.engine.snapshot();
+        serde_json::to_string(&snap).unwrap_or_default()
     }
 }

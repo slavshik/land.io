@@ -1,4 +1,5 @@
 use hecs::{Entity, World};
+use serde::{Serialize, Deserialize};
 
 use crate::bot::{self, BotAI};
 use crate::components::*;
@@ -8,8 +9,28 @@ use crate::render_buffer::RenderBuffer;
 use crate::trail::Trail;
 use crate::zone::{self, Zone};
 
-const GRID_SIZE: u32 = 30;
-const CELL_SIZE: f32 = 5.0;
+/// Serializable snapshot of the full game state.
+#[derive(Serialize, Deserialize)]
+pub struct GameSnapshot {
+    pub grid: Grid,
+    pub spawn_counter: u32,
+    pub players: Vec<PlayerSnapshot>,
+}
+
+/// Serializable snapshot of a single player entity.
+#[derive(Serialize, Deserialize)]
+pub struct PlayerSnapshot {
+    pub transform: Transform,
+    pub steering: Steering,
+    pub state: PlayerState,
+    pub trail: Trail,
+    pub zone: Zone,
+    pub bot_ai: Option<BotAI>,
+    pub is_human: bool,
+}
+
+pub const DEFAULT_GRID_SIZE: u32 = 30;
+pub const DEFAULT_CELL_SIZE: f32 = 5.0;
 const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;
@@ -30,9 +51,9 @@ pub struct GameEngine {
 }
 
 impl GameEngine {
-    pub fn new() -> Self {
+    pub fn new(grid_size: u32, cell_size: f32) -> Self {
         let mut world = World::new();
-        let mut grid = Grid::new(GRID_SIZE, CELL_SIZE);
+        let mut grid = Grid::new(grid_size, cell_size);
         let (sx, sy) = grid.spawn_position(0);
 
         let player_zone = zone::create_initial_zone(&mut grid, sx, sy, 1);
@@ -1076,6 +1097,37 @@ impl GameEngine {
 
     pub fn groove_len(&self, idx: usize) -> usize {
         self.render_buf.groove_data(idx).len()
+    }
+
+    /// Create a serializable snapshot of the full game state.
+    pub fn snapshot(&self) -> GameSnapshot {
+        let mut players = Vec::new();
+
+        for &entity in &self.player_entities {
+            let transform = (*self.world.get::<&Transform>(entity).unwrap()).clone();
+            let steering = (*self.world.get::<&Steering>(entity).unwrap()).clone();
+            let state = (*self.world.get::<&PlayerState>(entity).unwrap()).clone();
+            let trail = (*self.world.get::<&Trail>(entity).unwrap()).clone();
+            let zone = (*self.world.get::<&Zone>(entity).unwrap()).clone();
+            let is_human = self.world.get::<&HumanPlayer>(entity).is_ok();
+            let bot_ai = self.world.get::<&BotAI>(entity).ok().map(|ai| (*ai).clone());
+
+            players.push(PlayerSnapshot {
+                transform,
+                steering,
+                state,
+                trail,
+                zone,
+                bot_ai,
+                is_human,
+            });
+        }
+
+        GameSnapshot {
+            grid: self.grid.snapshot_clone(),
+            spawn_counter: self.spawn_counter,
+            players,
+        }
     }
 
 }

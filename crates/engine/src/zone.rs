@@ -5,6 +5,7 @@ const INITIAL_ZONE_RADIUS: f32 = 6.0;
 const ZONE_TESSELLATION: usize = 16;
 
 /// A player's territory zone: polygon boundary + grid cells.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Zone {
     /// Smooth polygon boundary points
     pub points: Vec<[f32; 2]>,
