@@ -781,8 +781,32 @@ impl GameEngine {
         victim_new_poly: &[[f32; 2]],
         capturer_zone: &[[f32; 2]],
     ) {
-        for row in 0..self.grid.size {
-            for col in 0..self.grid.size {
+        if victim_old_poly.is_empty() {
+            return;
+        }
+
+        // Compute bounding box of the victim's old polygon — only these cells matter.
+        let mut min_x = f32::MAX;
+        let mut min_y = f32::MAX;
+        let mut max_x = f32::MIN;
+        let mut max_y = f32::MIN;
+        for p in victim_old_poly {
+            min_x = min_x.min(p[0]);
+            min_y = min_y.min(p[1]);
+            max_x = max_x.max(p[0]);
+            max_y = max_y.max(p[1]);
+        }
+
+        // Convert world bbox to grid cell range
+        let half = self.grid.world_extent() * 0.5;
+        let cs = self.grid.cell_size;
+        let col_min = ((min_x + half) / cs).floor().max(0.0) as u32;
+        let col_max = (((max_x + half) / cs).ceil() as u32).min(self.grid.size - 1);
+        let row_min = ((min_y + half) / cs).floor().max(0.0) as u32;
+        let row_max = (((max_y + half) / cs).ceil() as u32).min(self.grid.size - 1);
+
+        for row in row_min..=row_max {
+            for col in col_min..=col_max {
                 if self.grid.get(col, row) != victim_id {
                     continue;
                 }

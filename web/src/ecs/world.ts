@@ -1,65 +1,86 @@
-import { createWorld, addEntity, addComponent, removeEntity, hasComponent, IWorld } from "bitecs";
-import { Position, Rotation, PlayerData, TrailState, ZoneState, CameraTarget } from "./components";
-import type { PlayerVisuals } from "../renderer";
+import {addComponent, addEntity, createWorld, hasComponent, IWorld, removeEntity} from "bitecs";
+import {CameraTarget, PlayerData, Position, Steering, Trail, Zone} from "./components";
+import type * as THREE from "three";
+import {TrailVisual} from "./types/TrailVisual";
+import {ZoneVisual} from "./types/ZoneVisual";
 
-/** Object stores for non-numeric data (Three.js meshes, WASM buffers) */
-export const meshStore = new Map<number, PlayerVisuals>();
-export const trailDataStore = new Map<number, Float32Array>();
-export const zoneDataStore = new Map<number, Float32Array>();
+// ── Visual types ─────────────────────────────────────────────────────
 
-/** Map from WASM player ID to bitecs entity ID */
-const playerIdToEid = new Map<number, number>();
+// ── ECS World ────────────────────────────────────────────────────────
 
-export function createIWorld(): IWorld {
-    return createWorld();
-}
+export class GameWorld {
+    readonly ecs: IWorld;
 
-/** Get or create a render entity for a WASM player ID */
-export function ensurePlayerEntity(world: IWorld, playerId: number, color: number): number {
-    let eid = playerIdToEid.get(playerId);
-    if (eid !== undefined) {
-        // Update color if changed
-        if (PlayerData.color[eid] !== color) {
-            PlayerData.color[eid] = color;
+    /** Three.js cube meshes, keyed by entity ID */
+    readonly cubes = new Map<number, THREE.Mesh>();
+    /** Trail + groove visuals, keyed by entity ID */
+    readonly trails = new Map<number, TrailVisual>();
+    /** Zone polygon visuals, keyed by entity ID */
+    readonly zones = new Map<number, ZoneVisual>();
+
+    /** WASM trail point data (Float32Array views) */
+    readonly trailData = new Map<number, Float32Array>();
+    /** WASM zone polygon data */
+    readonly zoneData = new Map<number, Float32Array>();
+    /** WASM groove data (sampled trail over foreign zones) */
+    readonly grooveData = new Map<number, Float32Array>();
+
+    /** WASM player ID → bitecs entity ID */
+    private readonly playerIdToEid = new Map<number, number>();
+
+    constructor() {
+        this.ecs = createWorld();
+    }
+
+    /** Get or create a render entity for a WASM player ID */
+    ensurePlayer(playerId: number, color: number): number {
+        let eid = this.playerIdToEid.get(playerId);
+        if (eid !== undefined) {
+            if (PlayerData.color[eid] !== color) {
+                PlayerData.color[eid] = color;
+            }
+            return eid;
         }
+
+        eid = addEntity(this.ecs);
+        addComponent(this.ecs, Position, eid);
+        addComponent(this.ecs, Steering, eid);
+        addComponent(this.ecs, PlayerData, eid);
+        addComponent(this.ecs, Trail, eid);
+        addComponent(this.ecs, Zone, eid);
+
+        PlayerData.id[eid] = playerId;
+        PlayerData.color[eid] = color;
+        PlayerData.alive[eid] = 1;
+
+        this.playerIdToEid.set(playerId, eid);
         return eid;
     }
 
-    eid = addEntity(world);
-    addComponent(world, Position, eid);
-    addComponent(world, Rotation, eid);
-    addComponent(world, PlayerData, eid);
-    addComponent(world, TrailState, eid);
-    addComponent(world, ZoneState, eid);
-
-    PlayerData.id[eid] = playerId;
-    PlayerData.color[eid] = color;
-    PlayerData.alive[eid] = 1;
-
-    playerIdToEid.set(playerId, eid);
-    return eid;
-}
-
-/** Mark an entity as camera target */
-export function setCameraTarget(world: IWorld, eid: number) {
-    if (!hasComponent(world, CameraTarget, eid)) {
-        addComponent(world, CameraTarget, eid);
+    /** Mark an entity as camera target */
+    setCameraTarget(eid: number) {
+        if (!hasComponent(this.ecs, CameraTarget, eid)) {
+            addComponent(this.ecs, CameraTarget, eid);
+        }
     }
-}
 
-/** Remove a player entity */
-export function removePlayerEntity(world: IWorld, playerId: number) {
-    const eid = playerIdToEid.get(playerId);
-    if (eid === undefined) return;
+    /** Remove a player entity and clean up all stores */
+    removePlayer(playerId: number) {
+        const eid = this.playerIdToEid.get(playerId);
+        if (eid === undefined) return;
 
-    meshStore.delete(eid);
-    trailDataStore.delete(eid);
-    zoneDataStore.delete(eid);
-    playerIdToEid.delete(playerId);
-    removeEntity(world, eid);
-}
+        this.cubes.delete(eid);
+        this.trails.delete(eid);
+        this.zones.delete(eid);
+        this.trailData.delete(eid);
+        this.zoneData.delete(eid);
+        this.grooveData.delete(eid);
+        this.playerIdToEid.delete(playerId);
+        removeEntity(this.ecs, eid);
+    }
 
-/** Get entity ID for a WASM player ID (if exists) */
-export function getPlayerEid(playerId: number): number | undefined {
-    return playerIdToEid.get(playerId);
+    /** Get entity ID for a WASM player ID (if exists) */
+    getPlayerEid(playerId: number): number | undefined {
+        return this.playerIdToEid.get(playerId);
+    }
 }
