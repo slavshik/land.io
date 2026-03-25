@@ -3,6 +3,11 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
     testDir: "./tests",
     timeout: 120_000,
+    webServer: {
+        command: "npx vite preview --port 5173",
+        port: 5173,
+        reuseExistingServer: !process.env.CI
+    },
     snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
     expect: {
         toHaveScreenshot: {
