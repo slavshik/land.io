@@ -53,7 +53,6 @@ pub struct PlayerState {
     pub id: u8,
     pub alive: bool,
     pub outside_zone: bool,
-    pub spawn_seed: u32,
     /// Dying grace period timer. Negative = not dying.
     /// When trail is crossed, set to DYING_DURATION.
     /// Counts down each tick. At 0 → death.
@@ -62,12 +61,11 @@ pub struct PlayerState {
 }
 
 impl PlayerState {
-    pub fn new(id: u8, spawn_seed: u32) -> Self {
+    pub fn new(id: u8) -> Self {
         Self {
             id,
             alive: true,
             outside_zone: false,
-            spawn_seed,
             dying_timer: -1.0,
         }
     }

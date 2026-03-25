@@ -582,23 +582,6 @@ export class Renderer {
         }
     }
 
-    /**
-     * Visual indicator for bot hunting mode — bright red emissive glow on cube.
-     */
-    setPlayerHunting(id: number, hunting: boolean) {
-        const vis = this.playerVisuals.get(id);
-        if (!vis) return;
-
-        const mat = vis.cube.material as THREE.MeshLambertMaterial;
-        if (hunting) {
-            mat.emissive.set(0xff0000);
-            mat.emissiveIntensity = 0.8;
-        } else {
-            mat.emissive.set(0x000000);
-            mat.emissiveIntensity = 0;
-        }
-    }
-
     setTrailOpacity(id: number, opacity: number) {
         const vis = this.playerVisuals.get(id);
         if (!vis) return;
