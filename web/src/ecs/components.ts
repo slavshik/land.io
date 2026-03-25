@@ -6,8 +6,8 @@ export const Position = defineComponent({
     y: Types.f32
 });
 
-/** Facing angle */
-export const Rotation = defineComponent({
+/** Steering: facing angle (mirrored from WASM Steering) */
+export const Steering = defineComponent({
     angle: Types.f32
 });
 
@@ -21,12 +21,12 @@ export const PlayerData = defineComponent({
 });
 
 /** Trail render state */
-export const TrailState = defineComponent({
+export const Trail = defineComponent({
     pointCount: Types.ui16
 });
 
 /** Zone render state */
-export const ZoneState = defineComponent({
+export const Zone = defineComponent({
     dirty: Types.ui8,
     pointCount: Types.ui16
 });

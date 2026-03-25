@@ -1,0 +1,340 @@
+import * as THREE from "three";
+import { defineQuery } from "bitecs";
+import { PlayerData, Trail } from "../components";
+import type { GameWorld } from "../world";
+import {TrailVisual} from "../types/TrailVisual";
+
+const CUBE_SIZE = 1.0;
+const TRAIL_HEIGHT = 0.05;
+const ZONE_HEIGHT = 0.75;
+const MAX_TRAIL_VERTS = 4096;
+const MAX_TRAIL_SEGMENTS = 128;
+
+const trailQuery = defineQuery([PlayerData, Trail]);
+
+function createTrailVisual(color: number, scene: THREE.Scene): TrailVisual {
+    // Trail mesh
+    const trailGeo = new THREE.BufferGeometry();
+    const trailPositions = new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_VERTS * 3), 3);
+    trailPositions.setUsage(THREE.DynamicDrawUsage);
+    trailGeo.setAttribute("position", trailPositions);
+
+    const trailIndex = new THREE.BufferAttribute(new Uint16Array((MAX_TRAIL_VERTS / 2) * 6), 1);
+    trailIndex.setUsage(THREE.DynamicDrawUsage);
+    trailGeo.setIndex(trailIndex);
+
+    const trailMat = new THREE.MeshLambertMaterial({
+        color,
+        side: THREE.DoubleSide,
+        transparent: true
+    });
+    const trailMesh = new THREE.Mesh(trailGeo, trailMat);
+    trailMesh.frustumCulled = false;
+    trailMesh.renderOrder = 3;
+    scene.add(trailMesh);
+
+    // Groove overlay
+    const grooveGeo = new THREE.BufferGeometry();
+    const groovePositions = new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_VERTS * 3), 3);
+    groovePositions.setUsage(THREE.DynamicDrawUsage);
+    grooveGeo.setAttribute("position", groovePositions);
+    const grooveIndex = new THREE.BufferAttribute(new Uint16Array((MAX_TRAIL_VERTS / 2) * 6), 1);
+    grooveIndex.setUsage(THREE.DynamicDrawUsage);
+    grooveGeo.setIndex(grooveIndex);
+    const grooveMat = new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false
+    });
+    const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
+    grooveMesh.frustumCulled = false;
+    grooveMesh.renderOrder = 2;
+    scene.add(grooveMesh);
+
+    // Trail data texture for zone cutout shader
+    const trailTexData = new Float32Array(MAX_TRAIL_SEGMENTS * 4);
+    const trailDataTex = new THREE.DataTexture(
+        trailTexData,
+        MAX_TRAIL_SEGMENTS,
+        1,
+        THREE.RGBAFormat,
+        THREE.FloatType
+    );
+    trailDataTex.minFilter = THREE.NearestFilter;
+    trailDataTex.magFilter = THREE.NearestFilter;
+    trailDataTex.needsUpdate = true;
+
+    const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
+
+    return {
+        trailMesh,
+        trailPositions,
+        trailIndex,
+        grooveMesh,
+        groovePositions,
+        grooveIndex,
+        taperScratch,
+        trailDataTex,
+        rawTrailData: null,
+        rawTrailCount: 0
+    };
+}
+
+/**
+ * Trail render system: creates trail + groove meshes, updates geometry each frame.
+ */
+export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
+    const entities = trailQuery(world.ecs);
+
+    for (const eid of entities) {
+        let vis = world.trails.get(eid);
+
+        // Lazy init
+        if (!vis) {
+            const color = PlayerData.color[eid];
+            vis = createTrailVisual(color, scene);
+            world.trails.set(eid, vis);
+        }
+
+        // Update color
+        const color = PlayerData.color[eid];
+        const trailMat = vis.trailMesh.material as THREE.MeshLambertMaterial;
+        if (trailMat.color.getHex() !== color) {
+            trailMat.color.set(color);
+        }
+
+        // Update opacity (dying fade)
+        const dyingProgress = PlayerData.dyingProgress[eid];
+        trailMat.opacity = 1.0 - dyingProgress;
+
+        const data = world.trailData.get(eid) ?? null;
+        const count = Trail.pointCount[eid];
+        const grooveData = world.grooveData.get(eid) ?? null;
+
+        updateTrailGeometry(vis, data, count, grooveData);
+    }
+}
+
+function updateTrailGeometry(
+    vis: TrailVisual,
+    data: Float32Array | null,
+    count: number,
+    grooveData: Float32Array | null
+) {
+    if (!data || count < 2) {
+        vis.trailMesh.geometry.setDrawRange(0, 0);
+        vis.grooveMesh.geometry.setDrawRange(0, 0);
+        vis.rawTrailData = null;
+        vis.rawTrailCount = 0;
+        return;
+    }
+
+    const TRAIL_WIDTH = CUBE_SIZE;
+    const hw = TRAIL_WIDTH * 0.5;
+    const pos = vis.trailPositions.array as Float32Array;
+    const idx = vis.trailIndex.array as Uint16Array;
+    const maxPts = MAX_TRAIL_VERTS / 2;
+    const pts = Math.min(count, maxPts);
+
+    let taperCount = 0;
+    const taperBuf = vis.taperScratch;
+
+    if (pts >= 2) {
+        const [x0, y0, x1, y1] = data;
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const len = Math.sqrt(dx * dx + dy * dy);
+
+        if (len > 0.001) {
+            const nx = dx / len;
+            const ny = dy / len;
+            const ai = taperCount * 3;
+            taperBuf[ai] = x0 - nx * CUBE_SIZE;
+            taperBuf[ai + 1] = y0 - ny * CUBE_SIZE;
+            taperBuf[ai + 2] = 0;
+            taperCount++;
+        }
+
+        const ei = taperCount * 3;
+        taperBuf[ei] = x0;
+        taperBuf[ei + 1] = y0;
+        taperBuf[ei + 2] = hw;
+        taperCount++;
+
+        if (len > CUBE_SIZE) {
+            const t = CUBE_SIZE / len;
+            const ti = taperCount * 3;
+            taperBuf[ti] = x0 + dx * t;
+            taperBuf[ti + 1] = y0 + dy * t;
+            taperBuf[ti + 2] = hw;
+            taperCount++;
+        }
+
+        for (let i = 1; i < pts; i++) {
+            const si = taperCount * 3;
+            taperBuf[si] = data[i * 2];
+            taperBuf[si + 1] = data[i * 2 + 1];
+            taperBuf[si + 2] = hw;
+            taperCount++;
+        }
+    } else if (pts === 1) {
+        taperBuf[0] = data[0];
+        taperBuf[1] = data[1];
+        taperBuf[2] = 0;
+        taperCount = 1;
+    }
+
+    const totalPts = Math.min(taperCount, MAX_TRAIL_VERTS / 2);
+
+    for (let i = 0; i < totalPts; i++) {
+        const bi = i * 3;
+        const x = taperBuf[bi],
+            y = taperBuf[bi + 1];
+
+        let pnx = 0,
+            pnz = 0;
+        if (i < totalPts - 1) {
+            const ni = (i + 1) * 3;
+            const dx = taperBuf[ni] - x;
+            const dy = taperBuf[ni + 1] - y;
+            const len = Math.sqrt(dx * dx + dy * dy);
+            if (len > 0.001) {
+                pnx = -dy / len;
+                pnz = dx / len;
+            }
+        } else if (i > 0) {
+            const pi = (i - 1) * 3;
+            const dx = x - taperBuf[pi];
+            const dy = y - taperBuf[pi + 1];
+            const len = Math.sqrt(dx * dx + dy * dy);
+            if (len > 0.001) {
+                pnx = -dy / len;
+                pnz = dx / len;
+            }
+        }
+
+        const w = taperBuf[bi + 2];
+
+        const vi = i * 2 * 3;
+        pos[vi] = x + pnx * w;
+        pos[vi + 1] = TRAIL_HEIGHT;
+        pos[vi + 2] = y + pnz * w;
+        pos[vi + 3] = x - pnx * w;
+        pos[vi + 4] = TRAIL_HEIGHT;
+        pos[vi + 5] = y - pnz * w;
+
+        if (i < totalPts - 1) {
+            const ii = i * 6;
+            const v = i * 2;
+            idx[ii] = v;
+            idx[ii + 1] = v + 1;
+            idx[ii + 2] = v + 2;
+            idx[ii + 3] = v + 1;
+            idx[ii + 4] = v + 3;
+            idx[ii + 5] = v + 2;
+        }
+    }
+
+    vis.trailPositions.needsUpdate = true;
+    vis.trailIndex.needsUpdate = true;
+    vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
+
+    // Groove overlay
+    const GROOVE_Y = ZONE_HEIGHT + 0.005;
+    const gpos = vis.groovePositions.array as Float32Array;
+    const gidx = vis.grooveIndex.array as Uint16Array;
+
+    let grooveVerts = 0;
+    let grooveIdxCount = 0;
+
+    if (grooveData && grooveData.length >= 4) {
+        const ghw = CUBE_SIZE * 0.5;
+        const floatCount = grooveData.length;
+
+        let i = 0;
+        while (i < floatCount) {
+            let runEnd = i;
+            while (runEnd < floatCount && !isNaN(grooveData[runEnd])) {
+                runEnd += 2;
+            }
+
+            const runPts = (runEnd - i) / 2;
+            if (runPts >= 2) {
+                const runOff = i;
+
+                for (let j = 0; j < runPts; j++) {
+                    const fi = runOff + j * 2;
+                    const px = grooveData[fi],
+                        py = grooveData[fi + 1];
+
+                    let pnx = 0,
+                        pnz = 0;
+                    if (j < runPts - 1) {
+                        const nx = grooveData[fi + 2] - px;
+                        const ny = grooveData[fi + 3] - py;
+                        const len = Math.sqrt(nx * nx + ny * ny);
+                        if (len > 0.001) {
+                            pnx = -ny / len;
+                            pnz = nx / len;
+                        }
+                    } else if (j > 0) {
+                        const nx = px - grooveData[fi - 2];
+                        const ny = py - grooveData[fi - 1];
+                        const len = Math.sqrt(nx * nx + ny * ny);
+                        if (len > 0.001) {
+                            pnx = -ny / len;
+                            pnz = nx / len;
+                        }
+                    }
+
+                    const vi = grooveVerts * 2 * 3;
+                    gpos[vi] = px + pnx * ghw;
+                    gpos[vi + 1] = GROOVE_Y;
+                    gpos[vi + 2] = py + pnz * ghw;
+                    gpos[vi + 3] = px - pnx * ghw;
+                    gpos[vi + 4] = GROOVE_Y;
+                    gpos[vi + 5] = py - pnz * ghw;
+
+                    if (j > 0) {
+                        const v = grooveVerts * 2;
+                        const ii = grooveIdxCount;
+                        gidx[ii] = v - 2;
+                        gidx[ii + 1] = v - 1;
+                        gidx[ii + 2] = v;
+                        gidx[ii + 3] = v - 1;
+                        gidx[ii + 4] = v + 1;
+                        gidx[ii + 5] = v;
+                        grooveIdxCount += 6;
+                    }
+                    grooveVerts++;
+                }
+            }
+
+            i = runEnd + 2;
+        }
+    }
+
+    vis.groovePositions.needsUpdate = true;
+    vis.grooveIndex.needsUpdate = true;
+    vis.grooveMesh.geometry.setDrawRange(0, grooveIdxCount);
+
+    vis.rawTrailData = data;
+    vis.rawTrailCount = count;
+}
+
+/**
+ * Dispose trail + groove meshes for an entity.
+ */
+export function disposeTrail(world: GameWorld, eid: number, scene: THREE.Scene) {
+    const vis = world.trails.get(eid);
+    if (!vis) return;
+    scene.remove(vis.trailMesh);
+    vis.trailMesh.geometry.dispose();
+    (vis.trailMesh.material as THREE.Material).dispose();
+    scene.remove(vis.grooveMesh);
+    vis.grooveMesh.geometry.dispose();
+    (vis.grooveMesh.material as THREE.Material).dispose();
+    world.trails.delete(eid);
+}
