@@ -1,21 +1,38 @@
 use std::collections::HashMap;
+use serde::{Serialize, Deserialize};
 
 /// NxN flat grid. Each cell stores owner_id (0 = free).
+#[derive(Serialize, Deserialize)]
 pub struct Grid {
     pub size: u32,
     pub cell_size: f32,
-    cells: Vec<u8>,
+    pub cells: Vec<u8>,
     /// Trail spatial index: cell_key → list of (player_id, segment_index).
     /// cell_key = row * size + col.
+    #[serde(skip)]
     trail_index: Vec<Vec<(u8, usize)>>,
     /// Flat per-cell trail owner view for debug rendering:
     /// 0 = no trail, 1..=254 = single owner id, 255 = contested (multiple owners).
+    #[serde(skip)]
     trail_cells: Vec<u8>,
     /// Reverse lookup: player_id → cell_keys containing their trail segments.
+    #[serde(skip)]
     player_trail_cells: HashMap<u8, Vec<u32>>,
 }
 
 impl Grid {
+    /// Clone grid for snapshotting (only cells, skip derived indices).
+    pub fn snapshot_clone(&self) -> Self {
+        Self {
+            size: self.size,
+            cell_size: self.cell_size,
+            cells: self.cells.clone(),
+            trail_index: Vec::new(),
+            trail_cells: Vec::new(),
+            player_trail_cells: HashMap::new(),
+        }
+    }
+
     pub fn new(size: u32, cell_size: f32) -> Self {
         Self {
             size,

@@ -15,8 +15,7 @@
 
 import init, { Game } from "paper-io-engine";
 import { playerColor } from "./colors";
-
-const DEFAULT_BOTS = 10;
+import type { GameParams } from "./url-params";
 
 let game: Game;
 let memory: WebAssembly.Memory;
@@ -36,12 +35,12 @@ const MAX_PLAYERS = 16;
 let prevTrailLens: number[] = [];
 let lastSentGridDirty = false;
 
-async function initialize(numBots: number = DEFAULT_BOTS) {
+async function initialize({ bots, gridSize, cellSize }: GameParams) {
     const wasm = await init();
     memory = wasm.memory;
-    game = new Game();
+    game = new Game(gridSize, cellSize);
 
-    for (let i = 0; i < numBots; i++) {
+    for (let i = 0; i < bots; i++) {
         game.add_bot();
     }
 
@@ -191,7 +190,7 @@ self.addEventListener("message", (e: MessageEvent) => {
     const msg = e.data;
     switch (msg.type) {
         case "init":
-            initialize(msg.bots);
+            initialize(msg.params);
             break;
         case "tick":
             doTick(msg.dt);
@@ -204,6 +203,12 @@ self.addEventListener("message", (e: MessageEvent) => {
             break;
         case "addBot":
             game?.add_bot();
+            break;
+        case "snapshot":
+            if (game) {
+                const data = game.snapshot();
+                self.postMessage({ type: "snapshot", data });
+            }
             break;
     }
 });

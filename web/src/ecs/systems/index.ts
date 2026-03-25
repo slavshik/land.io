@@ -6,3 +6,5 @@ export { trailRenderSystem, disposeTrail } from "./trail-render";
 export { zoneRenderSystem, disposeZone } from "./zone-render";
 export { rayDebugSystem, initRayDebug, setRaysVisible, isRaysVisible } from "./ray-debug";
 export { getCameraTargetPosition } from "./camera";
+export { loadSnapshot } from "./snapshot-loader";
+export type { GameSnapshot } from "./snapshot-loader";
