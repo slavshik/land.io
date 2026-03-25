@@ -14,6 +14,7 @@
  */
 
 import init, { Game } from "paper-io-engine";
+import { playerColor } from "./colors";
 
 const DEFAULT_BOTS = 10;
 
@@ -22,13 +23,12 @@ let memory: WebAssembly.Memory;
 let stride: number;
 let pendingAngle: number | null = null;
 
-
 // Pre-allocated buffers to avoid GC
 let trailBuf: Float32Array;
 let zoneBuf: Float32Array;
 let grooveBuf: Float32Array;
-const MAX_TRAIL_FLOATS = 512;  // max trail points * 2
-const MAX_ZONE_FLOATS = 2048;  // max zone points * 2
+const MAX_TRAIL_FLOATS = 512; // max trail points * 2
+const MAX_ZONE_FLOATS = 2048; // max zone points * 2
 const MAX_GROOVE_FLOATS = 2048; // sampled groove points * 2
 const MAX_PLAYERS = 16;
 
@@ -56,7 +56,7 @@ async function initialize(numBots: number = DEFAULT_BOTS) {
     self.postMessage({
         type: "ready",
         gridSize: game.grid_size(),
-        cellSize: game.cell_size(),
+        cellSize: game.cell_size()
     });
 }
 
@@ -96,7 +96,7 @@ function doTick(dt: number) {
     for (let i = 0; i < pCount; i++) {
         const off = i * stride;
         const id = pData[off + 4];
-        const color = game.player_color(id);
+        const color = playerColor(id);
 
         // Trail
         const tPtr = game.trail_ptr(i);
@@ -131,19 +131,19 @@ function doTick(dt: number) {
 
         // Header
         const h = i * PLAYER_HEADER;
-        headerBuf[h]     = id;
-        headerBuf[h + 1] = pData[off];      // x
-        headerBuf[h + 2] = pData[off + 1];  // y
-        headerBuf[h + 3] = pData[off + 2];  // angle
-        headerBuf[h + 4] = pData[off + 3];  // alive
-        headerBuf[h + 5] = pData[off + 5];  // dyingProgress
+        headerBuf[h] = id;
+        headerBuf[h + 1] = pData[off]; // x
+        headerBuf[h + 2] = pData[off + 1]; // y
+        headerBuf[h + 3] = pData[off + 2]; // angle
+        headerBuf[h + 4] = pData[off + 3]; // alive
+        headerBuf[h + 5] = pData[off + 5]; // dyingProgress
         headerBuf[h + 6] = color;
-        headerBuf[h + 7] = tLen >= 4 ? tLen : 0;  // trailLen (floats)
-        headerBuf[h + 8] = zoneDirty ? zLen : 0;   // zoneLen: >0=data, -1=cleared, 0=not dirty
-        headerBuf[h + 9] = trailOffset;             // trail data offset in trailBuf
-        headerBuf[h + 10] = grooveOffset;            // groove data offset in grooveBuf
-        headerBuf[h + 11] = gLen;                    // groove length (floats)
-        headerBuf[h + 12] = pData[off + 6];         // hunting flag
+        headerBuf[h + 7] = tLen >= 4 ? tLen : 0; // trailLen (floats)
+        headerBuf[h + 8] = zoneDirty ? zLen : 0; // zoneLen: >0=data, -1=cleared, 0=not dirty
+        headerBuf[h + 9] = trailOffset; // trail data offset in trailBuf
+        headerBuf[h + 10] = grooveOffset; // groove data offset in grooveBuf
+        headerBuf[h + 11] = gLen; // groove length (floats)
+        headerBuf[h + 12] = pData[off + 6]; // hunting flag
 
         if (tLen >= 4) trailOffset += tLen;
         if (zoneDirty && zLen >= 6) zoneOffset += zLen;
@@ -170,18 +170,21 @@ function doTick(dt: number) {
         transferables.push(gridSlice.buffer);
     }
 
-
-
-    self.postMessage({
-        type: "frame",
-        alive, dt, pCount,
-        headers: headerBuf,
-        trails: trailSlice,
-        zones: zoneSlice,
-        grooves: grooveSlice,
-        gridData: gridSlice,
-        gridDirty,
-    }, transferables as any);
+    self.postMessage(
+        {
+            type: "frame",
+            alive,
+            dt,
+            pCount,
+            headers: headerBuf,
+            trails: trailSlice,
+            zones: zoneSlice,
+            grooves: grooveSlice,
+            gridData: gridSlice,
+            gridDirty
+        },
+        transferables as any
+    );
 }
 
 self.addEventListener("message", (e: MessageEvent) => {
@@ -202,6 +205,5 @@ self.addEventListener("message", (e: MessageEvent) => {
         case "addBot":
             game?.add_bot();
             break;
-
     }
 });

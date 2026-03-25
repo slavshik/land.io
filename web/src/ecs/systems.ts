@@ -1,9 +1,10 @@
-import {defineQuery, IWorld} from "bitecs";
-import {CameraTarget, PlayerData, Position, Rotation, TrailState, ZoneState} from "./components";
-import {ensurePlayerEntity, setCameraTarget, trailDataStore, zoneDataStore} from "./world";
-import type {Renderer} from "../renderer";
-import type {Game} from "paper-io-engine";
-import {emitDeath} from "../death-events";
+import { defineQuery, IWorld } from "bitecs";
+import { CameraTarget, PlayerData, Position, Rotation, TrailState, ZoneState } from "./components";
+import { ensurePlayerEntity, setCameraTarget, trailDataStore, zoneDataStore } from "./world";
+import type { Renderer } from "../renderer";
+import type { Game } from "paper-io-engine";
+import { playerColor } from "../colors";
+import { emitDeath } from "../death-events";
 
 // Queries
 const playerQuery = defineQuery([Position, Rotation, PlayerData]);
@@ -15,7 +16,6 @@ const cameraQuery = defineQuery([CameraTarget, Position]);
  */
 export function entitySyncSystem(
     world: IWorld,
-    game: Game,
     pData: Float32Array,
     pCount: number,
     stride: number
@@ -23,7 +23,7 @@ export function entitySyncSystem(
     const eidByIndex: number[] = [];
     for (let i = 0; i < pCount; i++) {
         const id = pData[i * stride + 4];
-        const color = game.player_color(id);
+        const color = playerColor(id);
         const eid = ensurePlayerEntity(world, id, color);
         eidByIndex.push(eid);
 
@@ -40,12 +40,7 @@ const prevDying = new Map<number, boolean>();
 /**
  * Detect death transitions and emit skull events.
  */
-export function deathDetectionSystem(
-    game: Game,
-    pData: Float32Array,
-    pCount: number,
-    stride: number
-) {
+export function deathDetectionSystem(pData: Float32Array, pCount: number, stride: number) {
     for (let i = 0; i < pCount; i++) {
         const pid = pData[i * stride + 4];
         const dyingProgress = pData[i * stride + 5];
@@ -55,7 +50,7 @@ export function deathDetectionSystem(
         if (!wasDying && isDying) {
             const wx = pData[i * stride + 0];
             const wy = pData[i * stride + 1];
-            const color = game.player_color(pid);
+            const color = playerColor(pid);
             emitDeath(wx, wy, color);
         }
         prevDying.set(pid, isDying);
@@ -192,12 +187,12 @@ export function renderSystem(world: IWorld, renderer: Renderer) {
 /**
  * Camera system: returns position of camera target entity.
  */
-export function getCameraTargetPosition(world: IWorld): {x: number; y: number} | null {
+export function getCameraTargetPosition(world: IWorld): { x: number; y: number } | null {
     const entities = cameraQuery(world);
     if (entities.length === 0) return null;
 
     const eid = entities[0];
     if (PlayerData.alive[eid] === 0) return null;
 
-    return {x: Position.x[eid], y: Position.y[eid]};
+    return { x: Position.x[eid], y: Position.y[eid] };
 }
