@@ -1,0 +1,17 @@
+{
+  "semi": true,
+  "trailingComma": "none",
+  "tabWidth": 4,
+  "bracketSpacing": true,
+  "arrowParens": "avoid",
+  "proseWrap": "never",
+  "printWidth": 100,
+  "overrides": [
+    {
+       "files": ["*.json", "*.yml"],
+       "options": {
+         "tabWidth": 2
+       }
+    }
+  ]
+}

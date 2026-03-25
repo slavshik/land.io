@@ -27,25 +27,30 @@ void main() {
     float minDist = 99999.0;
     vec2 nearestDir = vec2(0.0, 1.0);
     if (uTrailCount >= 2.0) {
-        // Step by 1: consecutive points form segments, degenerate gaps between trails
-        for (float i = 0.0; i < uMaxSegments - 1.0; i += 1.0) {
-            if (i + 1.0 >= uTrailCount) break;
+        // Loop only over actual trail points, not max buffer size
+        float limit = min(uTrailCount - 1.0, uMaxSegments - 1.0);
+        for (float i = 0.0; i < limit; i += 1.0) {
             vec2 a = texture2D(uTrailData, vec2((i + 0.5) * texelSize, 0.5)).xy;
             vec2 b = texture2D(uTrailData, vec2((i + 1.5) * texelSize, 0.5)).xy;
 
             // Skip degenerate segments (gap between trails or zero-length)
-            if (length(a - b) < 0.001) continue;
-            if (length(a) < 0.001 || length(b) < 0.001) continue;
+            if (abs(a.x) + abs(a.y) < 0.001 || abs(b.x) + abs(b.y) < 0.001) continue;
+            vec2 ab = b - a;
+            if (abs(ab.x) + abs(ab.y) < 0.001) continue;
 
-            // Cheap AABB reject
-            vec2 segMin = min(a, b) - uCutWidth;
-            vec2 segMax = max(a, b) + uCutWidth;
-            if (pos.x < segMin.x || pos.x > segMax.x || pos.y < segMin.y || pos.y > segMax.y) continue;
+            // Cheap AABB reject (manhattan distance pre-check)
+            float cx = (a.x + b.x) * 0.5;
+            float cy = (a.y + b.y) * 0.5;
+            float hw = abs(ab.x) * 0.5 + uCutWidth;
+            float hh = abs(ab.y) * 0.5 + uCutWidth;
+            if (abs(pos.x - cx) > hw || abs(pos.y - cy) > hh) continue;
 
             vec3 result = distToSegmentWithDir(pos, a, b);
             if (result.x < minDist) {
                 minDist = result.x;
                 nearestDir = result.yz;
+                // Early exit: deep inside groove, no need to check more
+                if (minDist < uCutWidth * 0.1) break;
             }
         }
     }

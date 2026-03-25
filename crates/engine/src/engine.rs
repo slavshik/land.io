@@ -8,15 +8,15 @@ use crate::render_buffer::RenderBuffer;
 use crate::trail::Trail;
 use crate::zone::{self, Zone};
 
-const GRID_SIZE: u32 = 150;
-const CELL_SIZE: f32 = 1.0;
+const GRID_SIZE: u32 = 30;
+const CELL_SIZE: f32 = 5.0;
 const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;
 const ROTATE_SPEED: f32 = 8.0;
 
 /// Per-player floats in the render buffer
-const PLAYER_STRIDE: usize = 6; // x, y, angle, alive, id, dying_progress
+const PLAYER_STRIDE: usize = 7; // x, y, angle, alive, id, dying_progress, hunting
 
 pub struct GameEngine {
     pub world: World,
@@ -405,7 +405,7 @@ impl GameEngine {
             let state = self.world.get::<&PlayerState>(entity).unwrap();
             if state.outside_zone && !state.is_dying() {
                 let trail = self.world.get::<&Trail>(entity).unwrap();
-                if trail.check_self_intersection(new_x, new_y) {
+                if trail.check_self_intersection_segment(prev_x, prev_y, new_x, new_y) {
                     drop(trail);
                     drop(state);
                     let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
@@ -425,6 +425,18 @@ impl GameEngine {
 
             if outside_zone {
                 if in_own_zone {
+                    let is_dying = self.world.get::<&PlayerState>(entity).unwrap().is_dying();
+
+                    if is_dying {
+                        // Trail self-intersected (death timer ticking) — don't capture.
+                        // Just clear the trail and let player survive.
+                        self.world.get::<&mut Trail>(entity).unwrap().clear();
+                        let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
+                        state.outside_zone = false;
+                        state.dying_timer = -1.0; // cancel death
+                        return;
+                    }
+
                     // Find exact entry point
                     let zone = self.world.get::<&Zone>(entity).unwrap();
                     let entry_point = geometry::segment_polygon_intersection(
@@ -874,7 +886,7 @@ impl GameEngine {
     fn update_render_buffer(&mut self) {
         self.render_buf.ensure_capacity(self.player_entities.len());
 
-        // Player data: [x, y, angle, alive, id, dying_progress]
+        // Player data: [x, y, angle, alive, id, dying_progress, hunting]
         self.render_buf.players.clear();
         for &entity in &self.player_entities {
             let transform = self.world.get::<&Transform>(entity).unwrap();
@@ -888,6 +900,11 @@ impl GameEngine {
                 .push(if state.alive { 1.0 } else { 0.0 });
             self.render_buf.players.push(state.id as f32);
             self.render_buf.players.push(state.dying_progress());
+
+            // Hunting flag (1.0 if bot is in hunting mode, 0.0 otherwise)
+            let hunting = self.world.get::<&BotAI>(entity)
+                .map_or(false, |ai| ai.is_hunting());
+            self.render_buf.players.push(if hunting { 1.0 } else { 0.0 });
         }
 
         // Trail and zone data per player
@@ -900,6 +917,77 @@ impl GameEngine {
                 transform.y,
                 &mut self.render_buf.trail_buffers[idx],
             );
+
+            // Build groove buffer: sample trail segments at cell_size intervals,
+            // keep only points over foreign zones. NaN pairs separate runs.
+            let player_id = self.world.get::<&PlayerState>(entity).unwrap().id;
+            let trail_buf = &self.render_buf.trail_buffers[idx];
+            let point_count = trail_buf.len() / 2;
+            self.render_buf.groove_buffers[idx].clear();
+
+            if point_count >= 2 {
+                let cs = self.grid.cell_size;
+                let mut in_run = false;
+                let mut prev_x = f32::NAN;
+                let mut prev_y = f32::NAN;
+
+                for seg in 0..point_count - 1 {
+                    let ax = trail_buf[seg * 2];
+                    let ay = trail_buf[seg * 2 + 1];
+                    let bx = trail_buf[(seg + 1) * 2];
+                    let by = trail_buf[(seg + 1) * 2 + 1];
+
+                    let dx = bx - ax;
+                    let dy = by - ay;
+                    let seg_len = (dx * dx + dy * dy).sqrt();
+                    let steps = ((seg_len / cs).ceil() as usize).max(1);
+
+                    for s in 0..=steps {
+                        // Skip last sample on non-final segments to avoid duplicates
+                        if s == steps && seg < point_count - 2 {
+                            continue;
+                        }
+                        let t = if steps > 0 { s as f32 / steps as f32 } else { 0.0 };
+                        let sx = ax + dx * t;
+                        let sy = ay + dy * t;
+
+                        let in_foreign = if let Some((col, row)) = self.grid.world_to_cell(sx, sy) {
+                            let owner = self.grid.get(col, row);
+                            owner != 0 && owner != player_id
+                        } else {
+                            false
+                        };
+
+                        if in_foreign {
+                            if !in_run {
+                                // Start new run — add NaN separator if not first run
+                                if !self.render_buf.groove_buffers[idx].is_empty() {
+                                    self.render_buf.groove_buffers[idx].push(f32::NAN);
+                                    self.render_buf.groove_buffers[idx].push(f32::NAN);
+                                }
+                                // Extend groove past zone boundary: include previous point for overlap
+                                if !prev_x.is_nan() {
+                                    self.render_buf.groove_buffers[idx].push(prev_x);
+                                    self.render_buf.groove_buffers[idx].push(prev_y);
+                                }
+                                in_run = true;
+                            }
+                            self.render_buf.groove_buffers[idx].push(sx);
+                            self.render_buf.groove_buffers[idx].push(sy);
+                        } else {
+                            if in_run {
+                                // Extend groove past zone boundary: include first non-foreign point
+                                self.render_buf.groove_buffers[idx].push(sx);
+                                self.render_buf.groove_buffers[idx].push(sy);
+                            }
+                            in_run = false;
+                        }
+
+                        prev_x = sx;
+                        prev_y = sy;
+                    }
+                }
+            }
 
             if idx < self.zone_dirty_flags.len() && self.zone_dirty_flags[idx] {
                 self.render_buf.zone_buffers[idx].clear();
@@ -957,6 +1045,15 @@ impl GameEngine {
     pub fn trail_cells_len(&self) -> usize {
         self.grid.trail_cells_len()
     }
+
+    pub fn groove_ptr(&self, idx: usize) -> *const f32 {
+        self.render_buf.groove_data(idx).as_ptr()
+    }
+
+    pub fn groove_len(&self, idx: usize) -> usize {
+        self.render_buf.groove_data(idx).len()
+    }
+
 }
 
 fn polygons_equal_approx(a: &[[f32; 2]], b: &[[f32; 2]]) -> bool {

@@ -1,0 +1,19 @@
+{
+  "name": "paper-io-server",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "npx tsc",
+    "dev": "npx tsc --watch"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.0.3",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-unused-imports": "^4.4.1",
+    "nakama-common": "github:heroiclabs/nakama-common",
+    "prettier": "^3.8.1",
+    "typescript": "^5.0.0",
+    "typescript-eslint": "^8.57.1"
+  }
+}

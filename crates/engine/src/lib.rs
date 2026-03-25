@@ -5,6 +5,7 @@ mod components;
 mod engine;
 mod geometry;
 mod grid;
+mod pathfinding;
 mod render_buffer;
 mod trail;
 mod zone;
@@ -137,6 +138,17 @@ impl Game {
 
     pub fn trail_cells_len(&self) -> u32 {
         self.engine.trail_cells_len() as u32
+    }
+
+    /// Pointer to groove buffer for player at index (0-based).
+    /// Sampled trail points over foreign zones, NaN pairs as run separators.
+    pub fn groove_ptr(&self, idx: u32) -> *const f32 {
+        self.engine.groove_ptr(idx as usize)
+    }
+
+    /// Length of groove buffer for player at index (0-based), in floats.
+    pub fn groove_len(&self, idx: u32) -> u32 {
+        self.engine.groove_len(idx as usize) as u32
     }
 
     pub fn grid_size(&self) -> u32 {
