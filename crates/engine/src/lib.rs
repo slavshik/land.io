@@ -1,6 +1,5 @@
 mod bot;
 mod cell;
-mod colors;
 mod components;
 mod engine;
 mod geometry;
@@ -80,11 +79,6 @@ impl Game {
     /// Takes player index (0-based).
     pub fn zone_dirty(&mut self, idx: u32) -> bool {
         self.engine.consume_zone_dirty(idx as usize)
-    }
-
-    /// Get the color for a player ID (1-based). Returns 0xRRGGBB.
-    pub fn player_color(&self, id: u8) -> u32 {
-        colors::player_color(id)
     }
 
     /// Number of floats per player in the players buffer.
