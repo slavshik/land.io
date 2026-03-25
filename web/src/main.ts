@@ -6,6 +6,7 @@ import { joystickDirection } from "./ui/joystick";
 import { mountUI } from "./ui";
 import { emitDeath } from "./death-events";
 import type { FpsMeter as FpsMeterType } from "./fps-meter";
+import { parseGameParams } from "./url-params";
 
 const RESPAWN_DELAY = 1.0;
 const PLAYER_HEADER = 13; // floats per player in header buffer
@@ -16,6 +17,8 @@ document.addEventListener("gesturestart", e => e.preventDefault());
 document.addEventListener("gesturechange", e => e.preventDefault());
 
 async function start() {
+    const gameParams = parseGameParams();
+
     const worker = new Worker(
         new URL("./game-worker.ts", import.meta.url),
         { type: "module" }
@@ -82,7 +85,7 @@ async function start() {
                     resolve(e.data);
                 }
             });
-            worker.postMessage({ type: "init" });
+            worker.postMessage({ type: "init", bots: gameParams.bots });
         }
     );
 

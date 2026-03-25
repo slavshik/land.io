@@ -15,7 +15,7 @@
 
 import init, { Game } from "paper-io-engine";
 
-const NUM_BOTS = 10;
+const DEFAULT_BOTS = 10;
 
 let game: Game;
 let memory: WebAssembly.Memory;
@@ -36,12 +36,12 @@ const MAX_PLAYERS = 16;
 let prevTrailLens: number[] = [];
 let lastSentGridDirty = false;
 
-async function initialize() {
+async function initialize(numBots: number = DEFAULT_BOTS) {
     const wasm = await init();
     memory = wasm.memory;
     game = new Game();
 
-    for (let i = 0; i < NUM_BOTS; i++) {
+    for (let i = 0; i < numBots; i++) {
         game.add_bot();
     }
 
@@ -188,7 +188,7 @@ self.addEventListener("message", (e: MessageEvent) => {
     const msg = e.data;
     switch (msg.type) {
         case "init":
-            initialize();
+            initialize(msg.bots);
             break;
         case "tick":
             doTick(msg.dt);
