@@ -55,27 +55,78 @@ impl Grid {
 
     /// Pick a spawn position (center of a random-ish free cell, but deterministic for now).
     pub fn spawn_position(&self, seed: u32) -> (f32, f32) {
-        let half = self.world_extent() * 0.5;
-        // Initial zone covers ~2 cells radius; require a clear margin of 4 cells.
-        let clear_radius: i32 = 4;
+        let total_cells = (self.size * self.size) as usize;
+        if total_cells == 0 {
+            return (0.0, 0.0);
+        }
 
-        // Try up to 64 golden-angle candidates and return the first clear one.
-        for attempt in 0u32..64 {
-            let angle = ((seed + attempt * 7) as f32) * 2.399; // golden angle spread
-            let t = (attempt as f32 + 1.0) / 64.0;
-            let radius = half * (0.15 + 0.65 * t); // spread from inner to outer ring
-            let wx = angle.cos() * radius;
-            let wy = angle.sin() * radius;
+        // Initial zone covers ~2 cells radius; require a margin from edges and other zones.
+        // Use size/8 (min 6) to keep spawns away from corners on any grid size.
+        let clear_radius: i32 = (self.size as i32 / 8).max(6);
+        let start_idx = (Self::mix_seed(seed) as usize) % total_cells;
 
-            if self.is_area_free(wx, wy, clear_radius) {
-                return (wx, wy);
+        // Deterministic cell-first scan: no world-space guessing.
+        for offset in 0..total_cells {
+            let idx = (start_idx + offset) % total_cells;
+            let col = (idx as u32) % self.size;
+            let row = (idx as u32) / self.size;
+
+            if self.is_spawn_area_free(col, row, clear_radius) {
+                return self.cell_to_world(col, row);
             }
         }
 
-        // All candidates occupied — fall back to the original deterministic position.
-        let angle = (seed as f32) * 2.399;
-        let radius = half * 0.4;
-        (angle.cos() * radius, angle.sin() * radius)
+        // Fallback: any free non-trail cell, still deterministic.
+        for offset in 0..total_cells {
+            let idx = (start_idx + offset) % total_cells;
+            if self.cells[idx] == 0 && self.trail_cells[idx] == 0 {
+                let col = (idx as u32) % self.size;
+                let row = (idx as u32) / self.size;
+                return self.cell_to_world(col, row);
+            }
+        }
+
+        (0.0, 0.0)
+    }
+
+    /// Returns true if all cells in a square radius are free of zone ownership and trail occupancy.
+    /// Also rejects cells too close to the map edge to avoid corner spawns.
+    fn is_spawn_area_free(&self, col: u32, row: u32, cell_radius: i32) -> bool {
+        let cx = col as i32;
+        let cy = row as i32;
+        let size = self.size as i32;
+
+        // Reject cells too close to the edge — the entire radius must fit on the grid.
+        if cx - cell_radius < 0
+            || cx + cell_radius >= size
+            || cy - cell_radius < 0
+            || cy + cell_radius >= size
+        {
+            return false;
+        }
+
+        for dr in -cell_radius..=cell_radius {
+            for dc in -cell_radius..=cell_radius {
+                let nc = cx + dc;
+                let nr = cy + dr;
+
+                let i = self.idx(nc as u32, nr as u32);
+                if self.cells[i] != 0 || self.trail_cells[i] != 0 {
+                    return false;
+                }
+            }
+        }
+
+        true
+    }
+
+    #[inline]
+    fn mix_seed(mut x: u32) -> u32 {
+        x ^= x >> 16;
+        x = x.wrapping_mul(0x7feb_352d);
+        x ^= x >> 15;
+        x = x.wrapping_mul(0x846c_a68b);
+        x ^ (x >> 16)
     }
 
     /// Returns true if all cells within `cell_radius` of world point (wx, wy) are unowned.
@@ -115,8 +166,10 @@ impl Grid {
     /// Grid cell (col, row) → world center position.
     pub fn cell_to_world(&self, col: u32, row: u32) -> (f32, f32) {
         let half = self.world_extent() * 0.5;
-        (col as f32 * self.cell_size - half + self.cell_size * 0.5,
-         row as f32 * self.cell_size - half + self.cell_size * 0.5)
+        (
+            col as f32 * self.cell_size - half + self.cell_size * 0.5,
+            row as f32 * self.cell_size - half + self.cell_size * 0.5,
+        )
     }
 
     /// Pointer to raw cells array (for JS zero-copy reads).
@@ -293,7 +346,9 @@ impl Grid {
         if key >= self.trail_index.len() {
             return false;
         }
-        self.trail_index[key].iter().any(|&(pid, _)| pid == player_id)
+        self.trail_index[key]
+            .iter()
+            .any(|&(pid, _)| pid == player_id)
     }
 
     /// Check if a cell is owned by a specific player (zone cell).
