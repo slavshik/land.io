@@ -963,18 +963,38 @@ impl GameEngine {
                 &mut self.render_buf.trail_buffers[idx],
             );
 
-            // Build groove buffer: sample trail segments at cell_size intervals,
-            // keep only points over foreign zones. NaN pairs separate runs.
+            // Build groove buffer: find exact intersections between trail segments
+            // and foreign zone polygon edges. Groove starts/ends precisely at zone boundaries.
             let player_id = self.world.get::<&PlayerState>(entity).unwrap().id;
             let trail_buf = &self.render_buf.trail_buffers[idx];
             let point_count = trail_buf.len() / 2;
             self.render_buf.groove_buffers[idx].clear();
 
             if point_count >= 2 {
-                let cs = self.grid.cell_size;
+                // Collect foreign zone polygons (clone to avoid borrow issues with hecs)
+                let mut foreign_zones: Vec<Vec<[f32; 2]>> = Vec::new();
+                for &other_entity in &self.player_entities {
+                    let other_state = self.world.get::<&PlayerState>(other_entity).unwrap();
+                    if other_state.id == player_id || !other_state.alive {
+                        drop(other_state);
+                        continue;
+                    }
+                    drop(other_state);
+                    let other_zone = self.world.get::<&Zone>(other_entity).unwrap();
+                    if other_zone.points.len() >= 3 {
+                        foreign_zones.push(other_zone.points.clone());
+                    }
+                }
+
+                let is_in_foreign = |x: f32, y: f32| -> bool {
+                    for poly in &foreign_zones {
+                        if geometry::point_in_polygon(x, y, poly) { return true; }
+                    }
+                    false
+                };
+
+                let buf = &mut self.render_buf.groove_buffers[idx];
                 let mut in_run = false;
-                let mut prev_x = f32::NAN;
-                let mut prev_y = f32::NAN;
 
                 for seg in 0..point_count - 1 {
                     let ax = trail_buf[seg * 2];
@@ -982,54 +1002,60 @@ impl GameEngine {
                     let bx = trail_buf[(seg + 1) * 2];
                     let by = trail_buf[(seg + 1) * 2 + 1];
 
-                    let dx = bx - ax;
-                    let dy = by - ay;
-                    let seg_len = (dx * dx + dy * dy).sqrt();
-                    let steps = ((seg_len / cs).ceil() as usize).max(1);
+                    // Find all intersections with foreign zone edges
+                    let mut hits: Vec<f32> = Vec::new();
+                    for poly in &foreign_zones {
+                        hits.extend(geometry::segment_polygon_ts(ax, ay, bx, by, poly));
+                    }
+                    hits.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                    hits.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
 
-                    for s in 0..=steps {
-                        // Skip last sample on non-final segments to avoid duplicates
-                        if s == steps && seg < point_count - 2 {
-                            continue;
-                        }
-                        let t = if steps > 0 { s as f32 / steps as f32 } else { 0.0 };
-                        let sx = ax + dx * t;
-                        let sy = ay + dy * t;
+                    let mut prev_t: f32 = 0.0;
+                    let mut prev_inside = is_in_foreign(ax, ay);
 
-                        let in_foreign = if let Some((col, row)) = self.grid.world_to_cell(sx, sy) {
-                            let owner = self.grid.get(col, row);
-                            owner != 0 && owner != player_id
-                        } else {
-                            false
-                        };
+                    for &t in &hits {
+                        if t <= prev_t + 1e-6 || t >= 1.0 - 1e-6 { continue; }
+                        let ix = ax + (bx - ax) * t;
+                        let iy = ay + (by - ay) * t;
 
-                        if in_foreign {
+                        if prev_inside {
+                            // Exiting zone: end run at intersection
                             if !in_run {
-                                // Start new run — add NaN separator if not first run
-                                if !self.render_buf.groove_buffers[idx].is_empty() {
-                                    self.render_buf.groove_buffers[idx].push(f32::NAN);
-                                    self.render_buf.groove_buffers[idx].push(f32::NAN);
-                                }
-                                // Extend groove past zone boundary: include previous point for overlap
-                                if !prev_x.is_nan() {
-                                    self.render_buf.groove_buffers[idx].push(prev_x);
-                                    self.render_buf.groove_buffers[idx].push(prev_y);
-                                }
+                                if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
                                 in_run = true;
+                                let sx = ax + (bx - ax) * prev_t;
+                                let sy = ay + (by - ay) * prev_t;
+                                buf.push(sx); buf.push(sy);
                             }
-                            self.render_buf.groove_buffers[idx].push(sx);
-                            self.render_buf.groove_buffers[idx].push(sy);
-                        } else {
-                            if in_run {
-                                // Extend groove past zone boundary: include first non-foreign point
-                                self.render_buf.groove_buffers[idx].push(sx);
-                                self.render_buf.groove_buffers[idx].push(sy);
-                            }
+                            buf.push(ix); buf.push(iy);
                             in_run = false;
+                        } else {
+                            // Entering zone: start run at intersection
+                            if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                            buf.push(ix); buf.push(iy);
+                            in_run = true;
                         }
 
-                        prev_x = sx;
-                        prev_y = sy;
+                        prev_t = t;
+                        prev_inside = !prev_inside;
+                    }
+
+                    // Final sub-segment
+                    let end_inside = is_in_foreign(bx, by);
+                    if prev_inside {
+                        if !in_run {
+                            if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                            in_run = true;
+                            let sx = ax + (bx - ax) * prev_t;
+                            let sy = ay + (by - ay) * prev_t;
+                            buf.push(sx); buf.push(sy);
+                        }
+                        buf.push(bx); buf.push(by);
+                        if !end_inside { in_run = false; }
+                    } else if end_inside {
+                        if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                        buf.push(bx); buf.push(by);
+                        in_run = true;
                     }
                 }
             }
