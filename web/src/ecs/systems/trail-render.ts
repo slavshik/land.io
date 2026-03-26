@@ -42,11 +42,10 @@ function createTrailVisual(color: number, scene: THREE.Scene): TrailVisual {
     grooveIndex.setUsage(THREE.DynamicDrawUsage);
     grooveGeo.setIndex(grooveIndex);
     const grooveMat = new THREE.MeshBasicMaterial({
-        color: 0x000000,
-        transparent: true,
-        opacity: 0.35,
+        color: 0x707070,
         side: THREE.DoubleSide,
-        depthWrite: false
+        depthWrite: false,
+        blending: THREE.MultiplyBlending
     });
     const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
     grooveMesh.frustumCulled = false;

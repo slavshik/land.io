@@ -28,6 +28,14 @@ interface PlayerSnapshot {
  * Populates all ECS components and data stores so render systems can draw immediately.
  */
 export function loadSnapshot(world: GameWorld, snapshot: GameSnapshot) {
+    // Build zone polygon map for point-in-polygon groove computation
+    const zonePolygons = new Map<number, [number, number][]>();
+    for (const player of snapshot.players) {
+        if (player.zone.points.length >= 3) {
+            zonePolygons.set(player.state.id, player.zone.points);
+        }
+    }
+
     for (const player of snapshot.players) {
         const id = player.state.id;
         const color = playerColor(id);
@@ -62,6 +70,12 @@ export function loadSnapshot(world: GameWorld, snapshot: GameSnapshot) {
             }
             world.trailData.set(eid, flat);
             Trail.pointCount[eid] = trailPts.length;
+
+            // Compute groove: trail segments over foreign zones
+            const groove = computeGroove(flat, trailPts.length, id, zonePolygons);
+            if (groove) {
+                world.grooveData.set(eid, groove);
+            }
         } else {
             world.trailData.delete(eid);
             Trail.pointCount[eid] = 0;
@@ -84,4 +98,137 @@ export function loadSnapshot(world: GameWorld, snapshot: GameSnapshot) {
             Zone.dirty[eid] = 1;
         }
     }
+}
+
+/**
+ * Compute groove data by finding exact intersections between trail segments
+ * and zone polygon edges. At each intersection, a helper point is inserted
+ * slightly inside the zone along the edge inward normal, so the groove ribbon
+ * cap aligns with the zone polygon edge.
+ */
+function computeGroove(
+    trailBuf: Float32Array,
+    pointCount: number,
+    playerId: number,
+    zonePolygons: Map<number, [number, number][]>
+): Float32Array | null {
+    if (pointCount < 2) return null;
+
+    const foreignPolys: { poly: [number, number][] }[] = [];
+    for (const [owner, poly] of zonePolygons) {
+        if (owner !== playerId) foreignPolys.push({ poly });
+    }
+
+    function isForeign(x: number, y: number): boolean {
+        for (const { poly } of foreignPolys) {
+            if (pointInPolygon(x, y, poly)) return true;
+        }
+        return false;
+    }
+
+    const out: number[] = [];
+    let inRun = false;
+
+    for (let seg = 0; seg < pointCount - 1; seg++) {
+        const ax = trailBuf[seg * 2];
+        const ay = trailBuf[seg * 2 + 1];
+        const bx = trailBuf[(seg + 1) * 2];
+        const by = trailBuf[(seg + 1) * 2 + 1];
+
+        // Find all intersection t-values with foreign zone edges
+        const hits: number[] = [];
+        for (const { poly } of foreignPolys) {
+            for (let ei = 0; ei < poly.length; ei++) {
+                const ej = (ei + 1) % poly.length;
+                const t = segSegT(ax, ay, bx, by, poly[ei][0], poly[ei][1], poly[ej][0], poly[ej][1]);
+                if (t !== null) hits.push(t);
+            }
+        }
+        hits.sort((a, b) => a - b);
+
+        let prevT = 0;
+        let prevInside = isForeign(ax, ay);
+
+        for (const t of hits) {
+            if (t <= prevT + 1e-6 || t >= 1 - 1e-6) continue;
+            const ix = ax + (bx - ax) * t;
+            const iy = ay + (by - ay) * t;
+
+            if (prevInside) {
+                // Exiting: end run at intersection
+                if (!inRun) {
+                    if (out.length > 0) out.push(NaN, NaN);
+                    inRun = true;
+                    const sx = ax + (bx - ax) * prevT;
+                    const sy = ay + (by - ay) * prevT;
+                    out.push(sx, sy);
+                }
+                out.push(ix, iy);
+                inRun = false;
+            } else {
+                // Entering: start run at intersection
+                if (out.length > 0) out.push(NaN, NaN);
+                out.push(ix, iy);
+                inRun = true;
+            }
+
+            prevT = t;
+            prevInside = !prevInside;
+        }
+
+        // Final sub-segment
+        const endInside = isForeign(bx, by);
+        if (prevInside) {
+            if (!inRun) {
+                if (out.length > 0) out.push(NaN, NaN);
+                inRun = true;
+                const sx = ax + (bx - ax) * prevT;
+                const sy = ay + (by - ay) * prevT;
+                out.push(sx, sy);
+            }
+            out.push(bx, by);
+            if (!endInside) inRun = false;
+        } else if (endInside) {
+            if (out.length > 0) out.push(NaN, NaN);
+            out.push(bx, by);
+            inRun = true;
+        }
+    }
+
+    return out.length > 0 ? new Float32Array(out) : null;
+}
+
+/**
+ * Segment-segment intersection. Returns t along segment AB where it crosses CD,
+ * or null if no intersection. Both t and u must be in (0, 1).
+ */
+function segSegT(
+    ax: number, ay: number, bx: number, by: number,
+    cx: number, cy: number, dx: number, dy: number
+): number | null {
+    const abx = bx - ax, aby = by - ay;
+    const cdx = dx - cx, cdy = dy - cy;
+    const denom = abx * cdy - aby * cdx;
+    if (Math.abs(denom) < 1e-10) return null;
+    const t = ((cx - ax) * cdy - (cy - ay) * cdx) / denom;
+    const u = ((cx - ax) * aby - (cy - ay) * abx) / denom;
+    if (t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6) return t;
+    return null;
+}
+
+
+/** Ray-casting point-in-polygon test */
+function pointInPolygon(px: number, py: number, poly: [number, number][]): boolean {
+    if (poly.length < 3) return false;
+    let inside = false;
+    let prev = poly[poly.length - 1];
+    for (const next of poly) {
+        if ((next[1] > py) !== (prev[1] > py)) {
+            if (px - next[0] < (py - next[1]) * (prev[0] - next[0]) / (prev[1] - next[1])) {
+                inside = !inside;
+            }
+        }
+        prev = next;
+    }
+    return inside;
 }
