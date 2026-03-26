@@ -126,6 +126,21 @@ function computeGroove(
         return false;
     }
 
+    function edgeInwardNormal(poly: [number, number][], edgeIdx: number): [number, number] {
+        const e0 = poly[edgeIdx];
+        const e1 = poly[(edgeIdx + 1) % poly.length];
+        const tx = e1[0] - e0[0], ty = e1[1] - e0[1];
+        const len = Math.sqrt(tx * tx + ty * ty);
+        if (len < 1e-8) return [0, 0];
+        let nx = -ty / len, ny = tx / len;
+        const mx = (e0[0] + e1[0]) * 0.5 + nx * 0.01;
+        const my = (e0[1] + e1[1]) * 0.5 + ny * 0.01;
+        if (!pointInPolygon(mx, my, poly)) { nx = -nx; ny = -ny; }
+        return [nx, ny];
+    }
+
+    type PolyHit = [number, number, number]; // [t, polyIdx, edgeIdx]
+    const EDGE_EPS = 0.5;
     const out: number[] = [];
     let inRun = false;
 
@@ -135,27 +150,29 @@ function computeGroove(
         const bx = trailBuf[(seg + 1) * 2];
         const by = trailBuf[(seg + 1) * 2 + 1];
 
-        // Find all intersection t-values with foreign zone edges
-        const hits: number[] = [];
-        for (const { poly } of foreignPolys) {
+        // Find all intersections with edge info
+        const hits: PolyHit[] = [];
+        for (let pi = 0; pi < foreignPolys.length; pi++) {
+            const poly = foreignPolys[pi].poly;
             for (let ei = 0; ei < poly.length; ei++) {
                 const ej = (ei + 1) % poly.length;
                 const t = segSegT(ax, ay, bx, by, poly[ei][0], poly[ei][1], poly[ej][0], poly[ej][1]);
-                if (t !== null) hits.push(t);
+                if (t !== null) hits.push([t, pi, ei]);
             }
         }
-        hits.sort((a, b) => a - b);
+        hits.sort((a, b) => a[0] - b[0]);
 
         let prevT = 0;
         let prevInside = isForeign(ax, ay);
 
-        for (const t of hits) {
+        for (const [t, pi, ei] of hits) {
             if (t <= prevT + 1e-6 || t >= 1 - 1e-6) continue;
             const ix = ax + (bx - ax) * t;
             const iy = ay + (by - ay) * t;
+            const [nx, ny] = edgeInwardNormal(foreignPolys[pi].poly, ei);
 
             if (prevInside) {
-                // Exiting: end run at intersection
+                // Exiting: end run with helper + intersection
                 if (!inRun) {
                     if (out.length > 0) out.push(NaN, NaN);
                     inRun = true;
@@ -163,12 +180,14 @@ function computeGroove(
                     const sy = ay + (by - ay) * prevT;
                     out.push(sx, sy);
                 }
+                out.push(ix + nx * EDGE_EPS, iy + ny * EDGE_EPS);
                 out.push(ix, iy);
                 inRun = false;
             } else {
-                // Entering: start run at intersection
+                // Entering: start run with intersection + helper
                 if (out.length > 0) out.push(NaN, NaN);
                 out.push(ix, iy);
+                out.push(ix + nx * EDGE_EPS, iy + ny * EDGE_EPS);
                 inRun = true;
             }
 

@@ -42,10 +42,11 @@ function createTrailVisual(color: number, scene: THREE.Scene): TrailVisual {
     grooveIndex.setUsage(THREE.DynamicDrawUsage);
     grooveGeo.setIndex(grooveIndex);
     const grooveMat = new THREE.MeshBasicMaterial({
-        color: 0x707070,
+        color: 0x000000,
+        transparent: true,
+        opacity: 0.35,
         side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.MultiplyBlending
+        depthWrite: false
     });
     const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
     grooveMesh.frustumCulled = false;
@@ -288,13 +289,16 @@ function updateTrailGeometry(
                         }
                     }
 
+                    // Taper to zero width at zone boundary (first/last point of run)
+                    const w = (j === 0 || j === runPts - 1) ? 0 : ghw;
+
                     const vi = grooveVerts * 2 * 3;
-                    gpos[vi] = px + pnx * ghw;
+                    gpos[vi] = px + pnx * w;
                     gpos[vi + 1] = GROOVE_Y;
-                    gpos[vi + 2] = py + pnz * ghw;
-                    gpos[vi + 3] = px - pnx * ghw;
+                    gpos[vi + 2] = py + pnz * w;
+                    gpos[vi + 3] = px - pnx * w;
                     gpos[vi + 4] = GROOVE_Y;
-                    gpos[vi + 5] = py - pnz * ghw;
+                    gpos[vi + 5] = py - pnz * w;
 
                     if (j > 0) {
                         const v = grooveVerts * 2;

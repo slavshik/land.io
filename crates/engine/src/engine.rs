@@ -993,6 +993,26 @@ impl GameEngine {
                     false
                 };
 
+                // Helper: compute inward normal for a polygon edge.
+                let edge_inward_normal = |poly: &[[f32; 2]], edge_idx: usize| -> (f32, f32) {
+                    let e0 = poly[edge_idx];
+                    let e1 = poly[(edge_idx + 1) % poly.len()];
+                    let tx = e1[0] - e0[0];
+                    let ty = e1[1] - e0[1];
+                    let len = (tx * tx + ty * ty).sqrt();
+                    if len < 1e-8 { return (0.0, 0.0); }
+                    let nx = -ty / len;
+                    let ny = tx / len;
+                    let mid_x = (e0[0] + e1[0]) * 0.5 + nx * 0.01;
+                    let mid_y = (e0[1] + e1[1]) * 0.5 + ny * 0.01;
+                    if geometry::point_in_polygon(mid_x, mid_y, poly) {
+                        (nx, ny)
+                    } else {
+                        (-nx, -ny)
+                    }
+                };
+
+                const EDGE_EPS: f32 = 0.17;
                 let buf = &mut self.render_buf.groove_buffers[idx];
                 let mut in_run = false;
 
@@ -1002,24 +1022,26 @@ impl GameEngine {
                     let bx = trail_buf[(seg + 1) * 2];
                     let by = trail_buf[(seg + 1) * 2 + 1];
 
-                    // Find all intersections with foreign zone edges
-                    let mut hits: Vec<f32> = Vec::new();
-                    for poly in &foreign_zones {
-                        hits.extend(geometry::segment_polygon_ts(ax, ay, bx, by, poly));
+                    // Find all intersections with edge info
+                    let mut hits: Vec<(f32, usize, usize)> = Vec::new();
+                    for (pi, poly) in foreign_zones.iter().enumerate() {
+                        for (t, ei) in geometry::segment_polygon_hits(ax, ay, bx, by, poly) {
+                            hits.push((t, pi, ei));
+                        }
                     }
-                    hits.sort_by(|a, b| a.partial_cmp(b).unwrap());
-                    hits.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
+                    hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
 
                     let mut prev_t: f32 = 0.0;
                     let mut prev_inside = is_in_foreign(ax, ay);
 
-                    for &t in &hits {
+                    for &(t, pi, ei) in &hits {
                         if t <= prev_t + 1e-6 || t >= 1.0 - 1e-6 { continue; }
                         let ix = ax + (bx - ax) * t;
                         let iy = ay + (by - ay) * t;
+                        let (nx, ny) = edge_inward_normal(&foreign_zones[pi], ei);
 
                         if prev_inside {
-                            // Exiting zone: end run at intersection
+                            // Exiting: end run with helper + intersection
                             if !in_run {
                                 if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
                                 in_run = true;
@@ -1027,12 +1049,14 @@ impl GameEngine {
                                 let sy = ay + (by - ay) * prev_t;
                                 buf.push(sx); buf.push(sy);
                             }
+                            buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
                             buf.push(ix); buf.push(iy);
                             in_run = false;
                         } else {
-                            // Entering zone: start run at intersection
+                            // Entering: start run with intersection + helper
                             if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
                             buf.push(ix); buf.push(iy);
+                            buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
                             in_run = true;
                         }
 
