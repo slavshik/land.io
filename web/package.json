@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.8.2",
+    "@sentry/browser": "^10.46.0",
     "bitecs": "^0.3.40",
     "paper-io-engine": "file:../crates/engine/pkg",
     "preact": "^10.28.4",

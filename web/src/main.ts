@@ -22,6 +22,9 @@ import type { FpsMeter as FpsMeterType } from "./fps-meter";
 import { parseGameParams } from "./url-params";
 import { createFrameState, attachWorkerHandlers, waitForReady } from "./worker-bridge";
 import { bindKeyboard, bindDevKeyboard } from "./keyboard";
+import { initSentry } from "./sentry";
+import { initBugReport } from "./bug-report";
+import { triggerBugReport } from "./ui/bug-report-button";
 
 const RESPAWN_DELAY = 1.0;
 
@@ -31,6 +34,7 @@ document.addEventListener("gesturestart", e => e.preventDefault());
 document.addEventListener("gesturechange", e => e.preventDefault());
 
 async function start() {
+    initSentry();
     const gameParams = parseGameParams();
 
     const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -53,11 +57,32 @@ async function start() {
     const scene = renderer.scene;
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
 
+    // --- Bug report ---
+    let fpsFrames = 0;
+    let fpsLastTime = performance.now();
+    let fpsValue = 60;
+
+    initBugReport({
+        canvas,
+        worker,
+        getDebugInfo: () => ({
+            playerCount: frame.pCount,
+            alive: frame.alive,
+            fps: fpsValue,
+            userAgent: navigator.userAgent,
+            screen: `${window.innerWidth}x${window.innerHeight}`,
+            pixelRatio: window.devicePixelRatio,
+            timestamp: new Date().toISOString(),
+        }),
+        forceRender: () => renderer.render(followCam.camera),
+    });
+
     // --- Keyboard shortcuts ---
     renderer.setMinimapVisible(true);
     bindKeyboard({
         toggleMinimap: () => renderer.setMinimapVisible(!renderer.isMinimapVisible()),
-        requestSnapshot: () => worker.postMessage({ type: "snapshot" })
+        requestSnapshot: () => worker.postMessage({ type: "snapshot" }),
+        reportBug: triggerBugReport,
     });
 
     // --- DEV-only: fps meter + ray debug ---
@@ -148,6 +173,15 @@ async function start() {
         renderer.render(followCam.camera);
         if (import.meta.env.DEV) fpsMeter?.measure("render");
         if (import.meta.env.DEV) fpsMeter?.tick();
+
+        // Lightweight FPS tracking for bug reports
+        fpsFrames++;
+        const now = performance.now();
+        if (now - fpsLastTime >= 1000) {
+            fpsValue = fpsFrames;
+            fpsFrames = 0;
+            fpsLastTime = now;
+        }
     }
 
     loop();
