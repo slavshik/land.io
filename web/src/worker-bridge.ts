@@ -74,7 +74,12 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                 frame.pendingGridData = msg.gridData;
             }
         } else if (msg.type === "snapshot") {
-            downloadSnapshot(msg.data);
+            if (snapshotResolve) {
+                snapshotResolve(msg.data);
+                snapshotResolve = null;
+            } else {
+                downloadSnapshot(msg.data);
+            }
         }
     });
 }
@@ -94,6 +99,15 @@ export function waitForReady(
             }
         });
         worker.postMessage({ type: "init", params: gameParams });
+    });
+}
+
+let snapshotResolve: ((json: string) => void) | null = null;
+
+export function requestSnapshot(worker: Worker): Promise<string> {
+    return new Promise((resolve) => {
+        snapshotResolve = resolve;
+        worker.postMessage({ type: "snapshot" });
     });
 }
 

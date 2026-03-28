@@ -1,6 +1,7 @@
 interface KeyboardActions {
     toggleMinimap: () => void;
     requestSnapshot: () => void;
+    reportBug?: () => void;
     toggleRays?: () => void;
 }
 
@@ -14,6 +15,9 @@ export function bindKeyboard(actions: KeyboardActions) {
         switch (e.key.toLowerCase()) {
             case "m":
                 actions.toggleMinimap();
+                break;
+            case "b":
+                actions.reportBug?.();
                 break;
         }
 
