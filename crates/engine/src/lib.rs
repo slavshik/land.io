@@ -1,5 +1,4 @@
 mod bot;
-mod cell;
 mod components;
 mod engine;
 mod geometry;

@@ -103,9 +103,6 @@ impl Zone {
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.points.len() < 3
-    }
 }
 
 // --- Module-level functions that match the old API ---
@@ -116,16 +113,6 @@ pub fn create_initial_zone(grid: &mut Grid, cx: f32, cy: f32, owner: u8) -> Zone
     zone.init_circle(cx, cy);
     zone.update_grid_cells(grid);
     zone
-}
-
-/// Check if the player at world (x,y) is standing on their own zone.
-/// Uses grid cell check (fast O(1)).
-pub fn is_in_own_zone(grid: &Grid, x: f32, y: f32, owner: u8) -> bool {
-    if let Some((col, row)) = grid.world_to_cell(x, y) {
-        grid.get(col, row) == owner
-    } else {
-        false
-    }
 }
 
 /// Capture territory: union zone polygon with trail, then update grid cells.
@@ -155,15 +142,3 @@ pub fn capture_territory(
     zone.update_grid_cells(grid);
 }
 
-/// Count how many cells a player owns.
-pub fn zone_area(grid: &Grid, owner: u8) -> u32 {
-    let mut count = 0u32;
-    for row in 0..grid.size {
-        for col in 0..grid.size {
-            if grid.get(col, row) == owner {
-                count += 1;
-            }
-        }
-    }
-    count
-}
