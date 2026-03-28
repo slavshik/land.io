@@ -25,6 +25,7 @@ import { bindKeyboard, bindDevKeyboard } from "./keyboard";
 import { initSentry } from "./sentry";
 import { initBugReport } from "./bug-report";
 import { triggerBugReport } from "./ui/bug-report-button";
+import { gamePaused } from "./game-pause";
 
 const RESPAWN_DELAY = 1.0;
 
@@ -93,6 +94,9 @@ async function start() {
         const { FpsMeter } = await import("./fps-meter");
         fpsMeter = new FpsMeter();
 
+        // Hide FPS meter when game is paused (e.g. bug report modal)
+        gamePaused.subscribe(paused => fpsMeter?.setVisible(!paused));
+
         const rayMod = await import("./ecs/systems/ray-debug");
         rayMod.initRayDebug(scene);
         devRayDebugSystem = rayMod.rayDebugSystem;
@@ -110,6 +114,8 @@ async function start() {
         requestAnimationFrame(loop);
         timer.update(timestamp);
         const dt = Math.min(timer.getDelta(), 0.05);
+
+        if (gamePaused.value) return;
 
         // Send input (always) + tick (only if previous frame was received)
         const joy = joystickDirection.value;
