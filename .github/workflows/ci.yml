@@ -46,11 +46,31 @@ jobs:
           curl -fsSL https://bun.sh/install | bash
           echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
 
+      - name: Cache node_modules
+        id: cache-node
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock', 'web/package.json') }}
+
       - name: Install deps
+        if: steps.cache-node.outputs.cache-hit != 'true'
         run: cd web && bun install
 
+      - name: Cache Playwright browsers
+        id: cache-pw
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
+
       - name: Install Playwright browsers
+        if: steps.cache-pw.outputs.cache-hit != 'true'
         run: cd web && npx playwright install --with-deps chromium
+
+      - name: Install Playwright system deps
+        if: steps.cache-pw.outputs.cache-hit == 'true'
+        run: cd web && npx playwright install-deps chromium
 
       - name: Build
         run: cd web && bun run build
