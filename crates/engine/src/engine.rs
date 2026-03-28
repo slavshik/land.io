@@ -1044,7 +1044,6 @@ impl GameEngine {
                             // Exiting: end run with helper + intersection
                             if !in_run {
                                 if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
-                                in_run = true;
                                 let sx = ax + (bx - ax) * prev_t;
                                 let sy = ay + (by - ay) * prev_t;
                                 buf.push(sx); buf.push(sy);

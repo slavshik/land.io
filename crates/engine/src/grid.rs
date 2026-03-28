@@ -146,28 +146,6 @@ impl Grid {
         x ^ (x >> 16)
     }
 
-    /// Returns true if all cells within `cell_radius` of world point (wx, wy) are unowned.
-    fn is_area_free(&self, wx: f32, wy: f32, cell_radius: i32) -> bool {
-        let half = self.world_extent() * 0.5;
-        let cx = ((wx + half) / self.cell_size).floor() as i32;
-        let cy = ((wy + half) / self.cell_size).floor() as i32;
-        let size = self.size as i32;
-
-        for dr in -cell_radius..=cell_radius {
-            for dc in -cell_radius..=cell_radius {
-                let col = cx + dc;
-                let row = cy + dr;
-                if col < 0 || col >= size || row < 0 || row >= size {
-                    continue;
-                }
-                if self.cells[self.idx(col as u32, row as u32)] != 0 {
-                    return false;
-                }
-            }
-        }
-        true
-    }
-
     /// World position → grid cell (col, row). Returns None if out of bounds.
     pub fn world_to_cell(&self, x: f32, y: f32) -> Option<(u32, u32)> {
         let half = self.world_extent() * 0.5;
