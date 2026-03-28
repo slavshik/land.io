@@ -19,8 +19,19 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
+      - name: Cache Rust artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-pack
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+
       - name: Install wasm-pack
-        run: cargo install wasm-pack --locked
+        run: command -v wasm-pack || cargo install wasm-pack --locked
 
       - name: Build WASM
         run: cd crates/engine && wasm-pack build --target web --out-dir pkg
@@ -30,7 +41,15 @@ jobs:
           curl -fsSL https://bun.sh/install | bash
           echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
 
+      - name: Cache node_modules
+        id: cache-node
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock', 'web/package.json') }}
+
       - name: Install deps
+        if: steps.cache-node.outputs.cache-hit != 'true'
         run: cd web && bun install
 
       - name: Build
