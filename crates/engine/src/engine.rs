@@ -60,7 +60,7 @@ impl GameEngine {
         let entity = world.spawn((
             Transform::new(sx, sy),
             Steering::new(PLAYER_SPEED),
-            PlayerState::new(1),
+            PlayerState::new(1, 0),
             Trail::new(),
             player_zone,
             HumanPlayer,
@@ -118,7 +118,7 @@ impl GameEngine {
         let entity = self.world.spawn((
             Transform::new(sx, sy),
             Steering::new(PLAYER_SPEED),
-            PlayerState::new(id),
+            PlayerState::new(id, self.spawn_counter),
             Trail::new(),
             bot_zone,
             BotPlayer,

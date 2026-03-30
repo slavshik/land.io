@@ -44,15 +44,3 @@ export function cubeRenderSystem(world: GameWorld, scene: THREE.Scene) {
         cube.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
     }
 }
-
-/**
- * Dispose cube mesh for an entity.
- */
-export function disposeCube(world: GameWorld, eid: number, scene: THREE.Scene) {
-    const cube = world.cubes.get(eid);
-    if (!cube) return;
-    scene.remove(cube);
-    cube.geometry.dispose();
-    (cube.material as THREE.Material).dispose();
-    world.cubes.delete(eid);
-}

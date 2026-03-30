@@ -182,15 +182,3 @@ function updateZoneGeometry(zoneVisual: ZoneVisual, data: Float32Array, pointCou
     zoneVisual.index.needsUpdate = true;
     zoneVisual.mesh.geometry.setDrawRange(0, idxCount);
 }
-
-/**
- * Dispose zone mesh for an entity.
- */
-export function disposeZone(world: GameWorld, eid: number, scene: THREE.Scene) {
-    const zoneVisual = world.zones.get(eid);
-    if (!zoneVisual) return;
-    scene.remove(zoneVisual.mesh);
-    zoneVisual.mesh.geometry.dispose();
-    (zoneVisual.mesh.material as THREE.Material).dispose();
-    world.zones.delete(eid);
-}

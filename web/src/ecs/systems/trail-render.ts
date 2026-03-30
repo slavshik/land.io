@@ -326,18 +326,3 @@ function updateTrailGeometry(
     vis.rawTrailData = data;
     vis.rawTrailCount = count;
 }
-
-/**
- * Dispose trail + groove meshes for an entity.
- */
-export function disposeTrail(world: GameWorld, eid: number, scene: THREE.Scene) {
-    const vis = world.trails.get(eid);
-    if (!vis) return;
-    scene.remove(vis.trailMesh);
-    vis.trailMesh.geometry.dispose();
-    (vis.trailMesh.material as THREE.Material).dispose();
-    scene.remove(vis.grooveMesh);
-    vis.grooveMesh.geometry.dispose();
-    (vis.grooveMesh.material as THREE.Material).dispose();
-    world.trails.delete(eid);
-}

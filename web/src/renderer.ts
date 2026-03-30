@@ -135,14 +135,6 @@ export class Renderer {
         return this.minimapVisible;
     }
 
-    setMinimapVisible(visible: boolean) {
-        this.minimapVisible = visible;
-    }
-
-    isMinimapVisible(): boolean {
-        return this.minimapVisible;
-    }
-
     render(camera: THREE.Camera) {
         const r = this.renderer;
         const sz = r.getSize(new THREE.Vector2());
