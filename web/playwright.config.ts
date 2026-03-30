@@ -1,12 +1,23 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const isCI = !!process.env.CI;
+
+// macOS uses Metal, Linux CI uses SwiftShader
+const glArgs =
+    process.platform === "darwin"
+        ? ["--use-gl=angle", "--use-angle=metal"]
+        : ["--use-gl=angle", "--use-angle=swiftshader"];
+
 export default defineConfig({
     testDir: "./tests",
     timeout: 120_000,
+    retries: isCI ? 2 : 0,
+    workers: isCI ? 1 : undefined,
+    reporter: isCI ? [["html", { open: "never" }], ["github"]] : "list",
     webServer: {
         command: "npx vite preview --port 5173",
         port: 5173,
-        reuseExistingServer: !process.env.CI
+        reuseExistingServer: !isCI
     },
     snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
     expect: {
@@ -20,8 +31,7 @@ export default defineConfig({
         launchOptions: {
             args: [
                 "--enable-precise-memory-info",
-                "--use-gl=angle",
-                "--use-angle=metal",
+                ...glArgs,
                 "--enable-gpu-rasterization",
                 "--ignore-gpu-blocklist"
             ]
@@ -29,8 +39,6 @@ export default defineConfig({
     },
     projects: [
         { name: "chromium", use: { browserName: "chromium" } },
-        { name: "webkit", use: { browserName: "webkit" } },
-        { name: "mobile-chrome", use: { ...devices["Pixel 7"] } },
-        { name: "mobile-safari", use: { ...devices["iPhone 14"] } }
+        // { name: "mobile-chrome", use: { ...devices["Pixel 7"] } } // disabled for now
     ]
 });

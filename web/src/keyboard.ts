@@ -1,0 +1,40 @@
+interface KeyboardActions {
+    toggleMinimap: () => void;
+    requestSnapshot: () => void;
+    reportBug?: () => void;
+    toggleRays?: () => void;
+}
+
+/**
+ * Bind all keyboard shortcuts. Ignores key repeats for action keys.
+ */
+export function bindKeyboard(actions: KeyboardActions) {
+    window.addEventListener("keydown", e => {
+        if (e.repeat) return;
+
+        switch (e.key.toLowerCase()) {
+            case "m":
+                actions.toggleMinimap();
+                break;
+            case "b":
+                actions.reportBug?.();
+                break;
+        }
+
+        if (e.key === "S" && e.shiftKey) {
+            actions.requestSnapshot();
+        }
+    });
+}
+
+/**
+ * Bind DEV-only keyboard shortcuts (ray debug toggle).
+ */
+export function bindDevKeyboard(actions: { toggleRays: () => void }) {
+    window.addEventListener("keydown", e => {
+        if (e.repeat) return;
+        if (e.key.toLowerCase() === "r") {
+            actions.toggleRays();
+        }
+    });
+}

@@ -1,18 +1,26 @@
 export interface GameParams {
     bots: number;
-    preserveBuffer: boolean;
+    gridSize: number | undefined;
+    cellSize: number | undefined;
+    preserveBuffer?: boolean;
+    /** Snapshot mode: skip worker, wait for __loadSnapshot() call */
+    snapshotMode?: boolean;
 }
 
 const DEFAULTS: GameParams = {
     bots: 10,
-    preserveBuffer: false
+    gridSize: undefined,
+    cellSize: undefined,
 };
 
 export function parseGameParams(): GameParams {
     const search = new URLSearchParams(window.location.search);
     return {
         bots: clampInt(search.get("bots"), 0, 50, DEFAULTS.bots),
-        preserveBuffer: search.has("preserveBuffer")
+        gridSize: optionalClampInt(search.get("gridSize"), 10, 200),
+        cellSize: optionalClampFloat(search.get("cellSize"), 1, 20),
+        preserveBuffer: search.has("preserveBuffer"),
+        snapshotMode: search.has("snapshot")
     };
 }
 
@@ -20,5 +28,19 @@ function clampInt(value: string | null, min: number, max: number, fallback: numb
     if (value === null) return fallback;
     const n = parseInt(value, 10);
     if (isNaN(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+}
+
+function optionalClampInt(value: string | null, min: number, max: number): number | undefined {
+    if (value === null) return undefined;
+    const n = parseInt(value, 10);
+    if (isNaN(n)) return undefined;
+    return Math.max(min, Math.min(max, n));
+}
+
+function optionalClampFloat(value: string | null, min: number, max: number): number | undefined {
+    if (value === null) return undefined;
+    const n = parseFloat(value);
+    if (isNaN(n)) return undefined;
     return Math.max(min, Math.min(max, n));
 }

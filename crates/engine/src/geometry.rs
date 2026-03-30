@@ -2,6 +2,44 @@
 
 const EPS: f32 = 1e-6;
 
+/// Segment-segment intersection returning t along the first segment (AB).
+/// Returns None if segments don't intersect (both t and u must be in (EPS, 1-EPS)).
+pub fn seg_seg_t(ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, dx: f32, dy: f32) -> Option<f32> {
+    let abx = bx - ax;
+    let aby = by - ay;
+    let cdx = dx - cx;
+    let cdy = dy - cy;
+    let denom = abx * cdy - aby * cdx;
+    if denom.abs() < EPS { return None; }
+    let t = ((cx - ax) * cdy - (cy - ay) * cdx) / denom;
+    let u = ((cx - ax) * aby - (cy - ay) * abx) / denom;
+    if t > EPS && t < 1.0 - EPS && u > EPS && u < 1.0 - EPS {
+        Some(t)
+    } else {
+        None
+    }
+}
+
+
+/// Hit result: (t along trail segment, edge index in polygon)
+pub type PolyHit = (f32, usize);
+
+/// Find all intersections of segment AB with polygon edges.
+/// Returns (t, edge_index) sorted by t.
+pub fn segment_polygon_hits(ax: f32, ay: f32, bx: f32, by: f32, polygon: &[[f32; 2]]) -> Vec<PolyHit> {
+    let n = polygon.len();
+    if n < 3 { return Vec::new(); }
+    let mut hits = Vec::new();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        if let Some(t) = seg_seg_t(ax, ay, bx, by, polygon[i][0], polygon[i][1], polygon[j][0], polygon[j][1]) {
+            hits.push((t, i));
+        }
+    }
+    hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    hits
+}
+
 /// Point-in-polygon test using ray casting algorithm.
 pub fn point_in_polygon(px: f32, py: f32, poly: &[[f32; 2]]) -> bool {
     if poly.len() < 3 {
@@ -191,6 +229,7 @@ pub fn circle_path(steps: usize, radius: f32) -> Vec<[f32; 2]> {
     }
     points
 }
+
 
 /// Shoelace formula for polygon area.
 pub fn polygon_area(poly: &[[f32; 2]]) -> f32 {

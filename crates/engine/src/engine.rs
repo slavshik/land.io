@@ -1,4 +1,5 @@
 use hecs::{Entity, World};
+use serde::{Serialize, Deserialize};
 
 use crate::bot::{self, BotAI};
 use crate::components::*;
@@ -8,8 +9,28 @@ use crate::render_buffer::RenderBuffer;
 use crate::trail::Trail;
 use crate::zone::{self, Zone};
 
-const GRID_SIZE: u32 = 30;
-const CELL_SIZE: f32 = 5.0;
+/// Serializable snapshot of the full game state.
+#[derive(Serialize, Deserialize)]
+pub struct GameSnapshot {
+    pub grid: Grid,
+    pub spawn_counter: u32,
+    pub players: Vec<PlayerSnapshot>,
+}
+
+/// Serializable snapshot of a single player entity.
+#[derive(Serialize, Deserialize)]
+pub struct PlayerSnapshot {
+    pub transform: Transform,
+    pub steering: Steering,
+    pub state: PlayerState,
+    pub trail: Trail,
+    pub zone: Zone,
+    pub bot_ai: Option<BotAI>,
+    pub is_human: bool,
+}
+
+pub const DEFAULT_GRID_SIZE: u32 = 30;
+pub const DEFAULT_CELL_SIZE: f32 = 5.0;
 const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;
@@ -30,9 +51,9 @@ pub struct GameEngine {
 }
 
 impl GameEngine {
-    pub fn new() -> Self {
+    pub fn new(grid_size: u32, cell_size: f32) -> Self {
         let mut world = World::new();
-        let mut grid = Grid::new(GRID_SIZE, CELL_SIZE);
+        let mut grid = Grid::new(grid_size, cell_size);
         let (sx, sy) = grid.spawn_position(0);
 
         let player_zone = zone::create_initial_zone(&mut grid, sx, sy, 1);
@@ -781,8 +802,32 @@ impl GameEngine {
         victim_new_poly: &[[f32; 2]],
         capturer_zone: &[[f32; 2]],
     ) {
-        for row in 0..self.grid.size {
-            for col in 0..self.grid.size {
+        if victim_old_poly.is_empty() {
+            return;
+        }
+
+        // Compute bounding box of the victim's old polygon — only these cells matter.
+        let mut min_x = f32::MAX;
+        let mut min_y = f32::MAX;
+        let mut max_x = f32::MIN;
+        let mut max_y = f32::MIN;
+        for p in victim_old_poly {
+            min_x = min_x.min(p[0]);
+            min_y = min_y.min(p[1]);
+            max_x = max_x.max(p[0]);
+            max_y = max_y.max(p[1]);
+        }
+
+        // Convert world bbox to grid cell range
+        let half = self.grid.world_extent() * 0.5;
+        let cs = self.grid.cell_size;
+        let col_min = ((min_x + half) / cs).floor().max(0.0) as u32;
+        let col_max = (((max_x + half) / cs).ceil() as u32).min(self.grid.size - 1);
+        let row_min = ((min_y + half) / cs).floor().max(0.0) as u32;
+        let row_max = (((max_y + half) / cs).ceil() as u32).min(self.grid.size - 1);
+
+        for row in row_min..=row_max {
+            for col in col_min..=col_max {
                 if self.grid.get(col, row) != victim_id {
                     continue;
                 }
@@ -918,18 +963,58 @@ impl GameEngine {
                 &mut self.render_buf.trail_buffers[idx],
             );
 
-            // Build groove buffer: sample trail segments at cell_size intervals,
-            // keep only points over foreign zones. NaN pairs separate runs.
+            // Build groove buffer: find exact intersections between trail segments
+            // and foreign zone polygon edges. Groove starts/ends precisely at zone boundaries.
             let player_id = self.world.get::<&PlayerState>(entity).unwrap().id;
             let trail_buf = &self.render_buf.trail_buffers[idx];
             let point_count = trail_buf.len() / 2;
             self.render_buf.groove_buffers[idx].clear();
 
             if point_count >= 2 {
-                let cs = self.grid.cell_size;
+                // Collect foreign zone polygons (clone to avoid borrow issues with hecs)
+                let mut foreign_zones: Vec<Vec<[f32; 2]>> = Vec::new();
+                for &other_entity in &self.player_entities {
+                    let other_state = self.world.get::<&PlayerState>(other_entity).unwrap();
+                    if other_state.id == player_id || !other_state.alive {
+                        drop(other_state);
+                        continue;
+                    }
+                    drop(other_state);
+                    let other_zone = self.world.get::<&Zone>(other_entity).unwrap();
+                    if other_zone.points.len() >= 3 {
+                        foreign_zones.push(other_zone.points.clone());
+                    }
+                }
+
+                let is_in_foreign = |x: f32, y: f32| -> bool {
+                    for poly in &foreign_zones {
+                        if geometry::point_in_polygon(x, y, poly) { return true; }
+                    }
+                    false
+                };
+
+                // Helper: compute inward normal for a polygon edge.
+                let edge_inward_normal = |poly: &[[f32; 2]], edge_idx: usize| -> (f32, f32) {
+                    let e0 = poly[edge_idx];
+                    let e1 = poly[(edge_idx + 1) % poly.len()];
+                    let tx = e1[0] - e0[0];
+                    let ty = e1[1] - e0[1];
+                    let len = (tx * tx + ty * ty).sqrt();
+                    if len < 1e-8 { return (0.0, 0.0); }
+                    let nx = -ty / len;
+                    let ny = tx / len;
+                    let mid_x = (e0[0] + e1[0]) * 0.5 + nx * 0.01;
+                    let mid_y = (e0[1] + e1[1]) * 0.5 + ny * 0.01;
+                    if geometry::point_in_polygon(mid_x, mid_y, poly) {
+                        (nx, ny)
+                    } else {
+                        (-nx, -ny)
+                    }
+                };
+
+                const EDGE_EPS: f32 = 0.17;
+                let buf = &mut self.render_buf.groove_buffers[idx];
                 let mut in_run = false;
-                let mut prev_x = f32::NAN;
-                let mut prev_y = f32::NAN;
 
                 for seg in 0..point_count - 1 {
                     let ax = trail_buf[seg * 2];
@@ -937,54 +1022,63 @@ impl GameEngine {
                     let bx = trail_buf[(seg + 1) * 2];
                     let by = trail_buf[(seg + 1) * 2 + 1];
 
-                    let dx = bx - ax;
-                    let dy = by - ay;
-                    let seg_len = (dx * dx + dy * dy).sqrt();
-                    let steps = ((seg_len / cs).ceil() as usize).max(1);
-
-                    for s in 0..=steps {
-                        // Skip last sample on non-final segments to avoid duplicates
-                        if s == steps && seg < point_count - 2 {
-                            continue;
+                    // Find all intersections with edge info
+                    let mut hits: Vec<(f32, usize, usize)> = Vec::new();
+                    for (pi, poly) in foreign_zones.iter().enumerate() {
+                        for (t, ei) in geometry::segment_polygon_hits(ax, ay, bx, by, poly) {
+                            hits.push((t, pi, ei));
                         }
-                        let t = if steps > 0 { s as f32 / steps as f32 } else { 0.0 };
-                        let sx = ax + dx * t;
-                        let sy = ay + dy * t;
+                    }
+                    hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
 
-                        let in_foreign = if let Some((col, row)) = self.grid.world_to_cell(sx, sy) {
-                            let owner = self.grid.get(col, row);
-                            owner != 0 && owner != player_id
-                        } else {
-                            false
-                        };
+                    let mut prev_t: f32 = 0.0;
+                    let mut prev_inside = is_in_foreign(ax, ay);
 
-                        if in_foreign {
+                    for &(t, pi, ei) in &hits {
+                        if t <= prev_t + 1e-6 || t >= 1.0 - 1e-6 { continue; }
+                        let ix = ax + (bx - ax) * t;
+                        let iy = ay + (by - ay) * t;
+                        let (nx, ny) = edge_inward_normal(&foreign_zones[pi], ei);
+
+                        if prev_inside {
+                            // Exiting: end run with helper + intersection
                             if !in_run {
-                                // Start new run — add NaN separator if not first run
-                                if !self.render_buf.groove_buffers[idx].is_empty() {
-                                    self.render_buf.groove_buffers[idx].push(f32::NAN);
-                                    self.render_buf.groove_buffers[idx].push(f32::NAN);
-                                }
-                                // Extend groove past zone boundary: include previous point for overlap
-                                if !prev_x.is_nan() {
-                                    self.render_buf.groove_buffers[idx].push(prev_x);
-                                    self.render_buf.groove_buffers[idx].push(prev_y);
-                                }
-                                in_run = true;
+                                if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                                let sx = ax + (bx - ax) * prev_t;
+                                let sy = ay + (by - ay) * prev_t;
+                                buf.push(sx); buf.push(sy);
                             }
-                            self.render_buf.groove_buffers[idx].push(sx);
-                            self.render_buf.groove_buffers[idx].push(sy);
-                        } else {
-                            if in_run {
-                                // Extend groove past zone boundary: include first non-foreign point
-                                self.render_buf.groove_buffers[idx].push(sx);
-                                self.render_buf.groove_buffers[idx].push(sy);
-                            }
+                            buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
+                            buf.push(ix); buf.push(iy);
                             in_run = false;
+                        } else {
+                            // Entering: start run with intersection + helper
+                            if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                            buf.push(ix); buf.push(iy);
+                            buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
+                            in_run = true;
                         }
 
-                        prev_x = sx;
-                        prev_y = sy;
+                        prev_t = t;
+                        prev_inside = !prev_inside;
+                    }
+
+                    // Final sub-segment
+                    let end_inside = is_in_foreign(bx, by);
+                    if prev_inside {
+                        if !in_run {
+                            if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                            in_run = true;
+                            let sx = ax + (bx - ax) * prev_t;
+                            let sy = ay + (by - ay) * prev_t;
+                            buf.push(sx); buf.push(sy);
+                        }
+                        buf.push(bx); buf.push(by);
+                        if !end_inside { in_run = false; }
+                    } else if end_inside {
+                        if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                        buf.push(bx); buf.push(by);
+                        in_run = true;
                     }
                 }
             }
@@ -1052,6 +1146,37 @@ impl GameEngine {
 
     pub fn groove_len(&self, idx: usize) -> usize {
         self.render_buf.groove_data(idx).len()
+    }
+
+    /// Create a serializable snapshot of the full game state.
+    pub fn snapshot(&self) -> GameSnapshot {
+        let mut players = Vec::new();
+
+        for &entity in &self.player_entities {
+            let transform = (*self.world.get::<&Transform>(entity).unwrap()).clone();
+            let steering = (*self.world.get::<&Steering>(entity).unwrap()).clone();
+            let state = (*self.world.get::<&PlayerState>(entity).unwrap()).clone();
+            let trail = (*self.world.get::<&Trail>(entity).unwrap()).clone();
+            let zone = (*self.world.get::<&Zone>(entity).unwrap()).clone();
+            let is_human = self.world.get::<&HumanPlayer>(entity).is_ok();
+            let bot_ai = self.world.get::<&BotAI>(entity).ok().map(|ai| (*ai).clone());
+
+            players.push(PlayerSnapshot {
+                transform,
+                steering,
+                state,
+                trail,
+                zone,
+                bot_ai,
+                is_human,
+            });
+        }
+
+        GameSnapshot {
+            grid: self.grid.snapshot_clone(),
+            spawn_counter: self.spawn_counter,
+            players,
+        }
     }
 
 }

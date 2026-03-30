@@ -113,6 +113,10 @@ export class FpsMeter {
         return arr.reduce((a, b) => a + b, 0) / arr.length;
     }
 
+    setVisible(visible: boolean) {
+        this.el.style.display = visible ? '' : 'none';
+    }
+
     destroy() {
         this.el.remove();
     }

@@ -1,5 +1,4 @@
 mod bot;
-mod colors;
 mod components;
 mod engine;
 mod geometry;
@@ -11,7 +10,7 @@ mod zone;
 
 use wasm_bindgen::prelude::*;
 
-use engine::GameEngine;
+use engine::{GameEngine, DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE};
 
 #[wasm_bindgen]
 pub struct Game {
@@ -21,9 +20,12 @@ pub struct Game {
 #[wasm_bindgen]
 impl Game {
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
+    pub fn new(grid_size: Option<u32>, cell_size: Option<f32>) -> Self {
         Self {
-            engine: GameEngine::new(),
+            engine: GameEngine::new(
+                grid_size.unwrap_or(DEFAULT_GRID_SIZE),
+                cell_size.unwrap_or(DEFAULT_CELL_SIZE),
+            ),
         }
     }
 
@@ -79,11 +81,6 @@ impl Game {
     /// Takes player index (0-based).
     pub fn zone_dirty(&mut self, idx: u32) -> bool {
         self.engine.consume_zone_dirty(idx as usize)
-    }
-
-    /// Get the color for a player ID (1-based). Returns 0xRRGGBB.
-    pub fn player_color(&self, id: u8) -> u32 {
-        colors::player_color(id)
     }
 
     /// Number of floats per player in the players buffer.
@@ -156,5 +153,11 @@ impl Game {
 
     pub fn cell_size(&self) -> f32 {
         self.engine.grid.cell_size
+    }
+
+    /// Serialize the full game state to JSON.
+    pub fn snapshot(&self) -> String {
+        let snap = self.engine.snapshot();
+        serde_json::to_string(&snap).unwrap_or_default()
     }
 }

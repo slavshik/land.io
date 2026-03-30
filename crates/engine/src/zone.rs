@@ -5,6 +5,7 @@ const INITIAL_ZONE_RADIUS: f32 = 6.0;
 const ZONE_TESSELLATION: usize = 16;
 
 /// A player's territory zone: polygon boundary + grid cells.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Zone {
     /// Smooth polygon boundary points
     pub points: Vec<[f32; 2]>,
@@ -101,6 +102,7 @@ impl Zone {
             }
         }
     }
+
 }
 
 // --- Module-level functions that match the old API ---
@@ -139,3 +141,4 @@ pub fn capture_territory(
     //    (update_grid_cells only ADDS cells, doesn't remove old ones — zone can only grow)
     zone.update_grid_cells(grid);
 }
+

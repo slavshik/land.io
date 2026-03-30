@@ -8,3 +8,4 @@ package-lock.json
 .idea/
 ./web/.idea/
 .claude/
+/web/test-results/

@@ -2,7 +2,10 @@
 /// Each component is a small, focused data struct.
 /// Entities are composed by attaching combinations of these components.
 
+use serde::{Serialize, Deserialize};
+
 /// 2D position and facing angle.
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Transform {
     pub x: f32,
     pub y: f32,
@@ -29,6 +32,7 @@ impl Transform {
 }
 
 /// Movement intent and parameters.
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Steering {
     pub target_angle: f32,
     pub speed: f32,
@@ -49,6 +53,7 @@ impl Steering {
 pub const DYING_DURATION: f32 = 0.3;
 
 /// Core player identity and state.
+#[derive(Serialize, Deserialize, Clone)]
 pub struct PlayerState {
     pub id: u8,
     pub alive: bool,
