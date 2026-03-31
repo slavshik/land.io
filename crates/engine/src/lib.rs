@@ -4,6 +4,7 @@ mod engine;
 mod geometry;
 mod grid;
 mod pathfinding;
+pub mod protocol;
 mod render_buffer;
 mod trail;
 mod zone;
@@ -34,9 +35,35 @@ impl Game {
         self.engine.set_target_angle(angle);
     }
 
-    /// Advance simulation by dt seconds
+    /// Apply input (target angle) to any player by ID. Used for multiplayer.
+    pub fn apply_input(&mut self, player_id: u8, angle: f32) {
+        self.engine.apply_input(player_id, angle);
+    }
+
+    /// Advance simulation by dt seconds (uses fixed-timestep accumulator internally).
     pub fn tick(&mut self, dt: f32) {
         self.engine.tick(dt);
+    }
+
+    /// Single deterministic simulation step at fixed dt (1/60s).
+    /// Use this for multiplayer lockstep instead of tick(dt).
+    pub fn tick_fixed(&mut self) {
+        self.engine.tick_fixed();
+    }
+
+    /// Current simulation tick counter (incremented each tick_fixed call).
+    pub fn sim_tick(&self) -> u32 {
+        self.engine.sim_tick
+    }
+
+    /// Store an input for a specific tick in the ring buffer (multiplayer).
+    pub fn set_input_for_tick(&mut self, tick: u32, player_id: u8, angle: f32) {
+        self.engine.set_input_for_tick(tick, player_id, angle);
+    }
+
+    /// Run one fixed tick using buffered inputs at the current sim_tick.
+    pub fn tick_with_buffered_inputs(&mut self) {
+        self.engine.tick_with_buffered_inputs();
     }
 
     /// Respawn the human player after death
@@ -56,6 +83,11 @@ impl Game {
     /// Add a bot player. Returns the player ID (1-based).
     pub fn add_bot(&mut self) -> u8 {
         self.engine.add_bot()
+    }
+
+    /// Add a remote (human) player for multiplayer. Returns the player ID (1-based).
+    pub fn add_remote_player(&mut self) -> u8 {
+        self.engine.add_remote_player()
     }
 
     /// Remove a player by ID. Clears their zone from the grid.
@@ -159,5 +191,12 @@ impl Game {
     pub fn snapshot(&self) -> String {
         let snap = self.engine.snapshot();
         serde_json::to_string(&snap).unwrap_or_default()
+    }
+
+    /// Restore engine state from a JSON snapshot (for multiplayer late-join / desync correction).
+    pub fn restore_from_snapshot_json(&mut self, json: &str) {
+        if let Ok(snap) = serde_json::from_str::<engine::GameSnapshot>(json) {
+            self.engine.restore_from_snapshot(snap);
+        }
     }
 }

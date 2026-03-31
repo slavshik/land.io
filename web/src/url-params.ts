@@ -5,6 +5,16 @@ export interface GameParams {
     preserveBuffer?: boolean;
     /** Snapshot mode: skip worker, wait for __loadSnapshot() call */
     snapshotMode?: boolean;
+    /** Multiplayer mode: connect to Nakama server instead of local worker. */
+    multiplayer?: boolean;
+    /** Nakama server host (default: localhost). */
+    serverHost?: string;
+    /** Nakama server port (default: 7350). */
+    serverPort?: number;
+    /** Match ID to join (if omitted, creates a new match). */
+    matchId?: string;
+    /** Bot mode: local player is controlled by bot AI (debug). */
+    botMode?: boolean;
 }
 
 const DEFAULTS: GameParams = {
@@ -20,7 +30,12 @@ export function parseGameParams(): GameParams {
         gridSize: optionalClampInt(search.get("gridSize"), 10, 200),
         cellSize: optionalClampFloat(search.get("cellSize"), 1, 20),
         preserveBuffer: search.has("preserveBuffer"),
-        snapshotMode: search.has("snapshot")
+        snapshotMode: search.has("snapshot"),
+        multiplayer: search.has("mp") || search.has("multiplayer"),
+        serverHost: search.get("serverHost") ?? undefined,
+        serverPort: optionalClampInt(search.get("serverPort"), 1, 65535),
+        matchId: search.get("matchId") ?? undefined,
+        botMode: search.has("bot"),
     };
 }
 
