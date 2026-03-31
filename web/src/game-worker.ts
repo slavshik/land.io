@@ -1,16 +1,14 @@
 /**
  * Game Worker — runs WASM simulation off main thread.
  *
- * Messages IN:
- *   { type: "init" }
- *   { type: "tick", dt: number }    — main thread drives tick rate via rAF
- *   { type: "input", angle: number }
- *   { type: "respawn" }
- *   { type: "addBot" }
+ * Single-player messages:
+ *   IN:  init, tick, input, respawn, addBot, snapshot
+ *   OUT: ready, frame, snapshot
  *
- * Messages OUT:
- *   { type: "ready", gridSize, cellSize }
- *   { type: "frame", ... }
+ * Multiplayer messages:
+ *   IN:  initMultiplayer, netInputs, netAdvance, netPredict,
+ *         netSnapshot, netAddPlayer, netRemovePlayer, netSnapshotRequest
+ *   OUT: ready, frame, playerAdded, netSnapshotResponse, simTick
  */
 
 import init, { Game } from "paper-io-engine";
@@ -22,6 +20,10 @@ let game: Game;
 let memory: WebAssembly.Memory;
 let stride: number;
 let pendingAngle: number | null = null;
+let mode: "single" | "multiplayer" = "single";
+
+/** Latest confirmed input per player (JS-side, bypasses Rust tick-indexed buffer). */
+const latestInputs = new Map<number, number>();
 
 // Pre-allocated buffers to avoid GC
 let trailBuf: Float32Array;
@@ -42,36 +44,46 @@ const MAX_GROOVE_FLOATS = 2048;
  * `?bots=` accepts up to 50 (51 players). With a hardcoded 16 the loop below
  * still iterated every player, but `trailOffset + tLen <= trailBuf.length`
  * stopped being true partway through — so trails for the later players were
- * silently dropped and never drawn. Sizing to the real count fixes that
- * without over-allocating for a small game.
+ * silently dropped and never drawn.
+ *
+ * 16 remains the floor: in multiplayer the roster is not known at init.
  */
 let maxPlayers = 16;
 
-// Track what changed to avoid redundant copies
-let prevTrailLens: number[] = [];
-let lastSentGridDirty = false;
+/** Cost of the last `game.tick()`, read by `buildAndSendFrame`. The two are
+ *  separate functions now, and the on-screen meter needs the number. */
+let lastTickMs = 0;
 
-async function initialize({ bots, gridSize, cellSize, field }: GameParams) {
+async function initialize(params: GameParams & { multiplayer?: boolean; botMode?: boolean }, isMultiplayer = false) {
     const wasm = await init();
     memory = wasm.memory;
-    game = new Game(gridSize, cellSize);
+    game = new Game(params.gridSize, params.cellSize);
     // Before the bots, so they spawn inside it.
-    if (field === "circle") game.set_field_circle(64);
+    if (params.field === "circle") game.set_field_circle(64);
 
-    for (let i = 0; i < bots; i++) {
-        game.add_bot();
+    if (!isMultiplayer) {
+        for (let i = 0; i < params.bots; i++) {
+            game.add_bot();
+        }
+    } else if (params.botMode) {
+        // Bot debug mode: remove the default human player, replace with a bot.
+        // The bot runs AI automatically — no joystick/keyboard needed.
+        game.remove_player(1);
+        const botId = game.add_bot();
+        // Tell main thread which ID to follow with the camera
+        self.postMessage({ type: "botPlayer", id: botId });
     }
 
+    mode = isMultiplayer ? "multiplayer" : "single";
     stride = game.player_stride();
 
     // Pre-allocate buffers
     // +1 for the human, +4 headroom for bots added at runtime via `addBot`.
-    maxPlayers = bots + 5;
+    maxPlayers = Math.max(16, (params.bots ?? 0) + 5);
     trailBuf = new Float32Array(maxPlayers * MAX_TRAIL_FLOATS);
     zoneBuf = new Float32Array(maxPlayers * MAX_ZONE_FLOATS);
     captureBuf = new Float32Array(maxPlayers * MAX_CAPTURE_FLOATS);
     grooveBuf = new Float32Array(maxPlayers * MAX_GROOVE_FLOATS);
-    prevTrailLens = new Array(maxPlayers).fill(0);
 
     self.postMessage({
         type: "ready",
@@ -81,33 +93,18 @@ async function initialize({ bots, gridSize, cellSize, field }: GameParams) {
     });
 }
 
-function doTick(dt: number) {
+// ── Frame builder (shared between single-player and multiplayer) ───────
+
+function buildAndSendFrame() {
     if (!game) return;
 
-    // Timed because the on-screen meter shows it: an FPS counter cannot see a
-    // stall in the simulation, since rAF keeps firing at 60 while the worker is
-    // late and the same positions simply get drawn twice.
-    const __t0 = performance.now();
-
     const alive = game.is_alive();
-
-    // Steering belongs to the human, so it waits for them to be alive. The
-    // simulation does not: this used to skip `tick()` too, which froze every
-    // bot for the whole respawn delay. Each engine system already skips dead
-    // players (see `dead_human_tests`).
-    if (alive && pendingAngle !== null) {
-        game.set_target_angle(pendingAngle);
-    }
-    game.tick(dt);
-    const tickMs = performance.now() - __t0;
-
-    // Build frame — minimal allocations
     const pCount = game.player_count();
     const pPtr = game.players_ptr();
     const pLen = game.players_len();
 
     if (pLen === 0) {
-        self.postMessage({ type: "frame", alive, dt, pCount: 0, tickMs, bytes: 0 });
+        self.postMessage({ type: "frame", alive, dt: 0, pCount: 0, tickMs: lastTickMs, bytes: 0 });
         return;
     }
 
@@ -226,7 +223,7 @@ function doTick(dt: number) {
         {
             type: "frame",
             alive,
-            dt,
+            dt: 0,
             pCount,
             headers: headerBuf,
             trails: trailSlice,
@@ -238,7 +235,7 @@ function doTick(dt: number) {
             // Surfaced in the on-screen meter so a stall in the simulation is
             // visible directly, instead of having to be inferred from an FPS
             // number that stays at 60 throughout one.
-            tickMs,
+            tickMs: lastTickMs,
             bytes:
                 headerBuf.byteLength +
                 trailSlice.byteLength +
@@ -250,19 +247,45 @@ function doTick(dt: number) {
     );
 }
 
-self.addEventListener("message", (e: MessageEvent) => handleMessage(e));
+// ── Single-player tick ─────────────────────────────────────────────────
 
-function handleMessage(e: MessageEvent) {
+function doTick(dt: number) {
+    if (!game) return;
+
+    // Timed because the on-screen meter shows it: an FPS counter cannot see a
+    // stall in the simulation, since rAF keeps firing at 60 while the worker is
+    // late and the same positions simply get drawn twice.
+    const t0 = performance.now();
+
+    // Steering belongs to the human, so it waits for them to be alive. The
+    // simulation does not: this used to skip `tick()` too, which froze every
+    // bot for the whole respawn delay. Each engine system already skips dead
+    // players (see `dead_human_tests`).
+    if (game.is_alive() && pendingAngle !== null) {
+        game.set_target_angle(pendingAngle);
+    }
+    game.tick(dt);
+    lastTickMs = performance.now() - t0;
+
+    buildAndSendFrame();
+}
+
+// ── Message handler ────────────────────────────────────────────────────
+
+self.addEventListener("message", (e: MessageEvent) => {
     const msg = e.data;
     switch (msg.type) {
+        // ── Single-player messages ─────────────────────────────────
         case "init":
-            initialize(msg.params);
+            initialize(msg.params, msg.params?.multiplayer === true);
             break;
         case "tick":
-            doTick(msg.dt);
+            if (mode === "single") doTick(msg.dt);
             break;
         case "input":
-            pendingAngle = msg.angle;
+            if (mode === "single") {
+                pendingAngle = msg.angle;
+            }
             break;
         case "respawn":
             game?.respawn();
@@ -276,5 +299,85 @@ function handleMessage(e: MessageEvent) {
                 self.postMessage({ type: "snapshot", data });
             }
             break;
+
+        // ── Multiplayer messages ───────────────────────────────────
+
+        case "netInputs": {
+            // Store latest angle per player (JS-side Map, bypasses Rust tick buffer).
+            // The tick-indexed buffer has a mismatch between serverTick and simTick;
+            // direct apply_input before each tick is simpler and correct.
+            if (!game) break;
+            const inputs: { playerId: number; angle: number }[] = msg.inputs;
+            for (const inp of inputs) {
+                latestInputs.set(inp.playerId, inp.angle);
+            }
+            break;
+        }
+
+        case "netAdvance": {
+            // Advance simulation: apply latest inputs then tick_fixed for each step.
+            if (!game) break;
+            const toTick: number = msg.toTick;
+            while (game.sim_tick() < toTick) {
+                // Apply all known player inputs before each tick
+                for (const [pid, angle] of latestInputs) {
+                    game.apply_input(pid, angle);
+                }
+                game.tick_fixed();
+            }
+            if (msg.sendFrame !== false) {
+                buildAndSendFrame();
+            }
+            self.postMessage({ type: "simTick", tick: game.sim_tick() });
+            break;
+        }
+
+        case "netPredict": {
+            // Run prediction ticks: apply all known inputs + local override
+            if (!game) break;
+            const ticks: number = msg.ticks || 1;
+            for (let i = 0; i < ticks; i++) {
+                // Apply all known remote inputs
+                for (const [pid, angle] of latestInputs) {
+                    game.apply_input(pid, angle);
+                }
+                // Override with local player's latest input
+                if (msg.angle != null) {
+                    game.apply_input(msg.localId, msg.angle);
+                }
+                game.tick_fixed();
+            }
+            buildAndSendFrame();
+            break;
+        }
+
+        case "netSnapshot": {
+            // Restore game state from snapshot
+            if (!game) break;
+            game.restore_from_snapshot_json(msg.json);
+            self.postMessage({ type: "simTick", tick: game.sim_tick() });
+            break;
+        }
+
+        case "netAddPlayer": {
+            if (!game) break;
+            const id = game.add_remote_player();
+            self.postMessage({ type: "playerAdded", id });
+            break;
+        }
+
+        case "netRemovePlayer": {
+            if (!game) break;
+            game.remove_player(msg.id);
+            break;
+        }
+
+        case "netSnapshotRequest": {
+            if (!game) break;
+            const json = game.snapshot();
+            const tick = game.sim_tick();
+            self.postMessage({ type: "netSnapshotResponse", json, tick });
+            break;
+        }
     }
 }

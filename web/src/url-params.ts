@@ -11,6 +11,16 @@ export interface GameParams {
     cells?: boolean;
     /** Field shape. Absent = the square world; "circle" = a disc filling it. */
     field?: "circle";
+    /** Multiplayer mode: connect to Nakama server instead of local worker. */
+    multiplayer?: boolean;
+    /** Nakama server host (default: localhost). */
+    serverHost?: string;
+    /** Nakama server port (default: 7350). */
+    serverPort?: number;
+    /** Match ID to join (if omitted, creates a new match). */
+    matchId?: string;
+    /** Bot mode: local player is controlled by bot AI (debug). */
+    botMode?: boolean;
 }
 
 const DEFAULTS: GameParams = {
@@ -29,7 +39,12 @@ export function parseGameParams(): GameParams {
         snapshotMode: search.has("snapshot"),
         weave: search.has("weave"),
         cells: search.has("cells"),
-        field: search.get("field") === "circle" ? "circle" : undefined
+        field: search.get("field") === "circle" ? "circle" : undefined,
+        multiplayer: search.has("mp") || search.has("multiplayer"),
+        serverHost: search.get("serverHost") ?? undefined,
+        serverPort: optionalClampInt(search.get("serverPort"), 1, 65535),
+        matchId: search.get("matchId") ?? undefined,
+        botMode: search.has("bot"),
     };
 }
 

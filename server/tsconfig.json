@@ -1,16 +1,21 @@
 {
   "compilerOptions": {
     "target": "es2020",
-    "module": "commonjs",
-    "strict": true,
-    "esModuleInterop": true,
-    "outDir": "./build",
-    "rootDir": "./src",
-    "typeRoots": ["./node_modules"],
-    "types": ["nakama-common"],
-    "declaration": true,
+    "module": "none",
+    "outFile": "./build/index.js",
+    "strict": false,
+    "skipLibCheck": true,
+    "types": [],
+    "declaration": false,
     "sourceMap": false
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules"]
+  "files": [
+    "node_modules/nakama-common/index.d.ts",
+    "src/opcodes.ts",
+    "src/types.ts",
+    "src/protocol.ts",
+    "src/match-handlers.ts",
+    "src/rpc.ts",
+    "src/index.ts"
+  ]
 }

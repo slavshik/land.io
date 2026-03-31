@@ -1,6 +1,7 @@
 import type { GameParams } from "./url-params";
 import { P, PLAYER_HEADER } from "./frame-layout";
 import { emitCapture } from "./capture-events";
+import type { PlayerInput } from "./net/protocol";
 
 export interface FrameState {
     ready: boolean;
@@ -73,6 +74,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             frame.seq++;
             frame.ready = true;
             frame.ticksInFlight = Math.max(0, frame.ticksInFlight - 1);
+            if (frameReceivedCallback) frameReceivedCallback();
             frame.alive = msg.alive;
             frame.pCount = msg.pCount;
             frame.tickMs = msg.tickMs ?? 0;
@@ -136,6 +138,18 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             } else {
                 downloadSnapshot(msg.data);
             }
+        } else if (msg.type === "playerAdded") {
+            if (playerAddedResolve) {
+                playerAddedResolve(msg.id);
+                playerAddedResolve = null;
+            }
+        } else if (msg.type === "netSnapshotResponse") {
+            if (netSnapshotResolve) {
+                netSnapshotResolve({ json: msg.json, tick: msg.tick });
+                netSnapshotResolve = null;
+            }
+        } else if (msg.type === "simTick") {
+            if (simTickCallback) simTickCallback(msg.tick);
         }
     });
 }
@@ -160,12 +174,60 @@ export function waitForReady(
 }
 
 let snapshotResolve: ((json: string) => void) | null = null;
+let playerAddedResolve: ((id: number) => void) | null = null;
+let netSnapshotResolve: ((data: { json: string; tick: number }) => void) | null = null;
+let simTickCallback: ((tick: number) => void) | null = null;
+let frameReceivedCallback: (() => void) | null = null;
 
 export function requestSnapshot(worker: Worker): Promise<string> {
     return new Promise((resolve) => {
         snapshotResolve = resolve;
         worker.postMessage({ type: "snapshot" });
     });
+}
+
+// ── Multiplayer bridge helpers ──────────────────────────────────────────
+
+export function sendNetInputs(worker: Worker, tick: number, inputs: PlayerInput[]) {
+    worker.postMessage({ type: "netInputs", tick, inputs });
+}
+
+export function sendNetAdvance(worker: Worker, toTick: number, sendFrame = true) {
+    worker.postMessage({ type: "netAdvance", toTick, sendFrame });
+}
+
+export function sendNetPredict(worker: Worker, localId: number, angle: number | null, ticks: number) {
+    worker.postMessage({ type: "netPredict", localId, angle, ticks });
+}
+
+export function sendNetSnapshot(worker: Worker, json: string) {
+    worker.postMessage({ type: "netSnapshot", json });
+}
+
+export function sendNetAddPlayer(worker: Worker): Promise<number> {
+    return new Promise(resolve => {
+        playerAddedResolve = resolve;
+        worker.postMessage({ type: "netAddPlayer" });
+    });
+}
+
+export function sendNetRemovePlayer(worker: Worker, id: number) {
+    worker.postMessage({ type: "netRemovePlayer", id });
+}
+
+export function requestNetSnapshot(worker: Worker): Promise<{ json: string; tick: number }> {
+    return new Promise(resolve => {
+        netSnapshotResolve = resolve;
+        worker.postMessage({ type: "netSnapshotRequest" });
+    });
+}
+
+export function setSimTickCallback(cb: ((tick: number) => void) | null) {
+    simTickCallback = cb;
+}
+
+export function setFrameReceivedCallback(cb: (() => void) | null) {
+    frameReceivedCallback = cb;
 }
 
 function downloadSnapshot(json: string) {

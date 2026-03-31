@@ -9,7 +9,8 @@ import { P, PLAYER_HEADER } from "../../frame-layout";
 export function entitySyncSystem(
     world: GameWorld,
     headers: Float32Array,
-    pCount: number
+    pCount: number,
+    localPlayerId: number = 1
 ): number[] {
     const eidByIndex: number[] = [];
     for (let i = 0; i < pCount; i++) {
@@ -19,7 +20,7 @@ export function entitySyncSystem(
         const eid = world.ensurePlayer(id, color);
         eidByIndex.push(eid);
 
-        if (id === 1) {
+        if (id === localPlayerId) {
             world.setCameraTarget(eid);
         }
     }

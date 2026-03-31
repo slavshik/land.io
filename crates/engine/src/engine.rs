@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use hecs::{Entity, World};
 use serde::{Serialize, Deserialize};
 
@@ -60,6 +62,9 @@ const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;
 const ROTATE_SPEED: f32 = 8.0;
 
+/// Fixed timestep for deterministic simulation (60 Hz).
+pub const FIXED_DT: f32 = 1.0 / 60.0;
+
 /// Per-player floats in the render buffer
 /// x, y, angle, alive, id, dying_progress, hunting, zone_share, capture_share
 const PLAYER_STRIDE: usize = 9;
@@ -84,14 +89,24 @@ pub struct GameEngine {
     pub render_buf: RenderBuffer,
     /// Ordered list of player entities (for stable index-based buffer API)
     pub player_entities: Vec<Entity>,
-    spawn_counter: u32,
+    pub spawn_counter: u32,
     pub grid_dirty: bool,
     pub zone_dirty_flags: Vec<bool>,
     /// Round-robin cursor for the zone re-offer. See `update_render_buffer`.
     zone_resync_cursor: usize,
     /// Reused by `resolve_body_collisions`: (entity, x, y, pushed).
     body_scratch: Vec<(Entity, f32, f32, bool)>,
+    /// Monotonically increasing tick counter (incremented each tick_fixed call).
+    pub sim_tick: u32,
+    /// Accumulator for fixed-timestep integration (used by tick(dt)).
+    accumulator: f32,
+    /// Ring buffer of inputs per tick for multiplayer replay/rollback.
+    /// Indexed by sim_tick % INPUT_BUFFER_SIZE.
+    input_buffer: Vec<HashMap<u8, f32>>,
 }
+
+/// Size of the input ring buffer (~2 seconds at 60 Hz).
+const INPUT_BUFFER_SIZE: usize = 128;
 
 impl GameEngine {
     pub fn new(grid_size: u32, cell_size: f32) -> Self {
@@ -126,6 +141,9 @@ impl GameEngine {
             zone_dirty_flags: vec![true],
             zone_resync_cursor: 0,
             body_scratch: Vec::new(),
+            sim_tick: 0,
+            accumulator: 0.0,
+            input_buffer: (0..INPUT_BUFFER_SIZE).map(|_| HashMap::new()).collect(),
         }
     }
 
@@ -182,6 +200,83 @@ impl GameEngine {
         id
     }
 
+    /// Apply input (target angle) to any player by ID. Used for multiplayer to
+    /// set steering for both local and remote players.
+    pub fn apply_input(&mut self, player_id: u8, angle: f32) {
+        let idx = match self.player_index_by_id(player_id) {
+            Some(i) => i,
+            None => return,
+        };
+        let entity = self.player_entities[idx];
+
+        let Ok(state) = self.world.get::<&PlayerState>(entity) else {
+            return;
+        };
+        if !state.alive {
+            return;
+        }
+        drop(state);
+
+        if let Ok(mut steering) = self.world.get::<&mut Steering>(entity) {
+            if !steering.moving {
+                steering.moving = true;
+                if let Ok(mut transform) = self.world.get::<&mut Transform>(entity) {
+                    transform.angle = angle;
+                }
+            }
+            steering.target_angle = angle;
+        }
+    }
+
+    /// Store an input for a specific tick in the ring buffer (for multiplayer replay).
+    pub fn set_input_for_tick(&mut self, tick: u32, player_id: u8, angle: f32) {
+        let slot = (tick as usize) % INPUT_BUFFER_SIZE;
+        self.input_buffer[slot].insert(player_id, angle);
+    }
+
+    /// Clear the input buffer slot for a specific tick.
+    pub fn clear_input_slot(&mut self, tick: u32) {
+        let slot = (tick as usize) % INPUT_BUFFER_SIZE;
+        self.input_buffer[slot].clear();
+    }
+
+    /// Run one tick_fixed() using inputs from the ring buffer at the current sim_tick.
+    /// Applies all buffered inputs for this tick, then advances the simulation.
+    pub fn tick_with_buffered_inputs(&mut self) {
+        let slot = (self.sim_tick as usize) % INPUT_BUFFER_SIZE;
+        // Clone to avoid borrow conflict (apply_input borrows &mut self)
+        let inputs: Vec<(u8, f32)> = self.input_buffer[slot].drain().collect();
+        for (player_id, angle) in inputs {
+            self.apply_input(player_id, angle);
+        }
+        self.tick_fixed();
+    }
+
+    /// Add a remote (human) player for multiplayer. No BotAI, no HumanPlayer marker.
+    /// Returns the player ID (1-based u8).
+    pub fn add_remote_player(&mut self) -> u8 {
+        self.spawn_counter += 1;
+        let idx = self.player_entities.len();
+        let id = (idx + 1) as u8;
+        let (sx, sy) = self.grid.spawn_position(self.spawn_counter);
+        let player_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
+
+        let entity = self.world.spawn((
+            Transform::new(sx, sy),
+            Steering::new(PLAYER_SPEED),
+            PlayerState::new(id, self.spawn_counter),
+            Trail::new(),
+            player_zone,
+        ));
+
+        self.player_entities.push(entity);
+        self.zone_dirty_flags.push(true);
+        self.render_buf.ensure_capacity(self.player_entities.len());
+        self.grid_dirty = true;
+
+        id
+    }
+
     /// Remove a player by ID. Clears their zone from the grid.
     pub fn remove_player(&mut self, id: u8) {
         if let Some(idx) = self.player_index_by_id(id) {
@@ -211,11 +306,26 @@ impl GameEngine {
         None
     }
 
+    /// Advance simulation by dt seconds using fixed-timestep accumulator.
+    /// Internally calls tick_fixed() one or more times to maintain determinism.
     pub fn tick(&mut self, dt: f32) {
+        self.accumulator += dt;
+        while self.accumulator >= FIXED_DT {
+            self.tick_fixed();
+            self.accumulator -= FIXED_DT;
+        }
+    }
+
+    /// Single deterministic simulation step at FIXED_DT.
+    /// All game logic runs at exactly 1/60s intervals for cross-client determinism.
+    pub fn tick_fixed(&mut self) {
+        let dt = FIXED_DT;
+
         // Phase timing, native builds only (`Instant` does not exist on wasm32
-        // and this must cost nothing in the shipped module). The browser-side
-        // instrumentation can only see `tick()` as a single 40ms block; this is
-        // what splits it. See docs/PERF-WORKER.md.
+        // and this must cost nothing in the shipped module). Sits in
+        // `tick_fixed` rather than `tick`: the accumulator above may run this
+        // zero or several times per call, and folding that into one number
+        // would make the per-phase split meaningless. See docs/PERF-WORKER.md.
         #[cfg(not(target_arch = "wasm32"))]
         let mut mark = std::time::Instant::now();
         macro_rules! phase {
@@ -261,6 +371,8 @@ impl GameEngine {
 
         self.update_render_buffer();
         phase!(render);
+
+        self.sim_tick += 1;
     }
 
     /// Countdown dying timers. Kill entities whose grace period expired.
@@ -460,7 +572,8 @@ impl GameEngine {
             while diff < -std::f32::consts::PI {
                 diff += 2.0 * std::f32::consts::PI;
             }
-            let t = 1.0 - (-ROTATE_SPEED * dt).exp();
+            // Deterministic linear lerp (no transcendentals like exp() that could drift).
+            let t = (ROTATE_SPEED * dt).min(1.0);
             transform.angle += diff * t;
         }
 
@@ -1494,6 +1607,90 @@ impl GameEngine {
 
     pub fn groove_len(&self, idx: usize) -> usize {
         self.render_buf.groove_data(idx).len()
+    }
+
+    /// Restore engine state from a snapshot (for multiplayer late-join and desync correction).
+    /// Clears all entities and rebuilds from the snapshot data.
+    pub fn restore_from_snapshot(&mut self, snap: GameSnapshot) {
+        // Despawn all existing entities
+        for &entity in &self.player_entities {
+            self.world.despawn(entity).ok();
+        }
+        self.player_entities.clear();
+        self.zone_dirty_flags.clear();
+
+        // Restore grid (cells only — indices are skipped by serde)
+        let size = snap.grid.size;
+        let cell_size = snap.grid.cell_size;
+        self.grid = Grid::new(size, cell_size);
+        // Copy cell ownership from snapshot
+        self.grid.cells.copy_from_slice(&snap.grid.cells);
+
+        self.spawn_counter = snap.spawn_counter;
+
+        // The field travels with the snapshot. Its edge planes are derived
+        // (serde-skipped), so rebuild them; without that `clamp` sees no
+        // edges and nobody is held inside. Older snapshots had no field and
+        // were all the square world.
+        self.field = match snap.field {
+            Some(mut f) => {
+                f.rebuild_planes();
+                f
+            }
+            None => Field::square(self.grid.world_extent() * 0.5),
+        };
+
+        // Rebuild entities from snapshot
+        for ps in &snap.players {
+            let entity = if ps.is_human {
+                self.world.spawn((
+                    ps.transform.clone(),
+                    ps.steering.clone(),
+                    ps.state.clone(),
+                    ps.trail.clone(),
+                    ps.zone.clone(),
+                    HumanPlayer,
+                ))
+            } else if let Some(ref ai) = ps.bot_ai {
+                self.world.spawn((
+                    ps.transform.clone(),
+                    ps.steering.clone(),
+                    ps.state.clone(),
+                    ps.trail.clone(),
+                    ps.zone.clone(),
+                    BotPlayer,
+                    ai.clone(),
+                ))
+            } else {
+                // Remote player (no HumanPlayer, no BotAI)
+                self.world.spawn((
+                    ps.transform.clone(),
+                    ps.steering.clone(),
+                    ps.state.clone(),
+                    ps.trail.clone(),
+                    ps.zone.clone(),
+                ))
+            };
+
+            self.player_entities.push(entity);
+            self.zone_dirty_flags.push(true);
+        }
+
+        // Rebuild trail spatial indices in the grid
+        for ps in &snap.players {
+            let points = &ps.trail.points;
+            if points.len() >= 2 {
+                for seg_idx in 0..points.len() - 1 {
+                    let from = points[seg_idx];
+                    let to = points[seg_idx + 1];
+                    self.grid.register_trail_segment(ps.state.id, seg_idx, from, to);
+                }
+            }
+        }
+
+        // Update render buffer capacity
+        self.render_buf.ensure_capacity(self.player_entities.len());
+        self.grid_dirty = true;
     }
 
     /// Create a serializable snapshot of the full game state.
