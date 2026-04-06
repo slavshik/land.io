@@ -294,6 +294,12 @@ async function startMultiplayerMode(
         if (e.data.type === "botPlayer") {
             botPlayerId = e.data.id;
             console.log(`[MP] Bot player ID: ${botPlayerId}`);
+            return;
+        }
+        if (e.data.type === "botInput") {
+            // console.log("[MP] botInput from worker", { angle: e.data.angle, tick: e.data.tick });
+            netLoop.setLocalInput(e.data.angle);
+            return;
         }
     });
 
@@ -336,41 +342,80 @@ async function startMultiplayerMode(
     netLoop.start();
     setFrameReceivedCallback(() => netLoop.onFrameReceived());
 
-    if (!gameParams.botMode) {
-        // Connect to Nakama for real multiplayer
-        try {
-            await client.authenticate();
-            await client.connect();
+    // Connect to Nakama for real multiplayer, including bot-controlled clients.
+    // In bot mode, the local player input is AI-driven, but the client should
+    // still authenticate, connect, and join a shared match.
+    try {
+        console.log("[MP] Boot params", {
+            href: window.location.href,
+            search: window.location.search,
+            gameParams,
+        });
 
-            if (gameParams.matchId) {
-                await client.joinMatch(gameParams.matchId);
-            } else {
-                const matchId = await client.joinMatch();
-                const url = new URL(window.location.href);
-                url.searchParams.set("matchId", matchId);
-                history.replaceState(null, "", url.toString());
-                console.log(`[MP] Match created: ${matchId}`);
-                console.log(`[MP] Share URL: ${url.toString()}`);
-            }
-        } catch (err) {
-            console.error("Failed to connect to Nakama:", err);
-            netLoop.stop();
-            window.location.search = "";
-            return;
+        console.log("[MP] authenticate() start");
+        await client.authenticate();
+        console.log("[MP] authenticate() ok");
+
+        console.log("[MP] connect() start");
+        await client.connect();
+        console.log("[MP] connect() ok");
+
+        if (gameParams.matchId) {
+            console.log(`[MP] joinMatch(existing) start: ${gameParams.matchId}`);
+            await client.joinMatch(gameParams.matchId);
+            console.log(`[MP] joinMatch(existing) ok: ${gameParams.matchId}`);
+        } else {
+            console.log("[MP] joinMatch(create) start");
+            const matchId = await client.joinMatch();
+            console.log(`[MP] joinMatch(create) ok: ${matchId}`);
+            const url = new URL(window.location.href);
+            url.searchParams.set("matchId", matchId);
+            history.replaceState(null, "", url.toString());
+            console.log(`[MP] Match created: ${matchId}`);
+            console.log(`[MP] Share URL: ${url.toString()}`);
         }
-    } else {
-        console.log("[MP] Bot mode: local player controlled by AI (no server needed)");
+
+        if (gameParams.botMode) {
+            console.log("[MP] Bot mode: local player controlled by AI in networked match");
+        }
+    } catch (err) {
+        console.error("[MP] Failed to connect to Nakama", err);
+        console.error("[MP] Failure context", {
+            href: window.location.href,
+            search: window.location.search,
+            gameParams,
+        });
+        netLoop.stop();
+        return;
     }
 
     // localPlayerId is dynamic — join_ack arrives after joinMatch resolves
     const getLocalPlayerId = () => botPlayerId || client.myPlayerId || 1;
 
     // --- Debug hooks for testing (always exposed for Playwright) ---
+    const PLAYER_HEADER = 13;
     (window as any).__mp = {
         get matchId() { return (client as any).matchId; },
         get myId() { return getLocalPlayerId(); },
+        get networkId() { return client.myPlayerId; },
         playerCount: () => frame.pCount,
         get connected() { return client.connected; },
+        /** Get positions of all players from latest frame headers. */
+        getPlayerPositions() {
+            if (!frame.headers) return [];
+            const result: { id: number; x: number; y: number; angle: number; alive: number }[] = [];
+            for (let i = 0; i < frame.pCount; i++) {
+                const h = i * PLAYER_HEADER;
+                result.push({
+                    id: frame.headers[h],
+                    x: frame.headers[h + 1],
+                    y: frame.headers[h + 2],
+                    angle: frame.headers[h + 3],
+                    alive: frame.headers[h + 4],
+                });
+            }
+            return result;
+        },
     };
 
     // --- Render loop (identical ECS pipeline as single-player) ---

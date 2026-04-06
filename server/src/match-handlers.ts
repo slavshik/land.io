@@ -18,7 +18,7 @@ var matchInit: nkruntime.MatchInitFunction = function (
         players: {},
         nextPlayerId: 1,
         tick: 0,
-        inputs: {},
+        inputQueues: {},
         snapshotAuthority: null,
         pendingJoiners: [],
     };
@@ -109,7 +109,7 @@ var matchLeave: nkruntime.MatchLeaveFunction = function (
         );
 
         delete s.players[p.userId];
-        delete s.inputs[p.userId];
+        delete s.inputQueues[p.userId];
 
         // Transfer snapshot authority
         if (s.snapshotAuthority === p.userId) {
@@ -139,23 +139,29 @@ var matchLoop: nkruntime.MatchLoopFunction = function (
     for (var i = 0; i < messages.length; i++) {
         var msg = messages[i];
 
-        if (msg.opCode === OP_INPUT) {
-            var rawBuf = (msg.data as unknown as Uint8Array).buffer as ArrayBuffer;
-            var input = decodeInput(rawBuf);
-            if (input && isValidAngle(input.angle)) {
-                s.inputs[msg.sender.userId] = input.angle;
-            } else {
-                logger.warn("Bad input from " + msg.sender.username);
+        if (msg.opCode === OP_INPUT_BATCH) {
+            var batchBuf = toArrayBuffer(msg.data);
+            if (!batchBuf) { continue; }
+            var batch = decodeInputBatch(batchBuf);
+            if (batch && batch.length > 0) {
+                if (!s.inputQueues[msg.sender.userId]) {
+                    s.inputQueues[msg.sender.userId] = [];
+                }
+                for (var b = 0; b < batch.length; b++) {
+                    if (isValidAngle(batch[b].angle)) {
+                        s.inputQueues[msg.sender.userId].push(batch[b]);
+                    }
+                }
             }
         } else if (msg.opCode === OP_SNAPSHOT_RESPONSE) {
-            if (s.pendingJoiners.length > 0) {
-                var snapshotData = (msg.data as unknown as Uint8Array).buffer as ArrayBuffer;
+            var snapshotBuf = toArrayBuffer(msg.data);
+            if (s.pendingJoiners.length > 0 && snapshotBuf) {
+                var snapshotData = snapshotBuf;
                 var snapshotMsg = encodeSnapshot(tick, snapshotData);
-                var snapshotBytes = new Uint8Array(snapshotMsg);
 
                 for (var j = 0; j < s.pendingJoiners.length; j++) {
                     dispatcher.broadcastMessage(
-                        OP_SNAPSHOT, snapshotBytes as unknown as string,
+                        OP_SNAPSHOT, snapshotMsg as unknown as string,
                         [s.pendingJoiners[j].presence], null, true
                     );
                     logger.info("Snapshot forwarded to late-joiner id " + s.pendingJoiners[j].playerId);
@@ -165,22 +171,23 @@ var matchLoop: nkruntime.MatchLoopFunction = function (
         }
     }
 
-    // Broadcast all inputs
-    var inputList: { id: number; angle: number }[] = [];
+    // Broadcast V2: per-player batched inputs (only players with queued inputs)
+    var playerInputs: { id: number; inputs: { tick: number; angle: number }[] }[] = [];
     var userIds = Object.keys(s.players);
     for (var i = 0; i < userIds.length; i++) {
         var userId = userIds[i];
-        var angle = s.inputs[userId];
-        if (angle !== undefined) {
-            inputList.push({ id: s.players[userId].id, angle: angle });
+        var queue = s.inputQueues[userId];
+        if (queue && queue.length > 0) {
+            playerInputs.push({ id: s.players[userId].id, inputs: queue });
+            s.inputQueues[userId] = []; // clear after broadcast
         }
     }
 
-    if (inputList.length > 0) {
-        var broadcastBuf = encodeInputsBroadcast(tick, inputList);
+    if (playerInputs.length > 0) {
+        var broadcastBuf = encodeInputsBroadcast(tick, playerInputs);
         dispatcher.broadcastMessage(
             OP_INPUTS_BROADCAST,
-            new Uint8Array(broadcastBuf) as unknown as string,
+            broadcastBuf as unknown as string,
             null, null, true
         );
     }

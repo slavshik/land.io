@@ -10,6 +10,7 @@ services:
 
   nakama:
     image: registry.heroiclabs.com/heroiclabs/nakama:3.24.2
+    platform: linux/amd64
     entrypoint:
       - "/bin/sh"
       - "-ecx"

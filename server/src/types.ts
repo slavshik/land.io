@@ -16,7 +16,8 @@ interface MatchState {
     players: { [userId: string]: PlayerEntry };
     nextPlayerId: number;
     tick: number;
-    inputs: { [userId: string]: number };
+    /** Per-player batched input queues. */
+    inputQueues: { [userId: string]: { tick: number; angle: number }[] };
     snapshotAuthority: string | null;
     pendingJoiners: PendingJoiner[];
 }

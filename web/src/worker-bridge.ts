@@ -1,7 +1,7 @@
 import type { GameParams } from "./url-params";
 import { P, PLAYER_HEADER } from "./frame-layout";
 import { emitCapture } from "./capture-events";
-import type { PlayerInput } from "./net/protocol";
+import type { PlayerInputBatch } from "./net/protocol";
 
 export interface FrameState {
     ready: boolean;
@@ -188,8 +188,8 @@ export function requestSnapshot(worker: Worker): Promise<string> {
 
 // ── Multiplayer bridge helpers ──────────────────────────────────────────
 
-export function sendNetInputs(worker: Worker, tick: number, inputs: PlayerInput[]) {
-    worker.postMessage({ type: "netInputs", tick, inputs });
+export function sendNetInputsV2(worker: Worker, tick: number, players: PlayerInputBatch[]) {
+    worker.postMessage({ type: "netInputsV2", tick, players });
 }
 
 export function sendNetAdvance(worker: Worker, toTick: number, sendFrame = true) {
@@ -200,15 +200,24 @@ export function sendNetPredict(worker: Worker, localId: number, angle: number | 
     worker.postMessage({ type: "netPredict", localId, angle, ticks });
 }
 
-export function sendNetSnapshot(worker: Worker, json: string) {
-    worker.postMessage({ type: "netSnapshot", json });
+export function sendNetSnapshot(
+    worker: Worker,
+    json: string,
+    playerList?: { id: number; name: string }[],
+    myNetworkId?: number,
+) {
+    worker.postMessage({ type: "netSnapshot", json, playerList, myNetworkId });
 }
 
-export function sendNetAddPlayer(worker: Worker): Promise<number> {
+export function sendNetAddPlayer(worker: Worker, playerId?: number): Promise<number> {
     return new Promise(resolve => {
         playerAddedResolve = resolve;
-        worker.postMessage({ type: "netAddPlayer" });
+        worker.postMessage({ type: "netAddPlayer", playerId });
     });
+}
+
+export function sendNetSetLocalPlayerId(worker: Worker, networkId: number) {
+    worker.postMessage({ type: "netSetLocalPlayerId", networkId });
 }
 
 export function sendNetRemovePlayer(worker: Worker, id: number) {

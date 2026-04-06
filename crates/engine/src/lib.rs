@@ -240,4 +240,20 @@ impl Game {
             self.engine.restore_from_snapshot(snap);
         }
     }
+
+    /// Get a player's current steering target angle by ID (1-based).
+    /// Returns 0.0 if the player doesn't exist.
+    pub fn get_player_angle(&self, player_id: u8) -> f32 {
+        self.engine.get_player_angle(player_id)
+    }
+
+    /// Convert a player into a bot (add AI). Used after snapshot restore.
+    pub fn make_player_bot(&mut self, player_id: u8) {
+        self.engine.make_player_bot(player_id);
+    }
+
+    /// Convert a player into a remote player (remove AI). Used after snapshot restore.
+    pub fn make_player_remote(&mut self, player_id: u8) {
+        self.engine.make_player_remote(player_id);
+    }
 }

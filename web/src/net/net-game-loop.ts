@@ -11,14 +11,15 @@
  */
 
 import type { NakamaClient, NakamaEvent } from "./nakama-client";
-import type { PlayerInput } from "./protocol";
+import type { PlayerInputBatch, TickInput } from "./protocol";
 import {
-    sendNetInputs,
+    sendNetInputsV2,
     sendNetAdvance,
     sendNetPredict,
     sendNetSnapshot,
     sendNetAddPlayer,
     sendNetRemovePlayer,
+    sendNetSetLocalPlayerId,
     requestNetSnapshot,
 } from "../worker-bridge";
 
@@ -39,7 +40,7 @@ interface CachedSnapshot {
 }
 
 interface TickInputs {
-    inputs: PlayerInput[];
+    players: PlayerInputBatch[];
 }
 
 export interface NetLoopCallbacks {
@@ -62,8 +63,14 @@ export class NetGameLoop {
     private running = false;
     private unsubscribe: (() => void) | null = null;
 
-    /** Per-tick confirmed input history. */
+    /** Player list from join_ack — needed to rebuild ID mappings after snapshot restore. */
+    private playerList: { id: number; name: string }[] = [];
+
+    /** Per-tick confirmed input history (batched per player). */
     private inputHistory: (TickInputs | null)[] = new Array(INPUT_BUFFER_SIZE).fill(null);
+
+    /** Buffered local inputs to send as a batch on next update(). */
+    private pendingInputs: TickInput[] = [];
 
     /** Snapshot cache for rollback. */
     private snapshotCache: CachedSnapshot[] = [];
@@ -96,20 +103,13 @@ export class NetGameLoop {
         this.unsubscribe = null;
     }
 
-    /** Last angle sent to server (avoid flooding same value). */
-    private lastSentAngle: number | null = null;
-    private lastSendTime = 0;
+    /** Tick counter for buffered inputs. */
+    private localInputTick = 0;
 
     setLocalInput(angle: number) {
         this.localAngle = angle;
-        // Throttle: send to server at most every 50ms (~20Hz, matches server tick rate)
-        const now = performance.now();
-        if (now - this.lastSendTime < 50) return;
-        // Skip if angle hasn't changed significantly
-        if (this.lastSentAngle !== null && Math.abs(angle - this.lastSentAngle) < 0.01) return;
-        this.lastSentAngle = angle;
-        this.lastSendTime = now;
-        this.client.sendInput(this.confirmedTick, angle);
+        // Buffer every input with a local tick number — flushed as a batch in update()
+        this.pendingInputs.push({ tick: this.localInputTick++, angle });
     }
 
     /** Notify that a frame was received from the worker. */
@@ -123,6 +123,12 @@ export class NetGameLoop {
      */
     update() {
         if (!this.running) return;
+
+        // Flush buffered local inputs to server as a batch
+        if (this.pendingInputs.length > 0) {
+            this.client.sendInputBatch(this.pendingInputs);
+            this.pendingInputs = [];
+        }
 
         // Calculate tick budget from elapsed wall-clock time
         const now = performance.now();
@@ -146,7 +152,7 @@ export class NetGameLoop {
                 const slot = t % INPUT_BUFFER_SIZE;
                 const data = this.inputHistory[slot];
                 if (data) {
-                    sendNetInputs(this.worker, t, data.inputs);
+                    sendNetInputsV2(this.worker, t, data.players);
                 }
             }
             sendNetAdvance(this.worker, this.confirmedTick, false);
@@ -174,7 +180,7 @@ export class NetGameLoop {
     private handleEvent(event: NakamaEvent) {
         switch (event.type) {
             case "inputs":
-                this.onInputsBroadcast(event.tick, event.inputs);
+                this.onInputsBroadcast(event.tick, event.players);
                 break;
             case "snapshot":
                 this.onSnapshot(event.json);
@@ -184,7 +190,7 @@ export class NetGameLoop {
                 break;
             case "player_joined":
                 if (event.id !== this.myId) {
-                    sendNetAddPlayer(this.worker);
+                    sendNetAddPlayer(this.worker, event.id);
                     this.callbacks.onPlayerJoined(event.id, event.name);
                 }
                 break;
@@ -198,18 +204,20 @@ export class NetGameLoop {
                 this.myId = event.data.your_id;
                 this.confirmedTick = event.data.tick;
                 this.lastAdvancedTick = event.data.tick;
+                this.playerList = event.data.players;
+                sendNetSetLocalPlayerId(this.worker, event.data.your_id);
                 for (const p of event.data.players) {
                     if (p.id !== this.myId) {
-                        sendNetAddPlayer(this.worker);
+                        sendNetAddPlayer(this.worker, p.id);
                     }
                 }
                 break;
         }
     }
 
-    private onInputsBroadcast(serverTick: number, inputs: PlayerInput[]) {
+    private onInputsBroadcast(serverTick: number, players: PlayerInputBatch[]) {
         const slot = serverTick % INPUT_BUFFER_SIZE;
-        this.inputHistory[slot] = { inputs };
+        this.inputHistory[slot] = { players };
 
         if (serverTick > this.confirmedTick) {
             this.confirmedTick = serverTick;
@@ -217,7 +225,7 @@ export class NetGameLoop {
     }
 
     private onSnapshot(json: string) {
-        sendNetSnapshot(this.worker, json);
+        sendNetSnapshot(this.worker, json, this.playerList, this.myId);
         this.snapshotCache = [];
     }
 
