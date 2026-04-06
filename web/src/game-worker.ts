@@ -98,7 +98,7 @@ function buildAndSendFrame() {
     const pLen = game.players_len();
 
     if (pLen === 0) {
-        self.postMessage({ type: "frame", alive, dt: 0, pCount: 0 });
+        self.postMessage({ type: "frame", alive, dt: 0, pCount: 0, localPlayerId: localBotEngineId ?? 1 });
         return;
     }
 
@@ -192,6 +192,7 @@ function buildAndSendFrame() {
             alive,
             dt: 0,
             pCount,
+            localPlayerId: localBotEngineId ?? 1,
             headers: headerBuf,
             trails: trailSlice,
             zones: zoneSlice,

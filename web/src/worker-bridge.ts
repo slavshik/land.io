@@ -8,6 +8,8 @@ export interface FrameState {
     tickInFlight: boolean;
     alive: boolean;
     pCount: number;
+    /** Engine ID of the local player (from worker, updated each frame). */
+    localPlayerId: number;
     headers: Float32Array | null;
     trails: Float32Array | null;
     grooves: Float32Array | null;
@@ -21,6 +23,7 @@ export function createFrameState(): FrameState {
         tickInFlight: false,
         alive: true,
         pCount: 0,
+        localPlayerId: 1,
         headers: null,
         trails: null,
         grooves: null,
@@ -41,6 +44,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             if (frameReceivedCallback) frameReceivedCallback();
             frame.alive = msg.alive;
             frame.pCount = msg.pCount;
+            if (msg.localPlayerId != null) frame.localPlayerId = msg.localPlayerId;
             frame.headers = msg.headers ?? null;
             frame.trails = msg.trails ?? null;
             frame.grooves = msg.grooves ?? null;

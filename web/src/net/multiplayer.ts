@@ -29,6 +29,7 @@ import {
     setFrameReceivedCallback,
 } from "../worker-bridge";
 import { gamePaused } from "../game-pause";
+import type { FpsMeter as FpsMeterType } from "../debug/fps-meter";
 import { NakamaClient } from "./nakama-client";
 import { NetGameLoop } from "./net-game-loop";
 
@@ -45,17 +46,10 @@ export async function startMultiplayerMode(
 
     attachWorkerHandlers(worker, frame);
 
-    // Track bot player ID if in bot mode
-    let botPlayerId = 0;
+    // Forward bot AI inputs to the net loop
     worker.addEventListener("message", (e: MessageEvent) => {
-        if (e.data.type === "botPlayer") {
-            botPlayerId = e.data.id;
-            console.log(`[MP] Bot player ID: ${botPlayerId}`);
-            return;
-        }
         if (e.data.type === "botInput") {
             netLoop.setLocalInput(e.data.angle);
-            return;
         }
     });
 
@@ -120,14 +114,9 @@ export async function startMultiplayerMode(
             await client.joinMatch(gameParams.matchId);
             console.log(`[MP] joinMatch(existing) ok: ${gameParams.matchId}`);
         } else {
-            console.log("[MP] joinMatch(create) start");
+            console.log("[MP] joinMatch(open field) start");
             const matchId = await client.joinMatch();
-            console.log(`[MP] joinMatch(create) ok: ${matchId}`);
-            const url = new URL(window.location.href);
-            url.searchParams.set("matchId", matchId);
-            history.replaceState(null, "", url.toString());
-            console.log(`[MP] Match created: ${matchId}`);
-            console.log(`[MP] Share URL: ${url.toString()}`);
+            console.log(`[MP] joinMatch(open field) ok: ${matchId}`);
         }
 
         if (gameParams.botMode) {
@@ -144,13 +133,10 @@ export async function startMultiplayerMode(
         return;
     }
 
-    // localPlayerId is dynamic — join_ack arrives after joinMatch resolves
-    const getLocalPlayerId = () => botPlayerId || client.myPlayerId || 1;
-
     // --- Debug hooks for testing (always exposed for Playwright) ---
     (window as any).__mp = {
         get matchId() { return (client as any).matchId; },
-        get myId() { return getLocalPlayerId(); },
+        get myId() { return frame.localPlayerId; },
         get networkId() { return client.myPlayerId; },
         playerCount: () => frame.pCount,
         get connected() { return client.connected; },
@@ -170,6 +156,14 @@ export async function startMultiplayerMode(
             return result;
         },
     };
+
+    // --- DEV-only: fps meter ---
+    let fpsMeter: FpsMeterType | null = null;
+    if (import.meta.env.DEV) {
+        const { FpsMeter } = await import("../debug/fps-meter");
+        fpsMeter = new FpsMeter();
+        gamePaused.subscribe(paused => fpsMeter?.setVisible(!paused));
+    }
 
     // --- Render loop ---
     const timer = new THREE.Timer();
@@ -193,11 +187,14 @@ export async function startMultiplayerMode(
 
         if (!frame.ready || !frame.headers) {
             renderer.render(followCam.camera);
+            if (import.meta.env.DEV) fpsMeter?.tick();
             return;
         }
 
+        if (import.meta.env.DEV) fpsMeter?.mark("update");
+
         // ── ECS pipeline ─────────────────────────────────────────
-        const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount, getLocalPlayerId(), scene);
+        const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount, frame.localPlayerId, scene);
         wasmSyncSystem(frame.headers, frame.pCount, eidByIndex);
         trailSyncSystem(world, frame.headers, frame.pCount, eidByIndex, frame.trails, frame.grooves);
         zoneSyncSystem(world, eidByIndex, frame.pendingZones, frame.headers, frame.pCount);
@@ -206,6 +203,8 @@ export async function startMultiplayerMode(
         cubeRenderSystem(world, scene);
         trailRenderSystem(world, scene);
         zoneRenderSystem(world, scene);
+
+        if (import.meta.env.DEV) fpsMeter?.measure("update");
 
         if (frame.pendingGridData) {
             renderer.updateZoneGrid(frame.pendingGridData);
@@ -217,7 +216,10 @@ export async function startMultiplayerMode(
             followCam.update(new THREE.Vector3(camTarget.x, 0, camTarget.y));
         }
 
+        if (import.meta.env.DEV) fpsMeter?.mark("render");
         renderer.render(followCam.camera);
+        if (import.meta.env.DEV) fpsMeter?.measure("render");
+        if (import.meta.env.DEV) fpsMeter?.tick();
     }
 
     loop();
