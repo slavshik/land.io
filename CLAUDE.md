@@ -1,222 +1,114 @@
-# CLAUDE.md — Paper.io Project Guide
+# CLAUDE.md
 
-## What is this?
-Paper.io-style territorial conquest game. Rust WASM core handles all game logic, JS/TS handles rendering only.
-
-## Architecture
-- **Rust (WASM):** ALL game logic — grid, trails, zones, collisions, AI, physics
-- **TypeScript:** Canvas2D renderer, input, UI, audio, platform SDKs
-- **Zero-copy bridge:** Rust writes to flat arrays in WASM linear memory, JS reads via typed array views
-
-See `docs/ARCHITECTURE.md` for detailed diagrams and data flow.
-
-## Project Structure
-```
-paper-io/
-├── Cargo.toml                 # Rust workspace root
-├── crates/engine/             # Game engine (Rust → WASM)
-│   ├── src/
-│   │   ├── lib.rs             # wasm-bindgen exports
-│   │   ├── engine.rs          # GameEngine, tick loop
-│   │   ├── grid.rs            # NxN grid, cell queries
-│   │   ├── trail.rs           # Per-player trail tracking
-│   │   ├── zone.rs            # Territory polygons, union/cut
-│   │   ├── collision.rs       # All collision detection
-│   │   ├── geometry.rs        # Math: intersections, point-in-polygon, area
-│   │   ├── bot.rs             # AI state machines
-│   │   ├── player.rs          # Player state
-│   │   └── render_buffer.rs   # Shared memory for JS renderer
-│   └── Cargo.toml
-├── web/                       # Frontend
-│   ├── src/
-│   │   ├── main.ts            # Entry, game loop (rAF)
-│   │   ├── renderer.ts        # Canvas2D — reads WASM buffer, draws
-│   │   ├── input.ts           # Keyboard + touch → direction
-│   │   ├── camera.ts          # Follow cam, viewport
-│   │   └── ui/                # Menu, HUD, game over (DOM)
-│   ├── index.html
-│   └── vite.config.ts
-├── server/                    # Multiplayer server (Phase 2)
-├── docs/
-│   ├── ARCHITECTURE.md        # Detailed system design
-│   ├── DECISIONS.md           # Append-only decision log ← READ THIS
-│   └── STATUS.md              # Current progress, next tasks
-└── CLAUDE.md                  # You are here
-```
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Build Commands
+
 ```bash
-# Build WASM (from repo root)
-cd crates/engine && wasm-pack build --target web --out-dir pkg && cd ../..
+# WASM engine (from repo root)
+cd crates/engine && wasm-pack build --target web --out-dir pkg
 
-# Dev server (from web/)
-cd web && npx vite
+# Web frontend (from web/)
+cd web
+bun run dev          # Vite dev server (0.0.0.0)
+bun run build        # Production build
+bun run start        # Build WASM + start dev server
+bun run wasm         # Rebuild WASM only
+bun run lint         # ESLint
+bun run format       # Prettier
 
-# Build for production
-cd web && npx vite build
+# Server (from server/)
+cd server
+bunx tsc             # Compile TS → build/index.js
+docker compose up -d # Start Nakama + CockroachDB (docker-compose.yml at repo root)
+docker compose restart nakama  # Reload after server code changes
+
+# Tests (from web/)
+bun test                          # All Playwright tests
+bun run test:e2e                  # E2E only
+bun run test:perf                 # Performance benchmarks
+NAKAMA=1 bun test                 # Include multiplayer tests (requires running server)
+NAKAMA=1 bunx playwright test tests/e2e/multiplayer-bot-sync.spec.ts  # Single test
 ```
+
+## Architecture
+
+Paper.io territorial conquest game. Three layers:
+
+**Rust WASM** (`crates/engine/`) — ALL game logic: grid, trails, zones, collisions, bot AI, physics. Deterministic 60Hz fixed timestep. Exposes flat f32/u8 arrays via pointers for zero-copy JS reads.
+
+**Web Worker** (`web/src/game-worker.ts`) — Runs WASM, builds frame data (player headers + trail/zone/groove buffers), transfers to main thread via Transferable ArrayBuffers. Handles both single-player ticks and multiplayer lockstep advance/predict.
+
+**Main Thread** (`web/src/main.ts`) — Three.js rendering, ECS sync pipeline (bitecs), input handling (`src/input/`), UI (Preact). Three game modes routed from entry point:
+- Single-player: direct worker tick loop
+- Multiplayer: `src/net/multiplayer.ts` — Nakama WebSocket + lockstep
+- Snapshot: `src/snapshot-mode.ts` — JSON state render (debug)
+
+### Frame Pipeline (every rAF)
+
+1. Input → angle sent to worker (or buffered for network)
+2. Worker: `apply_input()` + `tick_fixed()` in WASM
+3. Worker extracts frame: 13-float headers per player + trail/zone/groove Float32Arrays
+4. Main thread ECS sync: `entitySync → wasmSync → trailSync → zoneSync → deathDetection`
+5. Render systems: `cubeRender → trailRender → zoneRender`
+
+### Multiplayer Data Flow
+
+```
+Client input → buffer per-tick angles → OP_INPUT_BATCH to server (batched 60Hz)
+Server (Nakama 20Hz) → collects per-player queues → OP_INPUTS_BROADCAST to all
+Remote client → queues inputs per player → pops one per sim tick in netAdvance
+```
+
+Deterministic lockstep: all clients run same WASM engine with same inputs. Client prediction runs 1-6 ticks ahead with local input. Late-joiners receive snapshot from authority player.
+
+### Key ID Mapping (Multiplayer)
+
+- Network IDs: assigned by server incrementally (1, 2, 3...)
+- Engine IDs: assigned locally by WASM (1-based)
+- `networkToEnginePlayerId` Map in worker translates between them
+- After snapshot restore, mappings are rebuilt from join_ack player list
 
 ## Conventions
 
 ### Rust
-- No `unwrap()` in game loop — use `Option`/`Result` properly
-- All public API via `wasm-bindgen` in `lib.rs` only (single entry point)
-- Internal modules use plain Rust (no wasm-bindgen annotations)
-- Flat arrays for JS communication (no serde, no JSON) — performance matters
-- Keep allocations out of hot path (tick loop). Pre-allocate buffers.
-- `f32` for coordinates (not f64) — WASM is 32-bit optimized
+- No `unwrap()` in game loop — use `Option`/`Result`
+- All public API via `wasm-bindgen` in `lib.rs` only
+- `f32` for coordinates. Flat arrays for JS communication (no serde/JSON in hot path)
+- Keep allocations out of tick loop. Pre-allocate buffers.
+- ECS: hecs crate. Components: Transform, Steering, PlayerState, Trail, Zone + markers (HumanPlayer, BotPlayer, BotAI)
 
 ### TypeScript
-- No game logic in JS. If it computes, it belongs in Rust.
+- No game logic in JS — if it computes, it belongs in Rust
 - Renderer reads WASM memory via `new Float32Array(memory.buffer, ptr, len)`
-- Input sends direction enum to WASM: `engine.set_direction(id, dir)`
-- UI is plain DOM or Preact — no heavy frameworks
+- UI: Preact + HTML overlay. Updates on events, NOT every frame.
+- Signals (`@preact/signals`) for reactive state (joystick direction, game pause)
+- ECS: bitecs library for render-side entity management
 
-### General
-- Mobile-first. Test on phone early.
-- Target: 60fps on budget Android, <500KB WASM + <200KB JS
-- Every decision goes in `docs/DECISIONS.md` with date and rationale
+### Multiplayer Protocol (Binary)
+- `OP_INPUT_BATCH (0x04)`: client→server `[count:u8, (tick:u32LE, angle:f32LE)...]`
+- `OP_INPUTS_BROADCAST (0x05)`: server→clients `[tick:u32LE, pCount:u8, (pid:u8, iCount:u8, (tick:u32LE, angle:f32LE)...)...]`
+- `OP_SNAPSHOT (0x03)`: server→client `[tick:u32LE, json_bytes...]`
+- JSON opcodes 12-15: events, join_ack, snapshot request/response
 
-## Key Algorithms (Reference)
+## Server
 
-### Territory Capture
-When a player's trail reconnects with their zone:
-1. Detect closure (trail endpoint enters own zone cells)
-2. Union polygon: merge trail loop into zone boundary polygon
-3. Flood-fill: update grid cell ownership
-4. Cut: subtract captured area from other players' zones
+Nakama 3.24.2 via Docker (`docker-compose.yml` at repo root). Server code in `server/src/` (index, match-handlers, opcodes, protocol, rpc, types) compiles to single `build/index.js` (goja JS runtime requires `outFile`). CockroachDB for persistence. Server is a thin relay — no physics, just validates angles and broadcasts input queues.
 
-### Collision Priority
-Per tick, in order:
-1. Head-on collisions (both die if both have trails)
-2. Trail collisions (crosser kills trail owner)
-3. Self-intersection (player dies)
-4. Closure check (territory capture)
+**Nakama goja quirk:** `dispatcher.broadcastMessage` data must be `ArrayBuffer` or `string`, not `Uint8Array`. Use `toArrayBuffer()` helper for `msg.data`.
 
-### Grid Cell System
-- Grid is `NxN` flat `u8` array (owner_id per cell)
-- Cells track: which zones overlap, which trails pass through
-- Line rasterization (DDA) to find cells along a trail segment
-- Enables O(1) spatial queries instead of checking all trails
+## Testing
 
-## Reference: Old Codebase
-The previous implementation is at `../paper-io-legacy/` (BabylonJS 3D + TypeScript + inversify).
-Key files to reference when porting logic:
-- `source/src/game/model/PGrid.ts` — grid + cell queries
-- `source/src/game/model/PCell.ts` — cell collision checks
-- `source/src/game/model/PZone.ts` — territory polygon ops
-- `source/src/game/model/PTrail.ts` — trail waypoints
-- `source/src/utils/Geometry.ts` — all math functions
-- `source/src/game/character/components/movement/ai/` — bot AI
+Playwright E2E with Chromium. Tests use `window.__mp` debug API exposed in multiplayer mode:
+- `__mp.matchId`, `__mp.myId`, `__mp.networkId`, `__mp.connected`
+- `__mp.playerCount()`, `__mp.getPlayerPositions()`
 
-## Decision Log Pointer
-See `docs/DECISIONS.md` for all architectural choices. **Always append** when making a significant decision.
+Multiplayer tests require `NAKAMA=1` env var and running Nakama server. Tests use separate browser contexts for multi-player scenarios.
 
-## Communication
-This project has a knowledge bridge:
-- **This file (CLAUDE.md):** Your primary context. Keep it updated.
-- **docs/DECISIONS.md:** Append-only. Write here when you make choices.
-- **docs/STATUS.md:** Update when completing tasks or hitting blockers.
-- An external agent (Bunny) reads these files and syncs to Notion for the human.
+## Decision Log
+
+See `docs/DECISIONS.md` for all architectural choices. Always append when making a significant decision.
 
 ## Old Codebase Reference
 
-The original Paper.io implementation lives at:
-- **GitHub:** https://github.com/slavshik/flime-paper-io
-- **Local clone:** `../paper-io-legacy/` (relative to repo root, in the workspace)
-
-**When to reference it:**
-- Before implementing any game logic module, check the corresponding old file for battle-tested algorithms
-- The geometry/math utils are especially valuable — they handle edge cases discovered in production
-- Bot AI patterns (expand/return/hunt) are proven and should be ported, not reinvented
-
-**Key files to study:**
-| New module | Old reference | What to look for |
-|-----------|---------------|-----------------|
-| `grid.rs` | `src/game/model/PGrid.ts` | Cell line rasterization, spawn logic |
-| `collision.rs` | `src/game/model/PCell.ts` | Head-on, trail, closure detection |
-| `zone.rs` | `src/game/model/PZone.ts` | Polygon union/cut, cell tracking |
-| `trail.rs` | `src/game/model/PTrail.ts` | Waypoint optimization, cell ranges |
-| `geometry.rs` | `src/utils/Geometry.ts` | ALL math — intersections, point-in-polygon, area |
-| `bot.rs` | `src/game/character/components/movement/ai/` | State machines, pathfinding integration |
-
-**Rule:** Don't blindly port — the old code is BabylonJS 3D with inversify DI. Extract the *algorithms*, not the framework glue.
-
-## Data Model — 2D Foundation
-
-**Everything in Rust is 2D.** The grid is the foundation. Three.js reads 2D data and projects to 3D — game logic never touches 3D.
-
-### Grid
-- NxN flat `u8[]` array, owner_id per cell (0=free)
-- The grid IS the game world — all spatial queries go through it
-- Each cell tracks: zone ownership, trail segments passing through
-
-### Player
-- `(x: f32, y: f32)` — 2D position
-- `dir: Direction` (Up/Down/Left/Right), `speed: f32`, `alive: bool`
-
-### Trail
-- `points: Vec<(f32, f32)>` — ordered 2D waypoints
-- **Trails have WIDTH** — not just a line, but a thick path
-  - Width matters for collision detection (thick line intersection)
-  - Width matters for bot AI raycasting (visibility checks against rectangular segments)
-- Tracked per-cell: each cell stores `startIdx..endIdx` ranges into the points array
-- Collinear optimization: merge segments going the same direction
-
-### Zone (Territory)
-- `boundary: Vec<(f32, f32)>` — 2D polygon outline
-- `cells: HashSet<u32>` — which grid cells are inside
-- `area: f32` — shoelace formula
-
-### Bot AI Raycasting
-- Bots cast rays in 2D to detect obstacles (trails, zone boundaries, map edge)
-- Rays intersect with **thick** trail segments (rectangles, not thin lines)
-- Used for: evasion, pathfinding, attack decisions
-
-### 2D → 3D Mapping (JS only)
-| Rust 2D | Three.js 3D |
-|---------|-------------|
-| `grid cell (i, j)` | colored plane at `(i, 0, j)` |
-| `player (x, y)` | cube at `(x, 0.5, y)` |
-| `trail (x, y) + width` | ribbon/tube mesh at `(x, h, y)` |
-| `zone polygon [(x,y)]` | flat mesh at `Y ≈ 0` |
-
-### Shared Memory (WASM → JS, zero-copy)
-All data is 2D — `(x, y)` pairs as `f32`. JS creates `Float32Array` views directly into WASM linear memory. Three.js `BufferAttribute` can reference these views.
-
-⚠️ If WASM memory grows, typed array views invalidate — recreate views after grow or pre-allocate enough at init.
-
-## UI Layer — Preact + HTML Overlay
-
-**Framework:** Preact (3KB gzip, React API compatible)
-**Approach:** HTML overlay on top of Three.js canvas. UI updates only on events, NOT every frame.
-
-### Screen Stack (all position:fixed over canvas)
-- **MainMenu** — play button, name input, settings
-- **HUD** — leaderboard, kill feed, timer, ping (pointer-events:none)
-- **GameOver** — stats, restart, share
-- **Overlay** — countdown, kill notifications
-- **Joystick** — touch input (separate, pointer-events:auto)
-
-### Game State ↔ UI Bridge: Event Bus
-
-Game loop and UI are decoupled via `GameEvents` (extends EventTarget):
-
-1. WASM `tick()` writes events to `events[]` buffer in shared memory
-2. JS game loop reads events each frame via typed array view
-3. UI-relevant events dispatched to `GameEvents` bus
-4. Preact components subscribe via `useGameEvent()` hook — rerender only when relevant event fires
-
-**Event types from WASM:** kill, capture, game_over, player_joined, player_left
-
-### Scores
-- Read from WASM `scores_ptr()` on a throttled interval (~500ms), not every frame
-- `useScores()` hook copies the data for Preact state
-
-### Key Rule
-- Preact NEVER reads WASM memory directly in render. Always through hooks that throttle/debounce.
-- Game loop NEVER triggers Preact rerenders on every frame.
-- Events flow one way: WASM → game loop → EventBus → Preact
-
-## Worker Thread Strategy
-WASM `tick()` runs on **main thread** for Phase 0-1. When tick becomes heavy (multiplayer, many bots), move to Web Worker with SharedArrayBuffer. Architecture already supports this — flat buffers translate directly. Note: SharedArrayBuffer requires Cross-Origin-Isolation headers (COOP/COEP), verify platform support (Yandex Games, FB Instant) before migrating.
+Legacy implementation at `../paper-io-legacy/` (BabylonJS 3D + inversify DI). Reference for battle-tested algorithms (geometry, zone ops, bot AI), but don't port the framework glue.

@@ -23,12 +23,14 @@ let mode: "single" | "multiplayer" = "single";
 
 /** Latest confirmed input per network player (JS-side, bypasses Rust tick-indexed buffer). */
 const latestInputs = new Map<number, number>();
-/** Per-player input queues (V2 batched protocol). Each queue is ordered by tick. */
+/** Per-player input queues (batched protocol). Each queue is ordered by tick. */
 const inputQueues = new Map<number, { tick: number; angle: number }[]>();
 /** Map server/network player IDs to engine-local player IDs. */
 const networkToEnginePlayerId = new Map<number, number>();
 /** Exact engine-local ID for the multiplayer bot-controlled local player. */
 let localBotEngineId: number | null = null;
+/** Last sim tick for which a botInput was emitted (dedup between advance/predict). */
+let lastBotInputTick = -1;
 
 // Pre-allocated buffers to avoid GC
 let trailBuf: Float32Array;
@@ -181,7 +183,7 @@ function buildAndSendFrame() {
         const gPtr = game.grid_cells_ptr();
         const gLen = game.grid_cells_len();
         gridSlice = new Uint8Array(memory.buffer, gPtr, gLen).slice();
-        transferables.push(gridSlice.buffer);
+        transferables.push(gridSlice.buffer as ArrayBuffer);
     }
 
     self.postMessage(
@@ -261,8 +263,8 @@ self.addEventListener("message", (e: MessageEvent) => {
             break;
         }
 
-        case "netInputsV2": {
-            // V2 batched: append per-player input sequences to queues
+        case "netInputs": {
+            // Batched: append per-player input sequences to queues
             if (!game) break;
             const players: { playerId: number; inputs: { tick: number; angle: number }[] }[] = msg.players;
             for (const p of players) {
@@ -287,7 +289,7 @@ self.addEventListener("message", (e: MessageEvent) => {
             if (!game) break;
             const toTick: number = msg.toTick;
             while (game.sim_tick() < toTick) {
-                // V2: pop one input per player from their queue each tick
+                // Pop one input per player from their queue each tick
                 for (const [networkPid, queue] of inputQueues) {
                     if (queue.length > 0) {
                         const inp = queue.shift()!;
@@ -295,13 +297,16 @@ self.addEventListener("message", (e: MessageEvent) => {
                         game.apply_input(enginePid, inp.angle);
                         latestInputs.set(networkPid, inp.angle);
                     }
-                    // If queue empty, don't call apply_input — player keeps current heading
-                    // (or stays idle if they never sent input)
                 }
                 game.tick_fixed();
+                // Emit bot input from confirmed ticks (authoritative)
                 if (runtimeParams?.multiplayer && runtimeParams?.botMode && localBotEngineId != null) {
-                    const angle = game.get_player_angle(localBotEngineId);
-                    self.postMessage({ type: "botInput", angle, tick: game.sim_tick() });
+                    const t = game.sim_tick();
+                    if (t > lastBotInputTick) {
+                        lastBotInputTick = t;
+                        const angle = game.get_player_angle(localBotEngineId);
+                        self.postMessage({ type: "botInput", angle, tick: t });
+                    }
                 }
             }
             if (msg.sendFrame !== false) {
@@ -326,9 +331,15 @@ self.addEventListener("message", (e: MessageEvent) => {
                     game.apply_input(msg.localId, msg.angle);
                 }
                 game.tick_fixed();
+                // Only emit bot input from prediction if no confirmed advance has happened yet
+                // (bootstrap: need prediction to kick-start the input→server→broadcast loop)
                 if (runtimeParams?.multiplayer && runtimeParams?.botMode && localBotEngineId != null) {
-                    const angle = game.get_player_angle(localBotEngineId);
-                    self.postMessage({ type: "botInput", angle, tick: game.sim_tick() });
+                    const t = game.sim_tick();
+                    if (t > lastBotInputTick) {
+                        lastBotInputTick = t;
+                        const angle = game.get_player_angle(localBotEngineId);
+                        self.postMessage({ type: "botInput", angle, tick: t });
+                    }
                 }
             }
             buildAndSendFrame();
@@ -415,6 +426,7 @@ self.addEventListener("message", (e: MessageEvent) => {
             if (typeof networkId === "number") {
                 networkToEnginePlayerId.delete(networkId);
                 latestInputs.delete(networkId);
+                inputQueues.delete(networkId);
             }
             game.remove_player(engineId);
             break;

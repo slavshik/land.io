@@ -13,7 +13,7 @@
 import type { NakamaClient, NakamaEvent } from "./nakama-client";
 import type { PlayerInputBatch, TickInput } from "./protocol";
 import {
-    sendNetInputsV2,
+    sendNetInputs,
     sendNetAdvance,
     sendNetPredict,
     sendNetSnapshot,
@@ -72,6 +72,10 @@ export class NetGameLoop {
     /** Buffered local inputs to send as a batch on next update(). */
     private pendingInputs: TickInput[] = [];
 
+    /** Throttle: only flush input batches at server tick rate (~20Hz). */
+    private lastFlushTime = 0;
+    private static readonly FLUSH_INTERVAL_MS = 50; // 20Hz, matches server tick rate
+
     /** Snapshot cache for rollback. */
     private snapshotCache: CachedSnapshot[] = [];
     private readonly maxSnapshots = 12;
@@ -124,14 +128,15 @@ export class NetGameLoop {
     update() {
         if (!this.running) return;
 
-        // Flush buffered local inputs to server as a batch
-        if (this.pendingInputs.length > 0) {
+        // Flush buffered local inputs to server as a batch (throttled to ~20Hz)
+        const now = performance.now();
+        if (this.pendingInputs.length > 0 && now - this.lastFlushTime >= NetGameLoop.FLUSH_INTERVAL_MS) {
+            this.lastFlushTime = now;
             this.client.sendInputBatch(this.pendingInputs);
             this.pendingInputs = [];
         }
 
         // Calculate tick budget from elapsed wall-clock time
-        const now = performance.now();
         const elapsed = Math.min(now - this.lastTime, 50); // cap at 50ms to avoid spiral
         this.lastTime = now;
         this.accumulator += elapsed;
@@ -152,7 +157,7 @@ export class NetGameLoop {
                 const slot = t % INPUT_BUFFER_SIZE;
                 const data = this.inputHistory[slot];
                 if (data) {
-                    sendNetInputsV2(this.worker, t, data.players);
+                    sendNetInputs(this.worker, t, data.players);
                 }
             }
             sendNetAdvance(this.worker, this.confirmedTick, false);

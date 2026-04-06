@@ -1,4 +1,4 @@
-import {Joystick} from "./joystick";
+import {Joystick} from "../input/joystick";
 import {DeathSkulls} from "./death-skulls";
 import {BugReportButton} from "./bug-report-button";
 

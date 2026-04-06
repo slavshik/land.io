@@ -89,20 +89,22 @@ test.describe("Multiplayer", () => {
             { timeout: 10_000 }
         );
 
-        // They should have different player IDs
-        const id1 = await getMyId(page1);
-        const id2 = await getMyId(page2);
-        expect(id1).not.toEqual(id2);
+        // They should have different network IDs
+        const nid1 = await page1.evaluate(() => (window as any).__mp?.networkId ?? 0);
+        const nid2 = await page2.evaluate(() => (window as any).__mp?.networkId ?? 0);
+        expect(nid1).toBeGreaterThan(0);
+        expect(nid2).toBeGreaterThan(0);
+        expect(nid1).not.toEqual(nid2);
 
         await ctx1.close();
         await ctx2.close();
     });
 
-    test.skip("player disconnect is handled", async ({ browser }) => {
+    test("player disconnect is handled", async ({ browser }) => {
         // Player 1 creates a match
         const ctx1 = await browser.newContext();
         const page1 = await ctx1.newPage();
-        await page1.goto("/?mp");
+        await page1.goto("/?mp&bot");
         await waitForMp(page1);
 
         const matchId = await getMatchId(page1);
@@ -125,13 +127,15 @@ test.describe("Multiplayer", () => {
         // Player 2 disconnects
         await ctx2.close();
 
-        // Wait for leave event to propagate
-        await page1.waitForTimeout(3000);
+        // Player count should drop back to 1
+        await page1.waitForFunction(
+            () => (window as any).__mp?.playerCount() === 1,
+            { timeout: 10_000 }
+        );
 
-        // Player 1 should still be running with no page errors (crashes)
+        // Player 1 should still be running with no page errors
         expect(errors).toEqual([]);
 
-        // Canvas should still exist (not crashed)
         const canvas = page1.locator("canvas#game");
         await expect(canvas).toBeVisible();
 

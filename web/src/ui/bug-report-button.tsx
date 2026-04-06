@@ -1,7 +1,7 @@
 import { signal } from "@preact/signals";
 import { useRef, useEffect } from "preact/hooks";
-import { captureReport, sendBugReport } from "../bug-report";
-import type { CapturedReport } from "../bug-report";
+import { captureReport, sendBugReport } from "../debug/bug-report";
+import type { CapturedReport } from "../debug/bug-report";
 import { gamePaused } from "../game-pause";
 import styles from "./bug-report-button.module.css";
 

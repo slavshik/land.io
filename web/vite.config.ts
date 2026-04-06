@@ -19,6 +19,16 @@ export default defineConfig({
     fs: {
       allow: [path.resolve(__dirname, "..")],
     },
+    proxy: {
+      "/v2": {
+        target: "http://localhost:7350",
+        changeOrigin: true,
+      },
+      "/ws": {
+        target: "ws://localhost:7350",
+        ws: true,
+      },
+    },
   },
   build: {
     target: "esnext",

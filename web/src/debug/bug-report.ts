@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/browser";
-import { requestSnapshot } from "./worker-bridge";
+import { requestSnapshot } from "../worker-bridge";
 
 export interface BugReportDeps {
     canvas: HTMLCanvasElement;

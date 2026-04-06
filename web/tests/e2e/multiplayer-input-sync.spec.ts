@@ -103,14 +103,12 @@ test.describe("Multiplayer Input Sync", () => {
         expect(sends1.length).toBeGreaterThan(0);
         expect(sends2.length).toBeGreaterThan(0);
 
-        // Each client should follow its own player (different engine IDs)
-        // Wait for snapshot restore to complete (updates botPlayerId on late-joiner)
-        await page2.waitForTimeout(1000);
-        const myId1 = await page1.evaluate(() => (window as any).__mp?.myId ?? 0);
-        const myId2 = await page2.evaluate(() => (window as any).__mp?.myId ?? 0);
-        expect(myId1).toBeGreaterThan(0);
-        expect(myId2).toBeGreaterThan(0);
-        expect(myId1).not.toEqual(myId2);
+        // Each client should have a different network ID
+        const nid1 = await page1.evaluate(() => (window as any).__mp?.networkId ?? 0);
+        const nid2 = await page2.evaluate(() => (window as any).__mp?.networkId ?? 0);
+        expect(nid1).toBeGreaterThan(0);
+        expect(nid2).toBeGreaterThan(0);
+        expect(nid1).not.toEqual(nid2);
 
         // No page errors
         expect(errors1).toEqual([]);
