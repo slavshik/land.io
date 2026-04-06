@@ -20,7 +20,6 @@ import {
     type PlayerInputBatch,
     type TickInput,
     type JoinAckMessage,
-    type ControlEvent,
 } from "./protocol";
 
 export interface NakamaConfig {

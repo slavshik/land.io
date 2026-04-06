@@ -54,7 +54,7 @@ export class FpsMeter {
         document.body.appendChild(this.el);
     }
 
-    tick() {
+    public tick() {
         const now = performance.now();
         this.frameCount++;
 
@@ -110,7 +110,11 @@ export class FpsMeter {
         for (let i = 0; i < frames.length; i++) {
             const x = i * w;
             const y = canvas.height - (frames[i] / max) * canvas.height;
-            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            if (i === 0) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
         }
         ctx.strokeStyle = '#0f0';
         ctx.lineWidth = 1;
@@ -158,12 +162,12 @@ export class FpsMeter {
     }
 
     /** Start timing a named section */
-    mark(name: string) {
+    public mark(name: string) {
         this.marks.set(name, performance.now());
     }
 
     /** End timing a named section */
-    measure(name: string) {
+    public measure(name: string) {
         const start = this.marks.get(name);
         if (start === undefined) return;
         const elapsed = performance.now() - start;
@@ -179,11 +183,11 @@ export class FpsMeter {
         return arr.reduce((a, b) => a + b, 0) / arr.length;
     }
 
-    setVisible(visible: boolean) {
+    public setVisible(visible: boolean) {
         this.el.style.display = visible ? '' : 'none';
     }
 
-    destroy() {
+    public destroy() {
         this.el.remove();
     }
 }
