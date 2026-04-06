@@ -175,7 +175,6 @@ function computeGroove(
                 // Exiting: end run with helper + intersection
                 if (!inRun) {
                     if (out.length > 0) out.push(NaN, NaN);
-                    inRun = true;
                     const sx = ax + (bx - ax) * prevT;
                     const sy = ay + (by - ay) * prevT;
                     out.push(sx, sy);

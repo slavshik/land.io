@@ -17,7 +17,7 @@ import {
     getCameraTargetPosition,
 } from "./ecs";
 import type { FpsMeter as FpsMeterType } from "./debug/fps-meter";
-import { GameParams, parseGameParams } from "./url-params";
+import { parseGameParams } from "./url-params";
 import { createFrameState, attachWorkerHandlers, waitForReady } from "./worker-bridge";
 import { bindKeyboard, bindDevKeyboard } from "./input/keyboard";
 import { initSentry } from "./debug/sentry";
