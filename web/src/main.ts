@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { Renderer } from "./renderer";
 import { FollowCamera } from "./camera";
-import { keyboardDirection } from "./input";
-import { joystickDirection } from "./ui/joystick";
+import { keyboardDirection } from "./input/input";
+import { joystickDirection } from "./input/joystick";
 import { mountUI } from "./ui";
 import {
     GameWorld,
@@ -19,16 +19,13 @@ import {
     setTrailWeaveEnabled,
     zoneRenderSystem,
     getCameraTargetPosition,
-    loadSnapshot
 } from "./ecs";
-import type { GameSnapshot } from "./ecs";
-import type { FpsMeter as FpsMeterType } from "./fps-meter";
-import { parseGameParams } from "./url-params";
-import type { GameParams } from "./url-params";
-import { createFrameState, attachWorkerHandlers, waitForReady, setFrameReceivedCallback } from "./worker-bridge";
-import { bindKeyboard, bindDevKeyboard } from "./keyboard";
-import { initSentry } from "./sentry";
-import { initBugReport } from "./bug-report";
+import type { FpsMeter as FpsMeterType } from "./debug/fps-meter";
+import { GameParams, parseGameParams } from "./url-params";
+import { createFrameState, attachWorkerHandlers, waitForReady } from "./worker-bridge";
+import { bindKeyboard, bindDevKeyboard } from "./input/keyboard";
+import { initSentry } from "./debug/sentry";
+import { initBugReport } from "./debug/bug-report";
 import { triggerBugReport } from "./ui/bug-report-button";
 import { gamePaused } from "./game-pause";
 
@@ -48,11 +45,13 @@ async function start() {
 
     // --- Snapshot mode: skip worker, render from JSON ---
     if (gameParams.snapshotMode) {
+        const { startSnapshotMode } = await import("./snapshot-mode");
         return startSnapshotMode(canvas, gameParams);
     }
 
     // --- Multiplayer mode: connect to Nakama, run net game loop ---
     if (gameParams.multiplayer) {
+        const { startMultiplayerMode } = await import("./net/multiplayer");
         return startMultiplayerMode(canvas, gameParams);
     }
 
@@ -109,7 +108,7 @@ async function start() {
     let devRayDebugSystem: ((world: GameWorld, cellSize: number) => void) | null = null;
 
     if (import.meta.env.DEV) {
-        const { FpsMeter } = await import("./fps-meter");
+        const { FpsMeter } = await import("./debug/fps-meter");
         fpsMeter = new FpsMeter();
 
         // Hide FPS meter when game is paused (e.g. bug report modal)
@@ -201,7 +200,7 @@ async function start() {
             // Sampled here rather than every rAF: on a repeat frame the worker
             // did no new work, and counting it again would dilute the average.
             if (import.meta.env.DEV) fpsMeter?.sampleWasm(frame.tickMs, frame.bytes);
-            const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount);
+            const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount, 1, scene);
             wasmSyncSystem(frame.headers, frame.pCount, eidByIndex);
             trailSyncSystem(
                 world,
@@ -273,262 +272,6 @@ async function start() {
     }
 
     loop();
-}
-
-async function startMultiplayerMode(
-    canvas: HTMLCanvasElement,
-    gameParams: GameParams
-) {
-    const { NakamaClient, NetGameLoop } = await import("./net");
-
-    // WASM runs in the same Web Worker as single-player (performance)
-    const worker = new Worker(new URL("./game-worker.ts", import.meta.url), { type: "module" });
-    const world = new GameWorld();
-    const frame = createFrameState();
-
-    attachWorkerHandlers(worker, frame);
-
-    // Track bot player ID if in bot mode
-    let botPlayerId = 0;
-    worker.addEventListener("message", (e: MessageEvent) => {
-        if (e.data.type === "botPlayer") {
-            botPlayerId = e.data.id;
-            console.log(`[MP] Bot player ID: ${botPlayerId}`);
-            return;
-        }
-        if (e.data.type === "botInput") {
-            // console.log("[MP] botInput from worker", { angle: e.data.angle, tick: e.data.tick });
-            netLoop.setLocalInput(e.data.angle);
-            return;
-        }
-    });
-
-    // Init worker in multiplayer mode (no bots)
-    const { gridSize, cellSize } = await waitForReady(worker, {
-        ...gameParams,
-        bots: 0,
-        multiplayer: true,
-        botMode: gameParams.botMode,
-    } as any);
-
-    const renderer = new Renderer(canvas, gridSize, cellSize, gameParams.preserveBuffer);
-    const scene = renderer.scene;
-    const followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
-    renderer.setMinimapVisible(true);
-
-    // --- Connect to Nakama ---
-    const client = new NakamaClient({
-        host: gameParams.serverHost ?? "localhost",
-        port: gameParams.serverPort ?? 7350,
-        ssl: false,
-    });
-
-    // --- Network game loop (drives worker via postMessage) ---
-    // Must be created BEFORE joinMatch so it catches the join_ack event.
-    const netLoop = new NetGameLoop(worker, client, {
-        onSnapshotRequest: async () => {
-            const json = await netLoop.getSnapshot();
-            client.sendSnapshotResponse(json);
-        },
-        onPlayerJoined: (id, name) => {
-            console.log(`[MP] Player joined: ${name} (id=${id})`);
-        },
-        onPlayerLeft: (id) => {
-            console.log(`[MP] Player left: id=${id}`);
-        },
-    });
-
-    // Start listening for events BEFORE joining match (join_ack fires during join)
-    netLoop.start();
-    setFrameReceivedCallback(() => netLoop.onFrameReceived());
-
-    // Connect to Nakama for real multiplayer, including bot-controlled clients.
-    // In bot mode, the local player input is AI-driven, but the client should
-    // still authenticate, connect, and join a shared match.
-    try {
-        console.log("[MP] Boot params", {
-            href: window.location.href,
-            search: window.location.search,
-            gameParams,
-        });
-
-        console.log("[MP] authenticate() start");
-        await client.authenticate();
-        console.log("[MP] authenticate() ok");
-
-        console.log("[MP] connect() start");
-        await client.connect();
-        console.log("[MP] connect() ok");
-
-        if (gameParams.matchId) {
-            console.log(`[MP] joinMatch(existing) start: ${gameParams.matchId}`);
-            await client.joinMatch(gameParams.matchId);
-            console.log(`[MP] joinMatch(existing) ok: ${gameParams.matchId}`);
-        } else {
-            console.log("[MP] joinMatch(create) start");
-            const matchId = await client.joinMatch();
-            console.log(`[MP] joinMatch(create) ok: ${matchId}`);
-            const url = new URL(window.location.href);
-            url.searchParams.set("matchId", matchId);
-            history.replaceState(null, "", url.toString());
-            console.log(`[MP] Match created: ${matchId}`);
-            console.log(`[MP] Share URL: ${url.toString()}`);
-        }
-
-        if (gameParams.botMode) {
-            console.log("[MP] Bot mode: local player controlled by AI in networked match");
-        }
-    } catch (err) {
-        console.error("[MP] Failed to connect to Nakama", err);
-        console.error("[MP] Failure context", {
-            href: window.location.href,
-            search: window.location.search,
-            gameParams,
-        });
-        netLoop.stop();
-        return;
-    }
-
-    // localPlayerId is dynamic — join_ack arrives after joinMatch resolves
-    const getLocalPlayerId = () => botPlayerId || client.myPlayerId || 1;
-
-    // --- Debug hooks for testing (always exposed for Playwright) ---
-    const PLAYER_HEADER = 13;
-    (window as any).__mp = {
-        get matchId() { return (client as any).matchId; },
-        get myId() { return getLocalPlayerId(); },
-        get networkId() { return client.myPlayerId; },
-        playerCount: () => frame.pCount,
-        get connected() { return client.connected; },
-        /** Get positions of all players from latest frame headers. */
-        getPlayerPositions() {
-            if (!frame.headers) return [];
-            const result: { id: number; x: number; y: number; angle: number; alive: number }[] = [];
-            for (let i = 0; i < frame.pCount; i++) {
-                const h = i * PLAYER_HEADER;
-                result.push({
-                    id: frame.headers[h],
-                    x: frame.headers[h + 1],
-                    y: frame.headers[h + 2],
-                    angle: frame.headers[h + 3],
-                    alive: frame.headers[h + 4],
-                });
-            }
-            return result;
-        },
-    };
-
-    // --- Render loop (identical ECS pipeline as single-player) ---
-    const timer = new THREE.Timer();
-
-    function loop(timestamp: number = 0) {
-        requestAnimationFrame(loop);
-        timer.update(timestamp);
-
-        if (gamePaused.value) return;
-
-        if (!gameParams.botMode) {
-            // Send local input (skip in bot mode — AI controls the player)
-            const joy = joystickDirection.value;
-            const kb = keyboardDirection.value;
-            const [dx, dy] = joy[0] !== 0 || joy[1] !== 0 ? joy : kb;
-            if (dx !== 0 || dy !== 0) {
-                netLoop.setLocalInput(Math.atan2(-dy, -dx));
-            }
-        }
-
-        // Advance simulation (sends commands to worker)
-        netLoop.update();
-
-        // Render latest frame from worker
-        if (!frame.ready || !frame.headers) {
-            renderer.render(followCam.camera);
-            return;
-        }
-
-        // ── ECS pipeline (same as single-player) ─────────────────
-        const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount, getLocalPlayerId());
-        wasmSyncSystem(frame.headers, frame.pCount, eidByIndex);
-        trailSyncSystem(world, frame.headers, frame.pCount, eidByIndex, frame.trails, frame.grooves);
-        zoneSyncSystem(world, eidByIndex, frame.pendingZones, frame.headers, frame.pCount);
-        deathDetectionSystem(world);
-
-        cubeRenderSystem(world, scene);
-        trailRenderSystem(world, scene);
-        zoneRenderSystem(world, scene);
-
-        if (frame.pendingGridData) {
-            renderer.updateZoneGrid(frame.pendingGridData);
-            frame.pendingGridData = null;
-        }
-
-        const camTarget = getCameraTargetPosition(world);
-        if (camTarget) {
-            followCam.update(new THREE.Vector3(camTarget.x, 0, camTarget.y));
-        }
-
-        renderer.render(followCam.camera);
-    }
-
-    loop();
-}
-
-async function startSnapshotMode(
-    canvas: HTMLCanvasElement,
-    gameParams: ReturnType<typeof parseGameParams>
-) {
-    setTrailWeaveEnabled(!!gameParams.weave);
-    const world = new GameWorld();
-
-    let gridSize = gameParams.gridSize ?? 30;
-    let cellSize = gameParams.cellSize ?? 5.0;
-    let renderer: Renderer | null = null;
-    let followCam: FollowCamera | null = null;
-
-    function renderOnce() {
-        if (!renderer || !followCam) return;
-        const scene = renderer.scene;
-
-        cubeRenderSystem(world, scene);
-        trailRenderSystem(world, scene);
-        zoneRenderSystem(world, scene);
-
-        const camTarget = getCameraTargetPosition(world);
-        if (camTarget) {
-            followCam.update(new THREE.Vector3(camTarget.x, 0, camTarget.y));
-        }
-        renderer.render(followCam.camera);
-    }
-
-    (window as any).__loadSnapshot = (snapshot: GameSnapshot) => {
-        gridSize = snapshot.grid.size;
-        cellSize = snapshot.grid.cell_size;
-
-        if (!renderer) {
-            renderer = new Renderer(
-                canvas,
-                gridSize,
-                cellSize,
-                gameParams.preserveBuffer,
-                !!gameParams.cells,
-                snapshot.field?.points.flat()
-            );
-            followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
-            renderer.setMinimapVisible(true);
-        }
-
-        loadSnapshot(world, snapshot);
-
-        const gridData = new Uint8Array(snapshot.grid.cells);
-        renderer.updateZoneGrid(gridData);
-
-        renderOnce();
-    };
-
-    // Snapshot mode is the deterministic surface the render tests drive, so let
-    // them read what was actually loaded rather than infer it from pixels.
-    (window as any).__world = world;
-    (window as any).__snapshotReady = true;
 }
 
 start();

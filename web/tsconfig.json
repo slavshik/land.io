@@ -8,7 +8,10 @@
     "rootDir": "src",
     "esModuleInterop": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "preact"
+    "jsxImportSource": "preact",
+    "paths": {
+      "paper-io-engine": ["../crates/engine/pkg"]
+    }
   },
-  "include": ["src"]
+  "include": ["src", "types"]
 }

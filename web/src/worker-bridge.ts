@@ -188,8 +188,8 @@ export function requestSnapshot(worker: Worker): Promise<string> {
 
 // ── Multiplayer bridge helpers ──────────────────────────────────────────
 
-export function sendNetInputsV2(worker: Worker, tick: number, players: PlayerInputBatch[]) {
-    worker.postMessage({ type: "netInputsV2", tick, players });
+export function sendNetInputs(worker: Worker, tick: number, players: PlayerInputBatch[]) {
+    worker.postMessage({ type: "netInputs", tick, players });
 }
 
 export function sendNetAdvance(worker: Worker, toTick: number, sendFrame = true) {

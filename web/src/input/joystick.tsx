@@ -1,6 +1,6 @@
 import {signal} from "@preact/signals";
 import {useRef} from "preact/hooks";
-import type {Vec2} from "../input";
+import type {Vec2} from "./input";
 import styles from "./joystick.module.css";
 
 const SENS_MIN_DISTANCE = 5;

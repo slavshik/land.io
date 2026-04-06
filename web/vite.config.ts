@@ -43,6 +43,16 @@ export default defineConfig({
     fs: {
       allow: [path.resolve(import.meta.dirname, "..")],
     },
+    proxy: {
+      "/v2": {
+        target: "http://localhost:7350",
+        changeOrigin: true,
+      },
+      "/ws": {
+        target: "ws://localhost:7350",
+        ws: true,
+      },
+    },
   },
   // `vite preview` serves the built bundle, and that is what the Playwright
   // suite runs against — so it needs the same switch, or a test of anything
