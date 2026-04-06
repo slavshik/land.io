@@ -4,31 +4,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Build Commands
 
+Run `make help` from the repo root to see all available targets. Common ones:
+
 ```bash
-# WASM engine (from repo root)
-cd crates/engine && wasm-pack build --target web --out-dir pkg
+make install        # Install all JS deps (web/ + server/)
+make wasm           # Build WASM package
+make dev            # Rebuild WASM + start Vite dev server
+make build          # Full production build (WASM + web bundle)
+make build-web      # Web bundle only
+make build-server   # Compile server TypeScript
+make lint           # ESLint on web/
+make format         # Prettier on web/
+make check          # Fast Rust type-check (no WASM output)
+make test           # All Playwright tests
+make test-e2e       # E2E tests only
+make test-perf      # Performance benchmarks
+make server-up      # Start Nakama + CockroachDB (docker compose)
+make server-down    # Stop Nakama + CockroachDB
+make server-restart # Restart Nakama (reload server code)
+make ci             # Full local CI pipeline (install → build → lint → test)
+make clean          # Remove build artifacts
+```
 
-# Web frontend (from web/)
-cd web
-bun run dev          # Vite dev server (0.0.0.0)
-bun run build        # Production build
-bun run start        # Build WASM + start dev server
-bun run wasm         # Rebuild WASM only
-bun run lint         # ESLint
-bun run format       # Prettier
+Multiplayer tests require a running Nakama server and the `NAKAMA=1` env var:
 
-# Server (from server/)
-cd server
-bunx tsc             # Compile TS → build/index.js
-docker compose up -d # Start Nakama + CockroachDB (docker-compose.yml at repo root)
-docker compose restart nakama  # Reload after server code changes
-
-# Tests (from web/)
-bun test                          # All Playwright tests
-bun run test:e2e                  # E2E only
-bun run test:perf                 # Performance benchmarks
-NAKAMA=1 bun test                 # Include multiplayer tests (requires running server)
-NAKAMA=1 bunx playwright test tests/e2e/multiplayer-bot-sync.spec.ts  # Single test
+```bash
+NAKAMA=1 make test                                                          # All tests including multiplayer
+NAKAMA=1 bunx playwright test tests/e2e/multiplayer-bot-sync.spec.ts       # Single test
 ```
 
 ## Architecture

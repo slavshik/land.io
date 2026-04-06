@@ -39,7 +39,7 @@ jobs:
         run: command -v wasm-pack || cargo install wasm-pack --locked
 
       - name: Build WASM
-        run: cd crates/engine && wasm-pack build --target web --out-dir pkg
+        run: make wasm
 
       - name: Install Bun
         run: |
@@ -55,7 +55,7 @@ jobs:
 
       - name: Install deps
         if: steps.cache-node.outputs.cache-hit != 'true'
-        run: cd web && bun install
+        run: make install
 
       - name: Cache Playwright browsers
         id: cache-pw
@@ -73,10 +73,10 @@ jobs:
         run: cd web && npx playwright install-deps chromium
 
       - name: Build
-        run: cd web && bun run build
+        run: make build-web
 
       - name: Run Playwright tests
-        run: cd web && npx playwright test --project=chromium
+        run: make test
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
