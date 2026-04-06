@@ -5,3 +5,6 @@ wasm:
 
 dev: wasm
 	cd web && npx vite --host 0.0.0.0
+
+tun:
+	ngrok http 5173 --url o0o0o0o0o0o0.ngrok.io
