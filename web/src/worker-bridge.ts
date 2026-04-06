@@ -31,6 +31,8 @@ export interface FrameState {
     tickMs: number;
     /** Bytes in the last frame payload. */
     bytes: number;
+    /** Engine ID of the local player (from worker, updated each frame). */
+    localPlayerId: number;
     headers: Float32Array | null;
     trails: Float32Array | null;
     grooves: Float32Array | null;
@@ -55,6 +57,7 @@ export function createFrameState(): FrameState {
         pCount: 0,
         tickMs: 0,
         bytes: 0,
+        localPlayerId: 1,
         headers: null,
         trails: null,
         grooves: null,
@@ -79,6 +82,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             frame.pCount = msg.pCount;
             frame.tickMs = msg.tickMs ?? 0;
             frame.bytes = msg.bytes ?? 0;
+            if (msg.localPlayerId != null) frame.localPlayerId = msg.localPlayerId;
             frame.headers = msg.headers ?? null;
             frame.trails = msg.trails ?? null;
             frame.grooves = msg.grooves ?? null;

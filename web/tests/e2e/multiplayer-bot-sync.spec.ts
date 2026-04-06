@@ -58,8 +58,12 @@ test.describe("Multiplayer Bot Sync", () => {
         // Let the bot run for a few seconds
         await page1.waitForTimeout(4000);
 
-        // Get the bot's ID (player 1 on both clients after snapshot sync)
+        // Check camera targets
         const myIdOnA = await page1.evaluate(() => (window as any).__mp?.myId ?? 0);
+        const myIdOnB = await page2.evaluate(() => (window as any).__mp?.myId ?? 0);
+        console.log(`[TEST] Camera targets: A follows engine ${myIdOnA}, B follows engine ${myIdOnB}`);
+        // They should follow different players
+        expect(myIdOnA).not.toEqual(myIdOnB);
 
         // Sample positions multiple times for stability
         const samples: { a: { x: number; y: number }; b: { x: number; y: number } }[] = [];

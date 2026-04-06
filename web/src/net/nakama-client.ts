@@ -269,7 +269,6 @@ export class NakamaClient {
             return;
         }
 
-        console.log("[MP] sendMatchData", { opCode, opName: opcodeName(opCode), matchId: this.matchId, bytes: data.length });
         // Nakama expects match_data_send envelope with base64-encoded data
         this.sendJSON({
             match_data_send: {
@@ -300,17 +299,9 @@ export class NakamaClient {
 
         // Match data — binary messages wrapped in JSON envelope
         if (msg.match_data) {
-            const { op_code, data, presence } = msg.match_data;
+            const { op_code, data } = msg.match_data;
             const opCode = Number(op_code);
             const bytes = base64ToArrayBuffer(data);
-            if (opCode !== OP_INPUTS_BROADCAST) {
-                console.log("[MP] recv match_data", {
-                    opCode,
-                    opName: opcodeName(opCode),
-                    bytes: bytes.byteLength,
-                    presence
-                });
-            }
             this.handleMatchData(opCode, bytes);
             return;
         }

@@ -11,9 +11,10 @@ var matchInit: nkruntime.MatchInitFunction = function (
     _ctx: nkruntime.Context,
     logger: nkruntime.Logger,
     _nk: nkruntime.Nakama,
-    _params: { [key: string]: string }
+    params: { [key: string]: string }
 ) {
-    logger.info("Match created");
+    var label = params.label || "paper-io";
+    logger.info("Match created (label: " + label + ")");
     var state: MatchState = {
         players: {},
         nextPlayerId: 1,
@@ -22,7 +23,7 @@ var matchInit: nkruntime.MatchInitFunction = function (
         snapshotAuthority: null,
         pendingJoiners: [],
     };
-    return { state: state, tickRate: TICK_RATE, label: "paper-io" };
+    return { state: state, tickRate: TICK_RATE, label: label };
 };
 
 var matchJoinAttempt: nkruntime.MatchJoinAttemptFunction = function (
