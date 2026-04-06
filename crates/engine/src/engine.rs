@@ -245,6 +245,44 @@ impl GameEngine {
         self.player_entities.len() as u8
     }
 
+    /// Get a player's current steering target angle by ID (1-based).
+    pub fn get_player_angle(&self, player_id: u8) -> f32 {
+        if let Some(idx) = self.player_index_by_id(player_id) {
+            let entity = self.player_entities[idx];
+            if let Ok(steering) = self.world.get::<&Steering>(entity) {
+                return steering.target_angle;
+            }
+        }
+        0.0
+    }
+
+    /// Convert a remote/human player into a bot (add BotPlayer + BotAI).
+    /// Used after snapshot restore so the late-joiner's local player runs AI.
+    pub fn make_player_bot(&mut self, player_id: u8) {
+        if let Some(idx) = self.player_index_by_id(player_id) {
+            let entity = self.player_entities[idx];
+            // Remove HumanPlayer if present
+            self.world.remove_one::<HumanPlayer>(entity).ok();
+            // Add BotPlayer + BotAI if not already present
+            if self.world.get::<&BotPlayer>(entity).is_err() {
+                let seed = self.spawn_counter.wrapping_add(player_id as u32 * 7919);
+                self.world.insert_one(entity, BotPlayer).ok();
+                self.world.insert_one(entity, BotAI::new(seed)).ok();
+            }
+        }
+    }
+
+    /// Convert a bot player into a remote player (remove BotPlayer + BotAI).
+    /// Used after snapshot restore so the authority's bot doesn't run AI locally.
+    pub fn make_player_remote(&mut self, player_id: u8) {
+        if let Some(idx) = self.player_index_by_id(player_id) {
+            let entity = self.player_entities[idx];
+            self.world.remove_one::<HumanPlayer>(entity).ok();
+            self.world.remove_one::<BotPlayer>(entity).ok();
+            self.world.remove_one::<BotAI>(entity).ok();
+        }
+    }
+
     /// Find the index in player_entities for a player ID.
     fn player_index_by_id(&self, id: u8) -> Option<usize> {
         for (idx, &entity) in self.player_entities.iter().enumerate() {

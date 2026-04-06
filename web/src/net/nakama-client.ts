@@ -6,18 +6,19 @@
  */
 
 import {
-    OP_INPUT,
     OP_INPUTS_BROADCAST,
     OP_SNAPSHOT,
+    OP_INPUT_BATCH,
     OP_EVENT,
     OP_JOIN_ACK,
     OP_SNAPSHOT_REQUEST,
     OP_SNAPSHOT_RESPONSE,
-    encodeInput,
+    encodeInputBatch,
     decodeInputsBroadcast,
     decodeSnapshot,
     decodeControlMessage,
-    type PlayerInput,
+    type PlayerInputBatch,
+    type TickInput,
     type JoinAckMessage,
     type ControlEvent,
 } from "./protocol";
@@ -30,7 +31,7 @@ export interface NakamaConfig {
 
 export type NakamaEvent =
     | { type: "join_ack"; data: JoinAckMessage }
-    | { type: "inputs"; tick: number; inputs: PlayerInput[] }
+    | { type: "inputs"; tick: number; players: PlayerInputBatch[] }
     | { type: "snapshot"; tick: number; json: string }
     | { type: "snapshot_request"; tick: number }
     | { type: "player_joined"; id: number; name: string; tick: number }
@@ -45,6 +46,27 @@ const DEFAULT_CONFIG: NakamaConfig = {
     port: 7350,
     ssl: false,
 };
+
+function opcodeName(opCode: number): string {
+    switch (opCode) {
+        case OP_INPUT_BATCH:
+            return "OP_INPUT_BATCH";
+        case OP_INPUTS_BROADCAST:
+            return "OP_INPUTS_BROADCAST";
+        case OP_SNAPSHOT:
+            return "OP_SNAPSHOT";
+        case OP_JOIN_ACK:
+            return "OP_JOIN_ACK";
+        case OP_EVENT:
+            return "OP_EVENT";
+        case OP_SNAPSHOT_REQUEST:
+            return "OP_SNAPSHOT_REQUEST";
+        case OP_SNAPSHOT_RESPONSE:
+            return "OP_SNAPSHOT_RESPONSE";
+        default:
+            return `UNKNOWN_OPCODE_${opCode}`;
+    }
+}
 
 export class NakamaClient {
     private config: NakamaConfig;
@@ -218,10 +240,11 @@ export class NakamaClient {
 
     // ── Send Messages ──────────────────────────────────────────────────
 
-    /** Send a binary input to the match. */
-    sendInput(tick: number, angle: number): void {
-        const buf = encodeInput(tick, angle);
-        this.sendMatchData(OP_INPUT, new Uint8Array(buf));
+    /** Send a batch of tick-aligned inputs to the match. */
+    sendInputBatch(inputs: TickInput[]): void {
+        if (inputs.length === 0) return;
+        const buf = encodeInputBatch(inputs);
+        this.sendMatchData(OP_INPUT_BATCH, new Uint8Array(buf));
     }
 
     /** Send snapshot response (when we are the authority). */
@@ -233,9 +256,20 @@ export class NakamaClient {
 
     /** Send a match data message via Nakama envelope. */
     private sendMatchData(opCode: number, data: Uint8Array): void {
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-        if (!this.matchId) return;
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+            console.warn("[MP] sendMatchData skipped: websocket not open", {
+                opCode,
+                opName: opcodeName(opCode),
+                readyState: this.ws?.readyState,
+            });
+            return;
+        }
+        if (!this.matchId) {
+            console.warn("[MP] sendMatchData skipped: no matchId", { opCode, opName: opcodeName(opCode) });
+            return;
+        }
 
+        console.log("[MP] sendMatchData", { opCode, opName: opcodeName(opCode), matchId: this.matchId, bytes: data.length });
         // Nakama expects match_data_send envelope with base64-encoded data
         this.sendJSON({
             match_data_send: {
@@ -266,9 +300,18 @@ export class NakamaClient {
 
         // Match data — binary messages wrapped in JSON envelope
         if (msg.match_data) {
-            const { op_code, data } = msg.match_data;
+            const { op_code, data, presence } = msg.match_data;
+            const opCode = Number(op_code);
             const bytes = base64ToArrayBuffer(data);
-            this.handleMatchData(Number(op_code), bytes);
+            if (opCode !== OP_INPUTS_BROADCAST) {
+                console.log("[MP] recv match_data", {
+                    opCode,
+                    opName: opcodeName(opCode),
+                    bytes: bytes.byteLength,
+                    presence
+                });
+            }
+            this.handleMatchData(opCode, bytes);
             return;
         }
 
@@ -293,7 +336,7 @@ export class NakamaClient {
                     this.emit({
                         type: "inputs",
                         tick: decoded.tick,
-                        inputs: decoded.inputs,
+                        players: decoded.players,
                     });
                 }
                 break;

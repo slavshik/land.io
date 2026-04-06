@@ -6,9 +6,9 @@
  */
 
 // ── Opcodes ────────────────────────────────────────────────────────────
-export const OP_INPUT = 0x01;
-export const OP_INPUTS_BROADCAST = 0x02;
 export const OP_SNAPSHOT = 0x03;
+export const OP_INPUT_BATCH = 0x04;
+export const OP_INPUTS_BROADCAST = 0x05;
 
 // JSON opcodes (must match server/src/index.ts)
 export const OP_EVENT = 12;
@@ -16,56 +16,67 @@ export const OP_JOIN_ACK = 13;
 export const OP_SNAPSHOT_REQUEST = 14;
 export const OP_SNAPSHOT_RESPONSE = 15;
 
-// ── Input Message (Client → Server) ────────────────────────────────────
-// Layout: [opcode:u8, tick:u32LE, angle:f32LE] = 9 bytes
+// ── Input Batch (Client → Server) ──────────────────────────────────────
+// Layout: [0x04:u8, count:u8, (simTick:u32LE, angle:f32LE)...]
 
-export function encodeInput(tick: number, angle: number): ArrayBuffer {
-    const buf = new ArrayBuffer(9);
+export interface TickInput {
+    tick: number;
+    angle: number;
+}
+
+export function encodeInputBatch(inputs: TickInput[]): ArrayBuffer {
+    const count = Math.min(inputs.length, 255);
+    const buf = new ArrayBuffer(2 + count * 8);
     const view = new DataView(buf);
-    view.setUint8(0, OP_INPUT);
-    view.setUint32(1, tick, true);
-    view.setFloat32(5, angle, true);
+    view.setUint8(0, OP_INPUT_BATCH);
+    view.setUint8(1, count);
+    for (let i = 0; i < count; i++) {
+        const off = 2 + i * 8;
+        view.setUint32(off, inputs[i].tick, true);
+        view.setFloat32(off + 4, inputs[i].angle, true);
+    }
     return buf;
 }
 
-export function decodeInput(data: ArrayBuffer): { tick: number; angle: number } | null {
-    if (data.byteLength < 9) return null;
-    const view = new DataView(data);
-    if (view.getUint8(0) !== OP_INPUT) return null;
-    return {
-        tick: view.getUint32(1, true),
-        angle: view.getFloat32(5, true),
-    };
-}
+// ── Inputs Broadcast (Server → Clients) ─────────────────────────────────
+// Layout: [0x05:u8, serverTick:u32LE, playerCount:u8,
+//   (pid:u8, inputCount:u8, (simTick:u32LE, angle:f32LE)...)...]
 
-// ── Inputs Broadcast (Server → Clients) ────────────────────────────────
-// Layout: [opcode:u8, tick:u32LE, count:u8, (pid:u8, angle:f32LE)...]
-
-export interface PlayerInput {
+export interface PlayerInputBatch {
     playerId: number;
-    angle: number;
+    inputs: TickInput[];
 }
 
 export function decodeInputsBroadcast(
     data: ArrayBuffer
-): { tick: number; inputs: PlayerInput[] } | null {
+): { tick: number; players: PlayerInputBatch[] } | null {
     if (data.byteLength < 6) return null;
     const view = new DataView(data);
     if (view.getUint8(0) !== OP_INPUTS_BROADCAST) return null;
 
     const tick = view.getUint32(1, true);
-    const count = view.getUint8(5);
-    if (data.byteLength < 6 + count * 5) return null;
+    const playerCount = view.getUint8(5);
+    const players: PlayerInputBatch[] = [];
+    let offset = 6;
 
-    const inputs: PlayerInput[] = [];
-    for (let i = 0; i < count; i++) {
-        const offset = 6 + i * 5;
-        inputs.push({
-            playerId: view.getUint8(offset),
-            angle: view.getFloat32(offset + 1, true),
-        });
+    for (let p = 0; p < playerCount; p++) {
+        if (offset + 2 > data.byteLength) break;
+        const pid = view.getUint8(offset);
+        const inputCount = view.getUint8(offset + 1);
+        offset += 2;
+
+        const inputs: TickInput[] = [];
+        for (let i = 0; i < inputCount; i++) {
+            if (offset + 8 > data.byteLength) break;
+            inputs.push({
+                tick: view.getUint32(offset, true),
+                angle: view.getFloat32(offset + 4, true),
+            });
+            offset += 8;
+        }
+        players.push({ playerId: pid, inputs });
     }
-    return { tick, inputs };
+    return { tick, players };
 }
 
 // ── Snapshot Message (Server → Client) ──────────────────────────────────
