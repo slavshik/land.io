@@ -33,3 +33,6 @@ lint-rust:
 # One-time, per clone: use the versioned hooks in .githooks/.
 hooks:
 	git config core.hooksPath .githooks
+
+tun:
+	ngrok http 5173 --url o0o0o0o0o0o0.ngrok.io
