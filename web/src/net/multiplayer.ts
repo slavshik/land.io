@@ -77,18 +77,7 @@ export async function startMultiplayerMode(
 
     // --- Network game loop (drives worker via postMessage) ---
     // Must be created BEFORE joinMatch so it catches the join_ack event.
-    const netLoop = new NetGameLoop(worker, client, {
-        onSnapshotRequest: async () => {
-            const json = await netLoop.getSnapshot();
-            client.sendSnapshotResponse(json);
-        },
-        onPlayerJoined: (id, name) => {
-            console.log(`[MP] Player joined: ${name} (id=${id})`);
-        },
-        onPlayerLeft: (id) => {
-            console.log(`[MP] Player left: id=${id}`);
-        },
-    });
+    const netLoop = new NetGameLoop(worker, client);
 
     // Start listening for events BEFORE joining match (join_ack fires during join)
     netLoop.start();

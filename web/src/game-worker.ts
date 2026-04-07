@@ -29,6 +29,8 @@ const inputQueues = new Map<number, { tick: number; angle: number }[]>();
 const networkToEnginePlayerId = new Map<number, number>();
 /** Exact engine-local ID for the multiplayer bot-controlled local player. */
 let localBotEngineId: number | null = null;
+/** Engine ID of the local player (bot or human). Used for frame localPlayerId. */
+let localEngineId: number = 1;
 /** Last sim tick for which a botInput was emitted (dedup between advance/predict). */
 let lastBotInputTick = -1;
 
@@ -63,11 +65,15 @@ async function initialize(params: GameParams & { multiplayer?: boolean; botMode?
             : [];
         // In bot mode after replacing the default human, there should be one local player left.
         // Derive its real runtime ID from the snapshot instead of trusting add_bot() return value.
-        localBotEngineId = initPlayerIds.length > 0 ? initPlayerIds[0] : null;
-        console.log("[MP] bot init snapshot", { initPlayerIds, localBotEngineId });
+        if (initPlayerIds.length === 0) {
+            throw new Error("[MP] Bot init failed: no players in snapshot after add_bot()");
+        }
+        localBotEngineId = initPlayerIds[0];
+        localEngineId = initPlayerIds[0];
+        console.log("[MP] bot init snapshot", { initPlayerIds, localBotEngineId, localEngineId });
         // Network→engine mapping is deferred until join_ack via netSetLocalPlayerId.
         // Tell main thread which ID to follow with the camera
-        self.postMessage({ type: "botPlayer", id: localBotEngineId ?? 1 });
+        self.postMessage({ type: "botPlayer", id: localEngineId });
     } else if (isMultiplayer) {
         // Network→engine mapping is deferred until join_ack via netSetLocalPlayerId.
     }
@@ -91,14 +97,13 @@ async function initialize(params: GameParams & { multiplayer?: boolean; botMode?
 
 function buildAndSendFrame() {
     if (!game) return;
-
     const alive = game.is_alive();
     const pCount = game.player_count();
     const pPtr = game.players_ptr();
     const pLen = game.players_len();
 
     if (pLen === 0) {
-        self.postMessage({ type: "frame", alive, dt: 0, pCount: 0, localPlayerId: localBotEngineId ?? 1 });
+        self.postMessage({ type: "frame", alive, dt: 0, pCount: 0, localPlayerId: localEngineId });
         return;
     }
 
@@ -192,7 +197,7 @@ function buildAndSendFrame() {
             alive,
             dt: 0,
             pCount,
-            localPlayerId: localBotEngineId ?? 1,
+            localPlayerId: localEngineId,
             headers: headerBuf,
             trails: trailSlice,
             zones: zoneSlice,
@@ -254,13 +259,12 @@ self.addEventListener("message", (e: MessageEvent) => {
 
         case "netSetLocalPlayerId": {
             const networkId: number = msg.networkId;
-            if (localBotEngineId != null) {
-                networkToEnginePlayerId.set(networkId, localBotEngineId);
-            } else {
-                // Default human player is engine ID 1
-                networkToEnginePlayerId.set(networkId, 1);
-            }
-            console.log("[MP] netSetLocalPlayerId", { networkId, engineId: networkToEnginePlayerId.get(networkId) });
+            // Bot mode: localBotEngineId is set during init.
+            // Human mode: default player created by Game() constructor is always engine ID 1.
+            const engineId = localBotEngineId ?? 1;
+            networkToEnginePlayerId.set(networkId, engineId);
+            localEngineId = engineId;
+            console.log("[MP] netSetLocalPlayerId", { networkId, engineId });
             break;
         }
 
@@ -327,9 +331,10 @@ self.addEventListener("message", (e: MessageEvent) => {
                     const enginePid = networkToEnginePlayerId.get(networkPid) ?? networkPid;
                     game.apply_input(enginePid, angle);
                 }
-                // Override with local player's latest input
+                // Override with local player's latest input (map network→engine ID)
                 if (msg.angle != null) {
-                    game.apply_input(msg.localId, msg.angle);
+                    const localEngineId = networkToEnginePlayerId.get(msg.localId) ?? msg.localId;
+                    game.apply_input(localEngineId, msg.angle);
                 }
                 game.tick_fixed();
                 // Only emit bot input from prediction if no confirmed advance has happened yet
@@ -352,54 +357,89 @@ self.addEventListener("message", (e: MessageEvent) => {
             // After restore, rebuild network→engine ID mappings since the engine
             // state now matches the authority's state, not our local init.
             if (!game) break;
-            game.restore_from_snapshot_json(msg.json);
 
-            // Rebuild mappings from the join_ack player list
-            const playerList: { id: number; name: string }[] | undefined = msg.playerList;
             const myNetworkId: number | undefined = msg.myNetworkId;
-            if (playerList && myNetworkId) {
-                // Parse the restored snapshot to get engine player IDs in order
-                const snap = JSON.parse(msg.json);
+
+            // Unwrap: authority embeds idMap alongside the engine snapshot.
+            // Fall back to raw JSON for backward compat (direct snapshot without wrapper).
+            let engineJson: string;
+            let authorityIdMap: Record<string, number> | null = null;
+            try {
+                const parsed = JSON.parse(msg.json);
+                if (parsed.engine && parsed.idMap) {
+                    engineJson = JSON.stringify(parsed.engine);
+                    authorityIdMap = parsed.idMap;
+                } else {
+                    engineJson = msg.json;
+                }
+            } catch {
+                engineJson = msg.json;
+            }
+
+            game.restore_from_snapshot_json(engineJson);
+
+            // Flush all stale state — snapshot resets the sim clock, so old
+            // queued inputs would cause divergence if applied to the new state.
+            latestInputs.clear();
+            inputQueues.clear();
+
+            // Rebuild mappings: prefer authority's idMap (reliable), fall back to
+            // order-based matching with join_ack playerList (fragile — hecs iteration
+            // order may not match server join order).
+            const playerList: { id: number; name: string }[] | undefined = msg.playerList;
+            if (authorityIdMap) {
+                networkToEnginePlayerId.clear();
+                for (const [netIdStr, engId] of Object.entries(authorityIdMap)) {
+                    networkToEnginePlayerId.set(Number(netIdStr), engId);
+                }
+            } else if (playerList) {
+                // Legacy fallback: order-based matching
+                const snap = JSON.parse(engineJson);
                 const engineIds: number[] = Array.isArray(snap.players)
                     ? snap.players.map((p: { state: { id: number } }) => p.state.id)
                     : [];
-
-                // Clear stale mappings
                 networkToEnginePlayerId.clear();
-                latestInputs.clear();
-
-                // The snapshot player order matches the authority's player_entities order,
-                // which matches the server's join order (same as playerList order).
                 for (let i = 0; i < Math.min(playerList.length, engineIds.length); i++) {
                     networkToEnginePlayerId.set(playerList[i].id, engineIds[i]);
                 }
+            }
 
-                // Update localBotEngineId to the engine ID that corresponds to our network ID
-                const myEngineId = networkToEnginePlayerId.get(myNetworkId);
-                if (myEngineId != null) {
+            // Update local engine ID to match the restored snapshot
+            const myEngineId = myNetworkId != null ? networkToEnginePlayerId.get(myNetworkId) : undefined;
+            console.log("[MP] netSnapshot localEngineId update", {
+                myNetworkId, myEngineId,
+                localEngineIdBefore: localEngineId,
+                localEngineIdAfter: myEngineId ?? localEngineId,
+            });
+            if (myEngineId != null) {
+                localEngineId = myEngineId;
+                if (runtimeParams?.botMode) {
                     localBotEngineId = myEngineId;
-                    self.postMessage({ type: "botPlayer", id: myEngineId });
                 }
+                self.postMessage({ type: "botPlayer", id: myEngineId });
+            }
 
-                // Swap bot AI: our player needs AI, all others become remote
-                if (runtimeParams?.botMode && myEngineId != null) {
-                    for (const eid of engineIds) {
-                        if (eid === myEngineId) {
-                            game.make_player_bot(eid);
-                        } else {
-                            game.make_player_remote(eid);
-                        }
+            // Swap bot AI: our player needs AI, all others become remote
+            if (runtimeParams?.botMode && myEngineId != null) {
+                const snap = JSON.parse(engineJson);
+                const engineIds: number[] = Array.isArray(snap.players)
+                    ? snap.players.map((p: { state: { id: number } }) => p.state.id)
+                    : [];
+                for (const eid of engineIds) {
+                    if (eid === myEngineId) {
+                        game.make_player_bot(eid);
+                    } else {
+                        game.make_player_remote(eid);
                     }
                 }
-
-                console.log("[MP] netSnapshot rebuilt mappings", {
-                    playerList: playerList.map(p => p.id),
-                    engineIds,
-                    myNetworkId,
-                    myEngineId,
-                    map: Object.fromEntries(networkToEnginePlayerId),
-                });
             }
+
+            console.log("[MP] netSnapshot rebuilt mappings", {
+                myNetworkId,
+                myEngineId,
+                authorityIdMap: !!authorityIdMap,
+                map: Object.fromEntries(networkToEnginePlayerId),
+            });
 
             self.postMessage({ type: "simTick", tick: game.sim_tick() });
             break;
@@ -435,9 +475,15 @@ self.addEventListener("message", (e: MessageEvent) => {
 
         case "netSnapshotRequest": {
             if (!game) break;
-            const json = game.snapshot();
+            const engineSnapshot = game.snapshot();
             const tick = game.sim_tick();
-            self.postMessage({ type: "netSnapshotResponse", json, tick });
+            // Wrap with network→engine ID mapping so late joiners don't rely
+            // on snapshot player order matching the server's join order.
+            const wrappedJson = JSON.stringify({
+                engine: JSON.parse(engineSnapshot),
+                idMap: Object.fromEntries(networkToEnginePlayerId),
+            });
+            self.postMessage({ type: "netSnapshotResponse", json: wrappedJson, tick });
             break;
         }
     }
