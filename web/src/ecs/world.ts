@@ -1,4 +1,4 @@
-import {addComponent, addEntity, createWorld, hasComponent, IWorld, removeEntity} from "bitecs";
+import {addComponent, addEntity, createWorld, hasComponent, removeComponent, IWorld, removeEntity} from "bitecs";
 import {CameraTarget, PlayerData, Position, Steering, Trail, Zone} from "./components";
 import type * as THREE from "three";
 import {TrailVisual} from "./types/TrailVisual";
@@ -57,12 +57,20 @@ export class GameWorld {
         return eid;
     }
 
-    /** Mark an entity as camera target */
+    /** Mark an entity as the exclusive camera target */
     setCameraTarget(eid: number) {
+        // Remove from previous target (only one entity should have CameraTarget)
+        if (this.cameraTargetEid !== undefined && this.cameraTargetEid !== eid) {
+            if (hasComponent(this.ecs, CameraTarget, this.cameraTargetEid)) {
+                removeComponent(this.ecs, CameraTarget, this.cameraTargetEid);
+            }
+        }
         if (!hasComponent(this.ecs, CameraTarget, eid)) {
             addComponent(this.ecs, CameraTarget, eid);
         }
+        this.cameraTargetEid = eid;
     }
+    private cameraTargetEid: number | undefined;
 
     /** Remove a player entity and clean up all stores */
     removePlayer(playerId: number) {
