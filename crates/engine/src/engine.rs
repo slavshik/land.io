@@ -110,35 +110,17 @@ const INPUT_BUFFER_SIZE: usize = 128;
 
 impl GameEngine {
     pub fn new(grid_size: u32, cell_size: f32) -> Self {
-        let mut world = World::new();
-        let mut grid = Grid::new(grid_size, cell_size);
-        let field = Field::square(grid.world_extent() * 0.5);
-        let (sx, sy) = spawn_point(&grid, &field, 0);
-
-        let player_zone = zone::create_initial_zone(&mut grid, sx, sy, 1);
-        let entity = world.spawn((
-            Transform::new(sx, sy),
-            Steering::new(PLAYER_SPEED),
-            PlayerState::new(1, 0),
-            Trail::new(),
-            player_zone,
-            HumanPlayer,
-        ));
-
-        let mut render_buf = RenderBuffer::new();
-        render_buf.ensure_capacity(1);
-
         Self {
             #[cfg(not(target_arch = "wasm32"))]
             phase: PhaseTimes::default(),
-            world,
-            grid,
-            field,
-            render_buf,
-            player_entities: vec![entity],
+            world: World::new(),
+            grid: Grid::new(grid_size, cell_size),
+            field: Field::square(grid_size as f32 * cell_size * 0.5),
+            render_buf: RenderBuffer::new(),
+            player_entities: Vec::new(),
             spawn_counter: 0,
             grid_dirty: true,
-            zone_dirty_flags: vec![true],
+            zone_dirty_flags: Vec::new(),
             zone_resync_cursor: 0,
             body_scratch: Vec::new(),
             sim_tick: 0,
@@ -172,6 +154,30 @@ impl GameEngine {
                 steering.target_angle = angle;
             }
         }
+    }
+
+    /// Add a human-controlled player. Returns the player ID (1-based u8).
+    pub fn add_human_player(&mut self) -> u8 {
+        self.spawn_counter += 1;
+        let idx = self.player_entities.len();
+        let id = (idx + 1) as u8;
+        let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
+        let player_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
+
+        let entity = self.world.spawn((
+            Transform::new(sx, sy),
+            Steering::new(PLAYER_SPEED),
+            PlayerState::new(id, self.spawn_counter),
+            Trail::new(),
+            player_zone,
+            HumanPlayer,
+        ));
+
+        self.player_entities.push(entity);
+        self.zone_dirty_flags.push(true);
+        self.render_buf.ensure_capacity(self.player_entities.len());
+        self.grid_dirty = true;
+        id
     }
 
     /// Add a bot player. Returns the player ID (1-based u8).

@@ -110,6 +110,11 @@ impl Game {
             .is_some_and(|s| s.alive)
     }
 
+    /// Add a human-controlled player. Returns the player ID (1-based).
+    pub fn add_human_player(&mut self) -> u8 {
+        self.engine.add_human_player()
+    }
+
     /// Add a bot player. Returns the player ID (1-based).
     pub fn add_bot(&mut self) -> u8 {
         self.engine.add_bot()
