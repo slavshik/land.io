@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## General
+
+Use `bun` as the package manager and runtime for all operations (install, run, exec, test, etc.) instead of `npm`, `yarn`, `npx`, or `node`.
+
 ## Build Commands
 
 Run `make help` from the repo root to see all available targets. Common ones:
