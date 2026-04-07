@@ -67,8 +67,10 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 
 Run from the repository root unless noted. Use Rust via rustup (the toolchain,
 Clippy, rustfmt, and WASM target are pinned in `rust-toolchain.toml`), wasm-pack
-0.15.0 (matching CI), Bun, and Node.js/npm for the existing `npx` commands.
-Docker Compose is only needed for server work. Put `~/.cargo/bin` on `PATH`.
+0.15.0 (matching CI), and Bun. Bun is the package manager and runtime for every
+JS operation — install, run, exec, test — in place of `npm`, `yarn`, `npx` or
+`node`. Docker Compose is only needed for server work. Put `~/.cargo/bin` on
+`PATH`.
 
 ```sh
 # First-time setup: WASM must exist before installing its file: dependency.
