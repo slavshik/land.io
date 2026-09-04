@@ -1,4 +1,4 @@
-name: Deploy to Cloudflare Pages
+name: Deploy to slavshik.me/games/theiogame
 
 on:
   workflow_dispatch:
@@ -52,13 +52,16 @@ jobs:
         if: steps.cache-node.outputs.cache-hit != 'true'
         run: cd web && bun install
 
+      # Builds, then lays the result out under games/theiogame/, because the
+      # Worker maps request paths onto the file tree literally.
       - name: Build
-        run: cd web && bun run build
+        run: cd web && bun run build:deploy
 
-      - name: Deploy to Cloudflare Pages
+      # An assets-only Worker on the route slavshik.me/games/theiogame*.
+      # The route is claimed at the Cloudflare edge, ahead of the GitHub Pages
+      # origin that serves the rest of slavshik.me.
+      - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          bunx wrangler pages project create paper-io --production-branch=main 2>/dev/null || true
-          bunx wrangler pages deploy web/dist --project-name=paper-io --commit-dirty=true
+        run: cd web && bunx wrangler deploy --config ../wrangler.jsonc

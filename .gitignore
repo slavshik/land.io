@@ -2,6 +2,7 @@
 /crates/engine/pkg
 /web/node_modules
 /web/dist
+/.cf-assets
 Cargo.lock
 .DS_Store
 package-lock.json
