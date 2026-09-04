@@ -1,0 +1,37 @@
+{
+	"$schema": "./web/node_modules/wrangler/config-schema.json",
+	"name": "theiogame",
+	"compatibility_date": "2026-09-04",
+
+	// No `main`: this is an assets-only Worker. Nothing here runs code — the
+	// edge serves files and that is all. A request matching no file gets a 404
+	// rather than falling through to the origin.
+	//
+	// The directory is assembled by `bun run build:deploy`, not by vite: the
+	// game is served from a path, and Workers map the request path onto the
+	// file tree literally. So the build lands in games/theiogame/ inside it,
+	// and /games/theiogame/assets/x.js resolves to
+	// .cf-assets/games/theiogame/assets/x.js.
+	"assets": {
+		"directory": "./.cf-assets"
+	},
+
+	// The whole point of the exercise. slavshik.me is proxied through
+	// Cloudflare with GitHub Pages as the origin, so this route is claimed at
+	// the edge before a request ever reaches Pages — which keeps serving the
+	// rest of the site, untouched. GitHub Pages cannot mount a project at a
+	// two-segment path; a Worker route can.
+	//
+	// The trailing `*` covers both /games/theiogame and everything beneath it.
+	// html_handling defaults to auto-trailing-slash, so the bare path 307s to
+	// /games/theiogame/ and serves index.html from there.
+	"routes": [
+		{
+			"pattern": "slavshik.me/games/theiogame*",
+			"zone_name": "slavshik.me"
+		}
+	],
+
+	// The game has a real URL; it does not need a second one on workers.dev.
+	"workers_dev": false
+}
