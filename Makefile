@@ -1,93 +1,86 @@
-WEB_DIR    := web
-SERVER_DIR := server
-ENGINE_DIR := crates/engine
-CARGO      := PATH="$(HOME)/.cargo/bin:$(PATH)" cargo
-WASM_PACK  := PATH="$(HOME)/.cargo/bin:$(PATH)" wasm-pack
-
+export PATH := $(HOME)/.cargo/bin:$(PATH)
 .DEFAULT_GOAL := help
 
-.PHONY: help wasm install dev tun build build-web build-server \
-        lint format check \
-        test test-e2e test-perf \
-        server-up server-down server-restart \
-        ci clean
+.PHONY: help setup wasm dev build unit lint typecheck check e2e e2e-update perf
+help:
+	@echo "setup       Build WASM and install locked web dependencies"
+	@echo "dev         Build WASM and start Vite"
+	@echo "check       Rust tests, WASM build, lint, types, production build"
+	@echo "e2e         Build and run Chromium screenshot tests"
+	@echo "e2e-update  Intentionally regenerate screenshot baselines"
+	@echo "perf        Build and run performance tests"
 
-# ── HELP ─────────────────────────────────────────────────────────────
+setup: wasm
+	cd web && bun install --frozen-lockfile
 
-help: ## Show available targets
-	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
-	  | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+wasm:
+	cd crates/engine && wasm-pack build --target web --out-dir pkg --locked
 
-# ── WASM ─────────────────────────────────────────────────────────────
+dev: wasm
+	cd web && bun run dev
 
-wasm: ## Build WASM package from Rust engine
-	cd $(ENGINE_DIR) && $(WASM_PACK) build --target web --out-dir pkg
+build: wasm
+	cd web && bun run build
 
-# ── DEPS ─────────────────────────────────────────────────────────────
+unit:
+	cd . && cargo test --workspace --locked
 
-install: ## Install JS deps in web/ and server/
-	cd $(WEB_DIR) && bun install
-	cd $(SERVER_DIR) && bun install
+lint:
+	cd web && bun run lint
 
-# ── DEV ──────────────────────────────────────────────────────────────
+typecheck: wasm
+	cd web && bun run typecheck
 
-dev: wasm ## Rebuild WASM then start Vite dev server
-	cd $(WEB_DIR) && bun run dev
+check: unit typecheck lint build
 
-tun: ## Open ngrok tunnel to local dev server (port 5173)
+e2e: build
+	cd web && bun run test:e2e --project=chromium
+
+e2e-update: build
+	cd web && bun run test:e2e --project=chromium --update-snapshots
+
+perf: build
+	cd web && bun run test:perf --project=chromium
+
+# Multiplayer branch commands retained for development and deployment.
+.PHONY: install build-web build-deploy build-server format test test-e2e test-perf server-up server-down server-restart tun ci
+install: setup
+	cd server && bun install --frozen-lockfile
+
+build-web:
+	cd web && bun run build
+
+build-deploy:
+	cd web && bun run build:deploy
+
+build-server:
+	cd server && bun run build
+
+format:
+	cd web && bun run format
+
+test: build
+	cd web && bun run test --project=chromium
+
+test-e2e: e2e
+
+test-perf: perf
+
+server-up:
+	docker compose -f server/docker-compose.yml up -d
+
+server-down:
+	docker compose -f server/docker-compose.yml down
+
+server-restart:
+	docker compose -f server/docker-compose.yml restart nakama
+
+tun:
 	ngrok http 5173 --url o0o0o0o0o0o0.ngrok.io
 
-# ── BUILD ─────────────────────────────────────────────────────────────
+ci: install
+	$(MAKE) check build-server test
 
-build: wasm build-web ## Full production build (WASM + web bundle)
-
-build-web: ## Build web production bundle only
-	cd $(WEB_DIR) && bun run build
-
-build-deploy: ## Build web bundle laid out for the Cloudflare Worker (games/theiogame/)
-	cd $(WEB_DIR) && bun run build:deploy
-
-build-server: ## Compile server TypeScript
-	cd $(SERVER_DIR) && bun run build
-
-# ── QUALITY ──────────────────────────────────────────────────────────
-
-lint: ## Lint web TypeScript (ESLint)
-	cd $(WEB_DIR) && bun run lint
-
-format: ## Format web sources (Prettier)
-	cd $(WEB_DIR) && bun run format
-
-check: ## Fast Rust type-check (no WASM output)
-	$(CARGO) check -p paper-io-engine --target wasm32-unknown-unknown
-
-# ── TEST ─────────────────────────────────────────────────────────────
-
-test: ## Run all Playwright tests
-	cd $(WEB_DIR) && bun run test
-
-test-e2e: ## Run E2E tests only
-	cd $(WEB_DIR) && bun run test:e2e
-
-test-perf: ## Run performance benchmarks only
-	cd $(WEB_DIR) && bun run test:perf
-
-# ── SERVER ───────────────────────────────────────────────────────────
-
-server-up: ## Start Nakama + CockroachDB via Docker Compose
-	docker compose -f $(SERVER_DIR)/docker-compose.yml up -d
-
-server-down: ## Stop Nakama + CockroachDB
-	docker compose -f $(SERVER_DIR)/docker-compose.yml down
-
-server-restart: ## Restart Nakama container (reload server code)
-	docker compose -f $(SERVER_DIR)/docker-compose.yml restart nakama
-
-# ── CI ────────────────────────────────────────────────────────────────
-
-ci: install build lint test ## Full CI pipeline (matches GitHub Actions)
-
-# ── CLEAN ─────────────────────────────────────────────────────────────
-
-clean: ## Remove build artifacts (engine/pkg, web/dist, target/)
-	rm -rf $(ENGINE_DIR)/pkg $(WEB_DIR)/dist target
+.PHONY: clean
+clean:
+	rm -rf crates/engine/pkg web/dist target

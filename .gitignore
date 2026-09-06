@@ -3,10 +3,14 @@
 /web/node_modules
 /web/dist
 /.cf-assets
-Cargo.lock
 .DS_Store
 package-lock.json
 .idea/
 ./web/.idea/
 .claude/
 /web/test-results/
+
+# Local agent state and generated browser reports
+.claude-flow/
+/web/playwright-report/
+/web/blob-report/

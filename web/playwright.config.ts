@@ -1,4 +1,4 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 
 const isCI = !!process.env.CI;
 
@@ -15,9 +15,9 @@ export default defineConfig({
     workers: isCI ? 1 : undefined,
     reporter: isCI ? [["html", { open: "never" }], ["github"]] : "list",
     webServer: {
-        command: "npx vite preview --port 5173",
-        port: 5173,
-        reuseExistingServer: !isCI
+        command: "bun run preview -- --port 4173 --strictPort",
+        port: 4173,
+        reuseExistingServer: false
     },
     snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
     expect: {
@@ -26,7 +26,9 @@ export default defineConfig({
         }
     },
     use: {
-        baseURL: "http://localhost:5173",
+        trace: "retain-on-failure",
+        screenshot: "only-on-failure",
+        baseURL: "http://localhost:4173",
         viewport: { width: 390, height: 844 }, // iPhone 14 Pro
         launchOptions: {
             args: [

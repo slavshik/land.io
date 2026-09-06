@@ -183,7 +183,7 @@ function buildAndSendFrame() {
 
     // Grid
     const gridDirty = game.grid_dirty();
-    let gridSlice: Uint8Array | null = null;
+    let gridSlice: Uint8Array<ArrayBuffer> | null = null;
     if (gridDirty) {
         const gPtr = game.grid_cells_ptr();
         const gLen = game.grid_cells_len();

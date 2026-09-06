@@ -1,37 +1,33 @@
-# Project Status
+# Project status
 
-## Current Phase: 1 — Zones (Polygon Boundaries)
+Last reviewed: 2026-09-07.
 
-### Done
-- [x] Project scaffolded (Rust workspace + Vite frontend)
-- [x] CLAUDE.md created
-- [x] Architecture planned (DEV.md)
-- [x] Grid system (grid.rs)
-- [x] Player movement (free angle, smooth rotation)
-- [x] Trail tracking (waypoints, collinear optimization, self-intersection)
-- [x] Territory capture — Phase 1 (flood fill)
-- [x] Three.js renderer (player cube, trail ribbon, zone)
-- [x] Joystick input
-- [x] Follow camera
-- [x] **Zones Phase 2 — Polygon boundaries**
-  - [x] geometry.rs: point_in_polygon, polygon_area, circle_path, union_polygon_and_trail, cut_trail_from_polygon
-  - [x] zone.rs: Zone struct with polygon boundary + grid cell sync
-  - [x] cell.rs: Rich Cell struct (zones/players/trail_ranges)
-  - [x] Initial zone = tessellated circle (16 segments)
-  - [x] Territory capture uses polygon union (trail points become zone boundary)
-  - [x] Zone polygon exported to JS via render_buffer
-  - [x] JS renders filled polygon (THREE.ShapeGeometry) — smooth boundaries
-- [x] Zone-cut transfer behavior
-  - [x] Legacy-parity cut path handling (trail endpoints inside polygon + ordered PTI pairing)
-  - [x] Cut zones update even when vertex count stays the same (geometric diff, not len-only check)
-  - [x] Cut-off overlap is transferred to capturer in grid ownership model
-  - [x] Victim/capturer zone dirty signals trigger zone mesh rebuilds in renderer
+## Implemented in the current tree
 
-### Up Next
-- [ ] Cell-centric game loop (process only active cells)
-- [ ] Multiple players / bots
-- [ ] Collision detection (head-on, trail crossing)
-- [ ] Bot AI (expand/return/hunt)
+- Rust ECS simulation, movement, trails, polygon territory capture/cuts,
+  collision handling, bots and pathfinding.
+- Worker-hosted WASM with transferred render buffers; Three.js/bitecs renderer.
+- Preact overlay, joystick/keyboard input, debug and snapshot rendering tools.
+- Playwright screenshot fixtures and FPS, memory and battery benchmarks.
+- Static frontend deployment workflow; Nakama multiplayer input relay and client networking.
+- Shared agent guidance, root setup/check/test commands and CI lint/type gates.
 
-### Blockers
-None
+## Follow-up priorities
+
+- Add Rust regression tests for capture, collision and geometry edge cases.
+  The native suite currently contains four protocol tests.
+- Resolve remaining ESLint warnings incrementally (mostly explicit `any`).
+- Establish comparable performance baselines on target mobile hardware.
+- Validate multiplayer synchronization with the Nakama-backed browser tests.
+- Gate main-branch merges on CI; deployment currently triggers independently.
+
+## Validation notes
+
+After rebasing onto multiplayer, `make check` passed: four Rust protocol tests,
+WASM build, TypeScript, lint (58 warnings, no errors), and production build.
+Vite reports a large JS chunk. Nakama-backed tests and performance benchmarks
+have not been run during this rebase.
+
+Rebased browser suite: four snapshot tests passed, the blank-field visual test
+failed against its existing baseline, and six Nakama-dependent tests skipped.
+Baselines were not regenerated. Failure artifacts are in `web/test-results/`.
