@@ -17,7 +17,7 @@ PW_PORT ?= 4173
 
 .PHONY: help wasm install setup tun build build-web build-server \
         lint lint-rust hooks format check \
-        test test-e2e test-perf \
+        unit test test-e2e test-perf \
         server-up server-down server-restart \
         ci clean
 
@@ -87,6 +87,9 @@ check: ## Fast Rust type-check (no WASM output)
 	$(CARGO) check -p paper-io-engine --target wasm32-unknown-unknown
 
 # ── TEST ─────────────────────────────────────────────────────────────
+
+unit: ## Rust unit tests across the workspace
+	$(CARGO) test --workspace --locked
 
 test: build ## Run all Playwright tests
 	cd $(WEB_DIR) && PW_PORT="$(PW_PORT)" bun run test --project=chromium

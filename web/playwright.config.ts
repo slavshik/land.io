@@ -35,6 +35,8 @@ export default defineConfig({
     },
     use: {
         baseURL,
+        trace: "retain-on-failure",
+        screenshot: "only-on-failure",
         viewport: { width: 390, height: 844 }, // iPhone 14 Pro
         launchOptions: {
             args: [

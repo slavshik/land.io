@@ -1,10 +1,17 @@
-name: CI — Playwright Tests
+name: CI
 
 on:
   push:
-    branches: [main, feat/playwright]
+    branches: [main]
   pull_request:
-    branches: [main, feat/playwright]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -67,45 +74,43 @@ jobs:
             cargo install wasm-pack --locked --version "$WASM_PACK_VERSION"
           fi
 
+      - name: Rust tests
+        run: make unit
+
       - name: Build WASM
         run: make wasm
 
       - name: Install Bun
-        run: |
-          curl -fsSL https://bun.sh/install | bash
-          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
-
-      - name: Cache node_modules
-        id: cache-node
-        uses: actions/cache@v4
+        uses: oven-sh/setup-bun@v2
         with:
-          path: web/node_modules
-          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock', 'web/package.json') }}
+          bun-version: 1.3.11
 
       - name: Install deps
-        if: steps.cache-node.outputs.cache-hit != 'true'
-        run: make install
+        run: cd web && bun install --frozen-lockfile
+
+      - name: Lint and typecheck
+        run: cd web && bun run lint && bun run typecheck
 
       - name: Cache Playwright browsers
         id: cache-pw
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
 
       - name: Install Playwright browsers
         if: steps.cache-pw.outputs.cache-hit != 'true'
-        run: cd web && npx playwright install --with-deps chromium
+        run: cd web && bunx playwright install --with-deps chromium
 
       - name: Install Playwright system deps
         if: steps.cache-pw.outputs.cache-hit == 'true'
-        run: cd web && npx playwright install-deps chromium
+        run: cd web && bunx playwright install-deps chromium
 
       - name: Build
-        run: make build-web
+        run: cd web && bun run build
 
       - name: Run Playwright tests
-        run: make test
+        run: cd web && bunx playwright test --project=chromium
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
