@@ -27,6 +27,14 @@ cd web && npm install && npm run dev
 cd server && docker compose up
 ```
 
+## Tailscale development
+
+Run `make tailscale` to build WASM and serve the game on this machine's Tailscale
+IPv4 address. Open the printed URL on an iPad or other device connected to the
+same tailnet. Tailscale must already be connected; this does not enable Funnel.
+Override the port with `make tailscale PORT=9000`, or the CLI location with
+`TAILSCALE=/path/to/tailscale`.
+
 ## Target Platforms
 
 Web (standalone) · Yandex Games · Facebook Instant Games · Telegram Mini Apps · CrazyGames/Poki
