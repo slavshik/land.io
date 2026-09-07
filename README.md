@@ -35,6 +35,35 @@ same tailnet. Tailscale must already be connected; this does not enable Funnel.
 Override the port with `make tailscale PORT=9000`, or the CLI location with
 `TAILSCALE=/path/to/tailscale`.
 
+## Running several projects
+
+`make dev`, `make lan`, `make tailscale`, and `make preview` use the portable
+[make/vite.mk](make/vite.mk) targets. If the preferred port is occupied, Vite
+chooses the next available one. Use the URL Vite actually prints; the requested
+port is only a starting point. Existing servers are left running.
+
+- Development: `make dev PORT=9000` (default 5173).
+- Tailscale: `make tailscale PORT=9000` (same fallback behavior).
+- Preview: build with `cd web && bun run build`, then `make preview`
+  (default 4173, override with `PREVIEW_PORT=9000`).
+
+To reuse this in another project, copy `make/vite.mk`, remove the overlapping
+dev/lan/tailscale/preview recipes, and include it from that project's Makefile:
+
+```make
+.DEFAULT_GOAL := help # Keep your existing default target.
+VITE_DIR := .        # Use web for a nested frontend.
+include make/vite.mk
+
+# Keep project-specific prerequisites, e.g.:
+preview: build
+```
+
+The fragment requires an installed local Vite and uses `npx --no-install vite`;
+set `VITE` to override the runner. It explicitly disables strict port handling
+for these interactive commands, even if the Vite config enables it. Automated
+tests should retain a known URL rather than silently attach to a different port.
+
 ## Target Platforms
 
 Web (standalone) · Yandex Games · Facebook Instant Games · Telegram Mini Apps · CrazyGames/Poki
