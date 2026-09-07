@@ -31,7 +31,13 @@ jobs:
           restore-keys: rust-${{ runner.os }}-
 
       - name: Install wasm-pack
-        run: command -v wasm-pack || cargo install wasm-pack --locked
+        env:
+          WASM_PACK_VERSION: "0.15.0"
+        run: |
+          # Version-aware: a wasm-pack restored from an older cache must still be upgraded.
+          if [ "$(wasm-pack --version 2>/dev/null)" != "wasm-pack $WASM_PACK_VERSION" ]; then
+            cargo install wasm-pack --locked --version "$WASM_PACK_VERSION"
+          fi
 
       - name: Build WASM
         run: cd crates/engine && wasm-pack build --target web --out-dir pkg
