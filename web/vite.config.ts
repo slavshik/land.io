@@ -11,13 +11,13 @@ export default defineConfig({
   plugins: [wasm(), topLevelAwait()],
   resolve: {
     alias: {
-      "paper-io-engine": path.resolve(__dirname, "../crates/engine/pkg"),
+      "paper-io-engine": path.resolve(import.meta.dirname, "../crates/engine/pkg"),
     },
   },
   server: {
     allowedHosts: true,
     fs: {
-      allow: [path.resolve(__dirname, "..")],
+      allow: [path.resolve(import.meta.dirname, "..")],
     },
   },
   build: {
