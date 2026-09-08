@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 /// Result of adding a point to the trail.
 /// Contains the segment that was created/extended, for cell index registration.
 pub struct TrailAddResult {

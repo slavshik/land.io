@@ -1,6 +1,9 @@
 use crate::geometry;
 use crate::grid::Grid;
 
+#[cfg(test)]
+mod tests;
+
 const INITIAL_ZONE_RADIUS: f32 = 6.0;
 const ZONE_TESSELLATION: usize = 16;
 
@@ -60,7 +63,6 @@ impl Zone {
 
         if let Some(new_poly) = geometry::union_polygon_and_trail(&self.points, &trail_arr, head) {
             if new_poly.len() >= 3 {
-                // Smooth the polygon with 2 iterations of Chaikin subdivision
                 self.points = new_poly;
                 self.area = geometry::polygon_area(&self.points);
             }
@@ -69,7 +71,7 @@ impl Zone {
 
     /// Stamp zone polygon cells onto the grid.
     pub fn update_grid_cells(&self, grid: &mut Grid) {
-        if self.points.is_empty() {
+        if self.points.is_empty() || grid.size == 0 {
             return;
         }
 
@@ -88,10 +90,15 @@ impl Zone {
         // Convert world bbox to grid cell range
         let half = grid.world_extent() * 0.5;
         let cs = grid.cell_size;
-        let col_min = (((min_x + half) / cs).floor() as i32).max(0) as u32;
-        let col_max = (((max_x + half) / cs).ceil() as i32).min(grid.size as i32 - 1) as u32;
-        let row_min = (((min_y + half) / cs).floor() as i32).max(0) as u32;
-        let row_max = (((max_y + half) / cs).ceil() as i32).min(grid.size as i32 - 1) as u32;
+        // Clamp BOTH ends of each bound into the grid. Clamping only one end
+        // lets a polygon lying entirely off one side produce a negative bound,
+        // which casts to a near-4-billion u32 and turns the loop below into a
+        // hang rather than a no-op.
+        let last = grid.size as i32 - 1;
+        let col_min = (((min_x + half) / cs).floor() as i32).clamp(0, last) as u32;
+        let col_max = (((max_x + half) / cs).ceil() as i32).clamp(0, last) as u32;
+        let row_min = (((min_y + half) / cs).floor() as i32).clamp(0, last) as u32;
+        let row_max = (((max_y + half) / cs).ceil() as i32).clamp(0, last) as u32;
 
         for row in row_min..=row_max {
             for col in col_min..=col_max {
