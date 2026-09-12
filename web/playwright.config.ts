@@ -38,7 +38,18 @@ export default defineConfig({
         }
     },
     projects: [
-        { name: "chromium", use: { browserName: "chromium" } },
+        // The performance specs are diagnostic harnesses that drive long game
+        // sessions; they are meant to be read, not to gate a merge. Leaving
+        // them in the default project is what pushed CI past its
+        // `timeout-minutes: 15` — with `workers: 1` and `retries: 2` one slow
+        // spec costs three runs. CI invokes `--project=chromium`, so scoping
+        // them out here is enough; run them with `bun run test:perf`.
+        {
+            name: "chromium",
+            testIgnore: ["**/performance/**"],
+            use: { browserName: "chromium" }
+        },
+        { name: "perf", testMatch: ["**/performance/**"], use: { browserName: "chromium" } },
         // { name: "mobile-chrome", use: { ...devices["Pixel 7"] } } // disabled for now
     ]
 });
