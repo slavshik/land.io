@@ -29,7 +29,16 @@ let grooveBuf: Float32Array;
 const MAX_TRAIL_FLOATS = 512; // max trail points * 2
 const MAX_ZONE_FLOATS = 2048; // max zone points * 2
 const MAX_GROOVE_FLOATS = 2048; // sampled groove points * 2
-const MAX_PLAYERS = 16;
+/**
+ * Sized from the actual player count at init, not a fixed 16.
+ *
+ * `?bots=` accepts up to 50 (51 players). With a hardcoded 16 the loop below
+ * still iterated every player, but `trailOffset + tLen <= trailBuf.length`
+ * stopped being true partway through — so trails for the later players were
+ * silently dropped and never drawn. Sizing to the real count fixes that
+ * without over-allocating for a small game.
+ */
+let maxPlayers = 16;
 
 // Track what changed to avoid redundant copies
 let prevTrailLens: number[] = [];
@@ -47,10 +56,12 @@ async function initialize({ bots, gridSize, cellSize }: GameParams) {
     stride = game.player_stride();
 
     // Pre-allocate buffers
-    trailBuf = new Float32Array(MAX_PLAYERS * MAX_TRAIL_FLOATS);
-    zoneBuf = new Float32Array(MAX_PLAYERS * MAX_ZONE_FLOATS);
-    grooveBuf = new Float32Array(MAX_PLAYERS * MAX_GROOVE_FLOATS);
-    prevTrailLens = new Array(MAX_PLAYERS).fill(0);
+    // +1 for the human, +4 headroom for bots added at runtime via `addBot`.
+    maxPlayers = bots + 5;
+    trailBuf = new Float32Array(maxPlayers * MAX_TRAIL_FLOATS);
+    zoneBuf = new Float32Array(maxPlayers * MAX_ZONE_FLOATS);
+    grooveBuf = new Float32Array(maxPlayers * MAX_GROOVE_FLOATS);
+    prevTrailLens = new Array(maxPlayers).fill(0);
 
     self.postMessage({
         type: "ready",
@@ -59,8 +70,14 @@ async function initialize({ bots, gridSize, cellSize }: GameParams) {
     });
 }
 
+
 function doTick(dt: number) {
     if (!game) return;
+
+    // Timed because the on-screen meter shows it: an FPS counter cannot see a
+    // stall in the simulation, since rAF keeps firing at 60 while the worker is
+    // late and the same positions simply get drawn twice.
+    const __t0 = performance.now();
 
     const alive = game.is_alive();
 
@@ -70,6 +87,7 @@ function doTick(dt: number) {
         }
         game.tick(dt);
     }
+    const tickMs = performance.now() - __t0;
 
     // Build frame — minimal allocations
     const pCount = game.player_count();
@@ -77,7 +95,7 @@ function doTick(dt: number) {
     const pLen = game.players_len();
 
     if (pLen === 0) {
-        self.postMessage({ type: "frame", alive, dt, pCount: 0 });
+        self.postMessage({ type: "frame", alive, dt, pCount: 0, tickMs, bytes: 0 });
         return;
     }
 
@@ -180,13 +198,25 @@ function doTick(dt: number) {
             zones: zoneSlice,
             grooves: grooveSlice,
             gridData: gridSlice,
-            gridDirty
+            gridDirty,
+            // Surfaced in the on-screen meter so a stall in the simulation is
+            // visible directly, instead of having to be inferred from an FPS
+            // number that stays at 60 throughout one.
+            tickMs,
+            bytes:
+                headerBuf.byteLength +
+                trailSlice.byteLength +
+                (zoneSlice?.byteLength ?? 0) +
+                (grooveSlice?.byteLength ?? 0) +
+                (gridSlice?.byteLength ?? 0)
         },
         transferables as any
     );
 }
 
-self.addEventListener("message", (e: MessageEvent) => {
+self.addEventListener("message", (e: MessageEvent) => handleMessage(e));
+
+function handleMessage(e: MessageEvent) {
     const msg = e.data;
     switch (msg.type) {
         case "init":
@@ -211,4 +241,4 @@ self.addEventListener("message", (e: MessageEvent) => {
             }
             break;
     }
-});
+}
