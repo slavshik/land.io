@@ -17,6 +17,23 @@ export class FpsMeter {
     private marks: Map<string, number> = new Map();
     private timings: Map<string, number[]> = new Map();
 
+    /**
+     * Worker-side simulation cost, sampled per frame.
+     *
+     * The FPS number cannot show a stall in the simulation: while the worker is
+     * late, rAF keeps firing at 60 and the meter keeps reading 60 — it just
+     * draws the same positions twice. Tracking the WASM tick separately makes
+     * that visible, which is the whole point of showing it here.
+     */
+    private wasmSum = 0;
+    private wasmCount = 0;
+    private wasmPeak = 0;
+    private wasmBytes = 0;
+    /** Per-window peak, for the second graph line. */
+    private wasmHistory: number[] = [];
+    private wasmAvgShown = 0;
+    private wasmPeakShown = 0;
+
     constructor() {
         this.el = document.createElement('div');
         this.el.style.cssText = `
@@ -57,7 +74,26 @@ export class FpsMeter {
                 const avg = this.getAvgTiming(name);
                 if (avg > 0.05) timingStr += `<br><span style="color:#888">${name}:</span> ${avg.toFixed(1)}ms`;
             }
-            text.innerHTML = `<span style="color:${color}">${this.fps}</span> FPS <span style="color:#aaa">${this.frameTime}ms</span>${timingStr}`;
+            if (this.wasmCount > 0) {
+                this.wasmAvgShown = this.wasmSum / this.wasmCount;
+                this.wasmPeakShown = this.wasmPeak;
+                this.wasmHistory.push(this.wasmPeak);
+                if (this.wasmHistory.length > 120) this.wasmHistory.shift();
+                this.wasmSum = 0;
+                this.wasmCount = 0;
+                this.wasmPeak = 0;
+            }
+            // Against a 16.7ms frame budget: comfortable, tight, over.
+            const wasmColor =
+                this.wasmPeakShown < 4 ? '#0f0' : this.wasmPeakShown < 10 ? '#ff0' : '#f00';
+            const kb = (this.wasmBytes / 1024).toFixed(1);
+            const wasmStr =
+                `<br><span style="color:#888">wasm:</span> ` +
+                `<span style="color:${wasmColor}">${this.wasmAvgShown.toFixed(2)}ms</span>` +
+                ` <span style="color:#888">peak</span> ${this.wasmPeakShown.toFixed(1)}ms` +
+                ` <span style="color:#888">·</span> ${kb}KB`;
+
+            text.innerHTML = `<span style="color:${color}">${this.fps}</span> FPS <span style="color:#aaa">${this.frameTime}ms</span>${timingStr}${wasmStr}`;
 
             this.drawGraph();
         }
@@ -80,6 +116,22 @@ export class FpsMeter {
         ctx.lineWidth = 1;
         ctx.stroke();
 
+        // WASM tick peak, on its own scale: full height = the 16.7ms frame
+        // budget, so any visible rise means the simulation is eating the frame.
+        const { wasmHistory } = this;
+        if (wasmHistory.length > 1) {
+            const ww = canvas.width / Math.max(wasmHistory.length - 1, 1);
+            ctx.beginPath();
+            for (let i = 0; i < wasmHistory.length; i++) {
+                const x = i * ww;
+                const y = canvas.height * (1 - Math.min(wasmHistory[i] / 16.7, 1));
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = '#f90';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
         // 60fps line
         const y60 = canvas.height - (60 / max) * canvas.height;
         ctx.strokeStyle = 'rgba(255,255,255,0.2)';
@@ -89,6 +141,20 @@ export class FpsMeter {
         ctx.lineTo(canvas.width, y60);
         ctx.stroke();
         ctx.setLineDash([]);
+    }
+
+    /**
+     * Feed one frame's worker cost and payload size.
+     *
+     * Note on resolution: Safari clamps `performance.now()` to 1ms, so an
+     * individual sample there reads 0 or 1 rather than 0.3. The average over
+     * the window is still meaningful; a single sample is not.
+     */
+    sampleWasm(tickMs: number, bytes: number) {
+        this.wasmSum += tickMs;
+        this.wasmCount++;
+        if (tickMs > this.wasmPeak) this.wasmPeak = tickMs;
+        this.wasmBytes = bytes;
     }
 
     /** Start timing a named section */

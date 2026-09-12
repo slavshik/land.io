@@ -39,7 +39,19 @@ const ROTATE_SPEED: f32 = 8.0;
 /// Per-player floats in the render buffer
 const PLAYER_STRIDE: usize = 7; // x, y, angle, alive, id, dying_progress, hunting
 
+/// Nanoseconds accumulated per tick phase. Native builds only.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+pub(crate) struct PhaseTimes {
+    pub bots: u128,
+    pub entities: u128,
+    pub collisions: u128,
+    pub render: u128,
+}
+
 pub struct GameEngine {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) phase: PhaseTimes,
     pub world: World,
     pub grid: Grid,
     pub render_buf: RenderBuffer,
@@ -70,6 +82,8 @@ impl GameEngine {
         render_buf.ensure_capacity(1);
 
         Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            phase: PhaseTimes::default(),
             world,
             grid,
             render_buf,
@@ -163,8 +177,25 @@ impl GameEngine {
     }
 
     pub fn tick(&mut self, dt: f32) {
+        // Phase timing, native builds only (`Instant` does not exist on wasm32
+        // and this must cost nothing in the shipped module). The browser-side
+        // instrumentation can only see `tick()` as a single 40ms block; this is
+        // what splits it. See docs/PERF-WORKER.md.
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut mark = std::time::Instant::now();
+        macro_rules! phase {
+            ($field:ident) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    self.phase.$field += mark.elapsed().as_nanos();
+                    mark = std::time::Instant::now();
+                }
+            };
+        }
+
         // Bot AI system: update steering for all bots
         self.tick_bots(dt);
+        phase!(bots);
 
         // Dying timer system: countdown and kill when expired
         self.tick_dying(dt);
@@ -174,11 +205,14 @@ impl GameEngine {
             let entity = self.player_entities[idx];
             self.tick_entity(entity, idx, dt);
         }
+        phase!(entities);
 
         // Trail collision system: check all players against all other trails
         self.check_trail_collisions();
+        phase!(collisions);
 
         self.update_render_buffer();
+        phase!(render);
     }
 
     /// Countdown dying timers. Kill entities whose grace period expired.
@@ -952,6 +986,55 @@ impl GameEngine {
             self.render_buf.players.push(if hunting { 1.0 } else { 0.0 });
         }
 
+        // Zone polygons for the groove pass, collected ONCE per tick.
+        //
+        // This used to sit inside the per-player loop below and clone every
+        // other player's polygon for every player: at 51 players that is ~2550
+        // heap allocations and ~35k point copies per tick. Phase timing put
+        // `update_render_buffer` at 96.9% of the whole tick at 50 bots, and
+        // this was the bulk of it. The polygons cannot change while the loop
+        // runs, so one pass is enough.
+        //
+        // Points are concatenated into one flat buffer with (owner, range,
+        // bbox) metadata alongside, so there is no per-polygon Vec at all.
+        let mut zone_pts: Vec<[f32; 2]> = Vec::new();
+        let mut zone_meta: Vec<(u8, usize, usize, [f32; 4])> = Vec::new();
+        for &other in &self.player_entities {
+            let Ok(other_state) = self.world.get::<&PlayerState>(other) else {
+                continue;
+            };
+            if !other_state.alive {
+                continue;
+            }
+            let owner = other_state.id;
+            drop(other_state);
+            let Ok(other_zone) = self.world.get::<&Zone>(other) else {
+                continue;
+            };
+            if other_zone.points.len() < 3 {
+                continue;
+            }
+            let from = zone_pts.len();
+            let mut bb = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+            for pt in &other_zone.points {
+                bb[0] = bb[0].min(pt[0]);
+                bb[1] = bb[1].min(pt[1]);
+                bb[2] = bb[2].max(pt[0]);
+                bb[3] = bb[3].max(pt[1]);
+            }
+            zone_pts.extend_from_slice(&other_zone.points);
+            zone_meta.push((owner, from, zone_pts.len(), bb));
+        }
+
+        // Do two axis-aligned boxes overlap? `[min_x, min_y, max_x, max_y]`.
+        fn bb_overlap(a: &[f32; 4], b: &[f32; 4]) -> bool {
+            a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
+        }
+
+        // Reused across players and segments so the inner loops allocate nothing.
+        let mut near: Vec<usize> = Vec::new();
+        let mut hits: Vec<(f32, usize, usize)> = Vec::new();
+
         // Trail and zone data per player
         for (idx, &entity) in self.player_entities.iter().enumerate() {
             let transform = self.world.get::<&Transform>(entity).unwrap();
@@ -971,114 +1054,140 @@ impl GameEngine {
             self.render_buf.groove_buffers[idx].clear();
 
             if point_count >= 2 {
-                // Collect foreign zone polygons (clone to avoid borrow issues with hecs)
-                let mut foreign_zones: Vec<Vec<[f32; 2]>> = Vec::new();
-                for &other_entity in &self.player_entities {
-                    let other_state = self.world.get::<&PlayerState>(other_entity).unwrap();
-                    if other_state.id == player_id || !other_state.alive {
-                        drop(other_state);
-                        continue;
-                    }
-                    drop(other_state);
-                    let other_zone = self.world.get::<&Zone>(other_entity).unwrap();
-                    if other_zone.points.len() >= 3 {
-                        foreign_zones.push(other_zone.points.clone());
+                // Whole-trail bounding box: a player's trail is local, so most
+                // foreign zones are nowhere near it and can be dropped once
+                // here instead of being re-tested for every segment.
+                let mut trail_bb = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+                for i in 0..point_count {
+                    let x = trail_buf[i * 2];
+                    let y = trail_buf[i * 2 + 1];
+                    trail_bb[0] = trail_bb[0].min(x);
+                    trail_bb[1] = trail_bb[1].min(y);
+                    trail_bb[2] = trail_bb[2].max(x);
+                    trail_bb[3] = trail_bb[3].max(y);
+                }
+
+                near.clear();
+                for (zi, &(owner, _, _, bb)) in zone_meta.iter().enumerate() {
+                    if owner != player_id && bb_overlap(&trail_bb, &bb) {
+                        near.push(zi);
                     }
                 }
 
-                let is_in_foreign = |x: f32, y: f32| -> bool {
-                    for poly in &foreign_zones {
-                        if geometry::point_in_polygon(x, y, poly) { return true; }
-                    }
-                    false
-                };
+                if !near.is_empty() {
+                    let poly_of = |zi: usize| -> &[[f32; 2]] {
+                        let (_, from, to, _) = zone_meta[zi];
+                        &zone_pts[from..to]
+                    };
 
-                // Helper: compute inward normal for a polygon edge.
-                let edge_inward_normal = |poly: &[[f32; 2]], edge_idx: usize| -> (f32, f32) {
-                    let e0 = poly[edge_idx];
-                    let e1 = poly[(edge_idx + 1) % poly.len()];
-                    let tx = e1[0] - e0[0];
-                    let ty = e1[1] - e0[1];
-                    let len = (tx * tx + ty * ty).sqrt();
-                    if len < 1e-8 { return (0.0, 0.0); }
-                    let nx = -ty / len;
-                    let ny = tx / len;
-                    let mid_x = (e0[0] + e1[0]) * 0.5 + nx * 0.01;
-                    let mid_y = (e0[1] + e1[1]) * 0.5 + ny * 0.01;
-                    if geometry::point_in_polygon(mid_x, mid_y, poly) {
-                        (nx, ny)
-                    } else {
-                        (-nx, -ny)
-                    }
-                };
-
-                const EDGE_EPS: f32 = 0.17;
-                let buf = &mut self.render_buf.groove_buffers[idx];
-                let mut in_run = false;
-
-                for seg in 0..point_count - 1 {
-                    let ax = trail_buf[seg * 2];
-                    let ay = trail_buf[seg * 2 + 1];
-                    let bx = trail_buf[(seg + 1) * 2];
-                    let by = trail_buf[(seg + 1) * 2 + 1];
-
-                    // Find all intersections with edge info
-                    let mut hits: Vec<(f32, usize, usize)> = Vec::new();
-                    for (pi, poly) in foreign_zones.iter().enumerate() {
-                        for (t, ei) in geometry::segment_polygon_hits(ax, ay, bx, by, poly) {
-                            hits.push((t, pi, ei));
+                    let is_in_foreign = |x: f32, y: f32| -> bool {
+                        for &zi in &near {
+                            let (_, _, _, bb) = zone_meta[zi];
+                            if x < bb[0] || x > bb[2] || y < bb[1] || y > bb[3] {
+                                continue;
+                            }
+                            if geometry::point_in_polygon(x, y, poly_of(zi)) {
+                                return true;
+                            }
                         }
-                    }
-                    hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+                        false
+                    };
 
-                    let mut prev_t: f32 = 0.0;
-                    let mut prev_inside = is_in_foreign(ax, ay);
+                    // Helper: compute inward normal for a polygon edge.
+                    let edge_inward_normal = |poly: &[[f32; 2]], edge_idx: usize| -> (f32, f32) {
+                        let e0 = poly[edge_idx];
+                        let e1 = poly[(edge_idx + 1) % poly.len()];
+                        let tx = e1[0] - e0[0];
+                        let ty = e1[1] - e0[1];
+                        let len = (tx * tx + ty * ty).sqrt();
+                        if len < 1e-8 { return (0.0, 0.0); }
+                        let nx = -ty / len;
+                        let ny = tx / len;
+                        let mid_x = (e0[0] + e1[0]) * 0.5 + nx * 0.01;
+                        let mid_y = (e0[1] + e1[1]) * 0.5 + ny * 0.01;
+                        if geometry::point_in_polygon(mid_x, mid_y, poly) {
+                            (nx, ny)
+                        } else {
+                            (-nx, -ny)
+                        }
+                    };
 
-                    for &(t, pi, ei) in &hits {
-                        if t <= prev_t + 1e-6 || t >= 1.0 - 1e-6 { continue; }
-                        let ix = ax + (bx - ax) * t;
-                        let iy = ay + (by - ay) * t;
-                        let (nx, ny) = edge_inward_normal(&foreign_zones[pi], ei);
+                    const EDGE_EPS: f32 = 0.17;
+                    let buf = &mut self.render_buf.groove_buffers[idx];
+                    let mut in_run = false;
 
+                    for seg in 0..point_count - 1 {
+                        let ax = trail_buf[seg * 2];
+                        let ay = trail_buf[seg * 2 + 1];
+                        let bx = trail_buf[(seg + 1) * 2];
+                        let by = trail_buf[(seg + 1) * 2 + 1];
+
+                        let seg_bb = [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)];
+
+                        // Find all intersections with edge info
+                        hits.clear();
+                        for &zi in &near {
+                            let (_, _, _, bb) = zone_meta[zi];
+                            if !bb_overlap(&seg_bb, &bb) {
+                                continue;
+                            }
+                            for (t, ei) in
+                                geometry::segment_polygon_hits(ax, ay, bx, by, poly_of(zi))
+                            {
+                                hits.push((t, zi, ei));
+                            }
+                        }
+                        hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+
+                        let mut prev_t: f32 = 0.0;
+                        let mut prev_inside = is_in_foreign(ax, ay);
+
+                        for &(t, zi, ei) in &hits {
+                            if t <= prev_t + 1e-6 || t >= 1.0 - 1e-6 { continue; }
+                            let ix = ax + (bx - ax) * t;
+                            let iy = ay + (by - ay) * t;
+                            let (nx, ny) = edge_inward_normal(poly_of(zi), ei);
+
+                            if prev_inside {
+                                // Exiting: end run with helper + intersection
+                                if !in_run {
+                                    if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                                    let sx = ax + (bx - ax) * prev_t;
+                                    let sy = ay + (by - ay) * prev_t;
+                                    buf.push(sx); buf.push(sy);
+                                }
+                                buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
+                                buf.push(ix); buf.push(iy);
+                                in_run = false;
+                            } else {
+                                // Entering: start run with intersection + helper
+                                if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                                buf.push(ix); buf.push(iy);
+                                buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
+                                in_run = true;
+                            }
+
+                            prev_t = t;
+                            prev_inside = !prev_inside;
+                        }
+
+                        // Final sub-segment
+                        let end_inside = is_in_foreign(bx, by);
                         if prev_inside {
-                            // Exiting: end run with helper + intersection
                             if !in_run {
                                 if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                                in_run = true;
                                 let sx = ax + (bx - ax) * prev_t;
                                 let sy = ay + (by - ay) * prev_t;
                                 buf.push(sx); buf.push(sy);
                             }
-                            buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
-                            buf.push(ix); buf.push(iy);
-                            in_run = false;
-                        } else {
-                            // Entering: start run with intersection + helper
+                            buf.push(bx); buf.push(by);
+                            if !end_inside { in_run = false; }
+                        } else if end_inside {
                             if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
-                            buf.push(ix); buf.push(iy);
-                            buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
+                            buf.push(bx); buf.push(by);
                             in_run = true;
                         }
-
-                        prev_t = t;
-                        prev_inside = !prev_inside;
-                    }
-
-                    // Final sub-segment
-                    let end_inside = is_in_foreign(bx, by);
-                    if prev_inside {
-                        if !in_run {
-                            if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
-                            in_run = true;
-                            let sx = ax + (bx - ax) * prev_t;
-                            let sy = ay + (by - ay) * prev_t;
-                            buf.push(sx); buf.push(sy);
-                        }
-                        buf.push(bx); buf.push(by);
-                        if !end_inside { in_run = false; }
-                    } else if end_inside {
-                        if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
-                        buf.push(bx); buf.push(by);
-                        in_run = true;
                     }
                 }
             }

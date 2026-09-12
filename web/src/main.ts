@@ -110,22 +110,45 @@ async function start() {
     let respawnTimer = -1;
     const timer = new THREE.Timer();
 
+    // Real time that has elapsed but not yet been handed to the simulation.
+    // Ticks are gated on frame.ticksInFlight, so on any
+    // frame where the previous tick has not come back we must carry that
+    // frame's time forward instead of discarding it — otherwise the sim
+    // silently falls behind the wall clock and the game runs in slow motion
+    // while rAF, and therefore the FPS counter, stays at 60.
+    let pendingDt = 0;
+    /** Last simulation frame whose state has been pushed into the ECS. */
+    let appliedSeq = -1;
+    /** Reused so the camera update does not allocate a Vector3 every frame. */
+    const camVec = new THREE.Vector3();
+
+
     function loop(timestamp: number = 0) {
         requestAnimationFrame(loop);
         timer.update(timestamp);
-        const dt = Math.min(timer.getDelta(), 0.05);
+        const frameDt = timer.getDelta();
 
         if (gamePaused.value) return;
 
-        // Send input (always) + tick (only if previous frame was received)
+        pendingDt += frameDt;
+        // Still capped, so a long stall (backgrounded tab, breakpoint) cannot
+        // produce one enormous step that tunnels players through trails.
+        const dt = Math.min(pendingDt, 0.05);
+
+        // Send input every frame; tick while fewer than two are in flight.
         const joy = joystickDirection.value;
         const kb = keyboardDirection.value;
         const [dx, dy] = joy[0] !== 0 || joy[1] !== 0 ? joy : kb;
         if (dx !== 0 || dy !== 0) {
             worker.postMessage({ type: "input", angle: Math.atan2(-dy, -dx) });
         }
-        if (!frame.tickInFlight) {
-            frame.tickInFlight = true;
+        // Up to two ticks in flight — see FrameState.ticksInFlight. With a
+        // strict one-at-a-time gate the worker's reply routinely landed just
+        // after the next rAF had already checked, skipping that frame and
+        // handing the following tick a doubled dt.
+        if (frame.ticksInFlight < 2) {
+            frame.ticksInFlight++;
+            pendingDt = 0;
             worker.postMessage({ type: "tick", dt });
         }
 
@@ -149,12 +172,34 @@ async function start() {
         if (import.meta.env.DEV) fpsMeter?.mark("update");
 
         // ── ECS pipeline ──────────────────────────────────────
-        const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount);
-        wasmSyncSystem(frame.headers, frame.pCount, eidByIndex);
-        trailSyncSystem(world, frame.headers, frame.pCount, eidByIndex, frame.trails, frame.grooves);
-        zoneSyncSystem(world, eidByIndex, frame.pendingZones, frame.headers, frame.pCount);
-        deathDetectionSystem(world);
+        // Sync only on a genuinely new simulation state. Re-running it on a
+        // repeat would overwrite PrevPosition with the current one and destroy
+        // the interpolation window — and it was redundant work regardless.
+        if (frame.seq !== appliedSeq) {
+            appliedSeq = frame.seq;
+            // Sampled here rather than every rAF: on a repeat frame the worker
+            // did no new work, and counting it again would dilute the average.
+            if (import.meta.env.DEV) fpsMeter?.sampleWasm(frame.tickMs, frame.bytes);
+            const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount);
+            wasmSyncSystem(frame.headers, frame.pCount, eidByIndex);
+            trailSyncSystem(
+                world,
+                frame.headers,
+                frame.pCount,
+                eidByIndex,
+                frame.trails,
+                frame.grooves
+            );
+            zoneSyncSystem(world, eidByIndex, frame.pendingZones, frame.headers, frame.pCount);
+            deathDetectionSystem(world);
+        }
 
+        // NOTE: render-side interpolation was tried here and removed — it made
+        // motion measurably worse (step-length cv 0.123 -> 0.300) while saving
+        // only 0.3pp of stalled frames. Uneven frame arrival is already
+        // absorbed by carrying unspent time forward in `pendingDt` above: a
+        // late frame produces a proportionally larger step rather than a
+        // freeze. See docs/PERF-JITTER.md.
         cubeRenderSystem(world, scene);
         trailRenderSystem(world, scene);
         zoneRenderSystem(world, scene);
@@ -172,7 +217,8 @@ async function start() {
 
         const camTarget = getCameraTargetPosition(world);
         if (camTarget) {
-            followCam.update(new THREE.Vector3(camTarget.x, 0, camTarget.y));
+            camVec.set(camTarget.x, 0, camTarget.y);
+            followCam.update(camVec);
         }
 
         if (import.meta.env.DEV) fpsMeter?.mark("render");

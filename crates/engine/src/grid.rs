@@ -20,6 +20,9 @@ pub struct Grid {
     player_trail_cells: HashMap<u8, Vec<u32>>,
 }
 
+#[cfg(test)]
+mod tests;
+
 impl Grid {
     /// Clone grid for snapshotting (only cells, skip derived indices).
     pub fn snapshot_clone(&self) -> Self {
@@ -250,7 +253,14 @@ impl Grid {
                 i = ci;
                 j = nj;
                 if i >= 0 && i < s && j >= 0 && j < s {
-                    cells.push((i as u32, j as u32));
+                    // For a negative dx the loop begins on the starting cell
+                    // rather than the one after it, so the first iteration can
+                    // re-emit it. Duplicates are not harmless: each returned
+                    // cell costs one entry in the trail index.
+                    let c = (i as u32, j as u32);
+                    if cells.last() != Some(&c) {
+                        cells.push(c);
+                    }
                 }
 
                 ci += sign;
@@ -282,7 +292,12 @@ impl Grid {
                 i = ni;
                 j = cj;
                 if i >= 0 && i < s && j >= 0 && j < s {
-                    cells.push((i as u32, j as u32));
+                    // Same asymmetry as the horizontal branch: a negative dy
+                    // starts the loop on the cell we are already standing in.
+                    let c = (i as u32, j as u32);
+                    if cells.last() != Some(&c) {
+                        cells.push(c);
+                    }
                 }
 
                 cj += sign;
@@ -349,6 +364,12 @@ impl Grid {
     /// Check if a cell is owned by a specific player (zone cell).
     pub fn cell_owner(&self, col: u32, row: u32) -> u8 {
         self.cells[self.idx(col, row)]
+    }
+
+    /// Total number of cell keys retained for cleanup across all players.
+    /// Diagnostic only — see docs/PERF-WORKER.md.
+    pub(crate) fn trail_cleanup_key_count(&self) -> usize {
+        self.player_trail_cells.values().map(|v| v.len()).sum()
     }
 
     /// Get trail segments registered at a specific cell.

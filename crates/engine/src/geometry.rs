@@ -1,5 +1,8 @@
 /// Core 2D geometry utilities for polygon operations.
 
+#[cfg(test)]
+mod tests;
+
 const EPS: f32 = 1e-6;
 
 /// Segment-segment intersection returning t along the first segment (AB).
@@ -71,9 +74,14 @@ fn orientation(q: [f32; 2], r: [f32; 2], p: [f32; 2]) -> i32 {
 }
 
 /// Check if point p lies on segment qr (assuming collinear).
+///
+/// Callers only reach this once `orientation` has reported collinearity, so it
+/// is a pure bounding-box containment test — identical to `on_segment_loose`,
+/// which it delegates to. It must compare each axis against that axis's own
+/// min/max: an earlier version required x and y to be ordered the same way,
+/// which silently failed for every negative-slope segment.
 fn on_segment(q: [f32; 2], r: [f32; 2], p: [f32; 2]) -> bool {
-    (q[1] - p[1]) < EPS && (p[1] - r[1]) < EPS && (q[0] - p[0]) < EPS && (p[0] - r[0]) < EPS
-        || (r[1] - p[1]) < EPS && (p[1] - q[1]) < EPS && (r[0] - p[0]) < EPS && (p[0] - q[0]) < EPS
+    on_segment_loose(q, r, p)
 }
 
 /// Test if two segments (p1-q1) and (p2-q2) intersect.
@@ -125,7 +133,16 @@ pub fn line_intersection(
     let denom = dx1 * dy2 - dy1 * dx2;
 
     if denom.abs() < EPS {
-        // Parallel or collinear — find overlapping endpoint if any
+        // Parallel. Only a *collinear* pair can actually meet: `on_segment` is
+        // a bounding-box containment test, and the boxes of two parallel but
+        // offset segments overlap happily without the segments ever touching.
+        // Establish collinearity from both directions first — checking only one
+        // is not enough, because a zero-length segment is trivially collinear
+        // with everything.
+        if orientation(p1, q1, p2) != 0 || orientation(p2, q2, p1) != 0 {
+            return None;
+        }
+        // Collinear — find an overlapping endpoint if any.
         if on_segment(p2, q2, p1) {
             return Some(p1);
         }
@@ -467,10 +484,14 @@ pub fn cut_trail_from_polygon(
         let out_pti = &ptis[i + 1];
 
         // Build trail segment between these two intersections
+        // A PTI at trail_index `t` lies on segment trail[t]..trail[t+1], so the
+        // vertices strictly between the two intersections are
+        // in.trail_index+1 ..= out.trail_index — inclusive of the last one,
+        // which is the final vertex before the trail exits the polygon.
         let mut trail_iter = vec![in_pti.intersection];
         let start_t = in_pti.trail_index + 1;
         let end_t = out_pti.trail_index;
-        for t in start_t..end_t {
+        for t in start_t..=end_t {
             if t < trail.len() {
                 trail_iter.push(trail[t]);
             }
