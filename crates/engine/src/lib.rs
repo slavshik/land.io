@@ -1,6 +1,8 @@
 mod bot;
 mod components;
 mod engine;
+#[cfg(test)]
+mod perf_probe;
 mod geometry;
 mod grid;
 mod pathfinding;
@@ -11,6 +13,7 @@ mod zone;
 use wasm_bindgen::prelude::*;
 
 use engine::{GameEngine, DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE};
+
 
 #[wasm_bindgen]
 pub struct Game {

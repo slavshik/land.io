@@ -366,6 +366,12 @@ impl Grid {
         self.cells[self.idx(col, row)]
     }
 
+    /// Total number of cell keys retained for cleanup across all players.
+    /// Diagnostic only — see docs/PERF-WORKER.md.
+    pub(crate) fn trail_cleanup_key_count(&self) -> usize {
+        self.player_trail_cells.values().map(|v| v.len()).sum()
+    }
+
     /// Get trail segments registered at a specific cell.
     pub fn trail_segments_at(&self, col: u32, row: u32) -> &[(u8, usize)] {
         let key = (row * self.size + col) as usize;
