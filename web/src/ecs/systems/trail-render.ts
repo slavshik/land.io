@@ -238,7 +238,14 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
         const grooveMat = vis.grooveMesh.material as THREE.ShaderMaterial;
         grooveMat.uniforms.uOpacity.value = GROOVE_OPACITY * (1.0 - dyingProgress);
 
-        vis.weaveMesh.visible = weaveEnabled;
+        // The weave repaints the same geometry a second time, which is free at
+        // full opacity and is not free once the trail starts fading: on the
+        // checker's lit half the two passes composite to 1-(1-a)^2, so at a=0.5
+        // half the squares sit at 0.75 and half at 0.5 and a trail overlapping
+        // nobody dissolves into a checkerboard. Compositing the passes before
+        // applying opacity would need a render target; a prototype behind a flag
+        // does not, so it simply stands down for the 0.3s of the fade.
+        vis.weaveMesh.visible = weaveEnabled && dyingProgress === 0;
         const weaveMat = vis.weaveMesh.material as THREE.MeshLambertMaterial;
         if (weaveMat.color.getHex() !== color) weaveMat.color.set(color);
         weaveMat.opacity = trailMat.opacity;
