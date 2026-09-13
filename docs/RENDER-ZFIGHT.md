@@ -335,6 +335,78 @@ reproduction, so no diagnosis and no change.
 
 ---
 
+## Iteration 6 — the user reported it still flickering
+
+The user recorded the defect and said it was unfixed. Two things came out of
+that, one about the fix and one about how it had been verified.
+
+### The build under test was not the one with the fix
+
+`lsof` on port 5173 showed the dev server running from
+`/Users/slavshik/Documents/dev/paper-io/web` — the main checkout, on `main`,
+where `zone-render.ts` still reads `polygonOffsetUnits: 1`. The fix lived only
+in this worktree on an unmerged branch. The server had started at 15:54, the
+recording was 15:55.
+
+That is also a hazard for the tests themselves: Playwright's
+`reuseExistingServer` adopts whatever already holds the port, so a `vite dev`
+from another checkout silently becomes the system under test. `PW_PORT` now
+exists so a run can be isolated. (The earlier measurements were not affected —
+that server started after them — but only by luck.)
+
+### The verification had a real hole
+
+The live-game check looked at **one** frame, and that frame happened to contain
+no overlapping zones. It proved nothing, and was reported as if it did.
+
+A second attempt — cross-colour adjacency over a 40-frame live sweep — **does
+not discriminate at all**: mean 9.74 per 1k px with the fix against 10.41
+without. The count is dominated by ordinary zone silhouettes and trail edges,
+and the defect disappears into it. Recorded as refuted so it is not retried.
+
+What works is deterministic replay of a known overlapping pair.
+
+### Validation on real geometry
+
+A temporary hook on the live world made it possible to walk a running 50-bot
+game, find zone pairs of different palette slots claiming the same ground, and
+replay those exact polygons through snapshot mode. 14 distinct pairs:
+
+| | unfixed | fixed |
+|---|---|---|
+| total cross-zone edges | 3092 | **1002** |
+| worst pair's edges | 596 | 105 |
+| max regions in any pair | 8 | **3** |
+| pairs with fewer cross-zone edges | — | **14 / 14** |
+
+Two pairs moved from 2 regions to 3 while their edge count halved: a different
+zone winning the overlap exposes one more small region. That is not shredding.
+
+The worst single pair, a grown 102-point zone over a 24-point one, is the
+configuration from the recording:
+
+| | flicker | regions | cross-zone edges |
+|---|---|---|---|
+| unfixed | 5.65% | 31 | 821 |
+| fixed | 0.01% | 4 | 349 |
+
+Note it flickers at only 5.65% while shredding into 31 pieces. **Most of the
+visible damage is the static shredding, not the frame-to-frame swap** — the
+original flicker-only assertion would have passed this while the boundary was
+visibly in ribbons. Both fixtures are now in `zone-depth.spec.ts`, and the
+region count is asserted alongside the flicker.
+
+### Still open
+
+The groove sits `ZONE_HEIGHT + 0.005`. With `near = 0.1` and a 24-bit depth
+buffer that clearance is about 7 depth units at the ~35-unit camera distance,
+but only ~1.7 at 70 units and under 1 at 100 — so a groove far across the map
+is theoretically unresolvable against the zone under it. Not observed, and the
+zone depth bias pushes zones *away*, which widens the gap rather than
+narrowing it. Noted, not chased.
+
+---
+
 ## Log
 
 | # | Hypothesis | Verdict | Evidence |
@@ -349,3 +421,7 @@ reproduction, so no diagnosis and no change.
 | 5 | The 1024-point zone mesh buffer overflows in play | **Refuted** | 40 000 ticks peaks at 195 points, largest fixture 375; synthetic 1100-point zones render with zero GL/JS errors |
 | 5 | The zone bottom face fights the ground plane at `y = 0` | **Refuted** | Prism is closed and both cameras sit above it; the face is always occluded |
 | 5 | The groove screenshot tests exercise the shipping groove code | **Refuted — they test a JS reimplementation** | Two producers for `grooveData`; `EDGE_EPS` is 0.17 in Rust and was 0.5 in JS, both added in `db8e5ea`, which also regenerated the baselines. Divergence moves 0.12–0.77% of pixels (max channel delta 227) against a 1% gate |
+| 6 | The fix was in the build the user tested | **Refuted** | Port 5173 served `/Users/slavshik/Documents/dev/paper-io/web` on `main`, still `polygonOffsetUnits: 1`; the fix was on an unmerged branch in a worktree |
+| 6 | A whole-frame live metric can detect the defect | **Refuted** | Cross-colour adjacency over 40 live frames: mean 9.74 fixed vs 10.41 unfixed. Ordinary silhouettes swamp it |
+| 6 | Flicker alone is a sufficient assertion | **Refuted** | The worst real pair flickers at 5.65% yet shreds into 31 regions; the visible damage is static. Region count now asserted too |
+| 6 | Some real configuration still shreds with the fix | **Refuted over 14 pairs** | Pairs pulled from a live 50-bot game: 14/14 improved, total cross-zone edges 3092 → 1002, max regions 8 → 3 |
