@@ -184,3 +184,41 @@ test("a groove buffer with a NaN separator produces two disconnected runs", () =
     const t = target();
     expect(buildGrooveRibbon(groove, t, HALF_WIDTH, 0.755)).toBe(12);
 });
+
+test("a waypoint just inside the boundary does not fold the end cap", () => {
+    // The cap slides along the trail until it reaches the zone edge. At an
+    // oblique entry that slide is nearly a full half-width, so a trail waypoint
+    // sitting closer than that gets overtaken by the cap's own corner and the
+    // first quad turns inside out — a bow tie, drawn as a second layer of
+    // shadow over itself.
+    //
+    // A waypoint collinear with the crossing changes nothing about the shape
+    // the groove should have, so the ribbon's area must not move. The edge runs
+    // at 45 degrees from (10,-10) to (30,10); a trail along y=2 crosses it at
+    // x=22, and the cap has to slide a full half-width to meet it.
+    const diagonal: [number, number][] = [
+        [10, -10],
+        [30, 10],
+        [40, 10],
+        [40, -10]
+    ];
+    const zones = new Map<number, [number, number][]>([[2, diagonal]]);
+
+    const plain = new Float32Array([0, 2, 35, 2]);
+    const t0 = target();
+    const baseline = ribbonArea(
+        t0,
+        buildGrooveRibbon(computeGroove(plain, 2, 1, zones), t0, HALF_WIDTH, 0.755)
+    );
+    expect(baseline).toBeGreaterThan(0);
+
+    for (const gap of [0.05, 0.1, 0.2, 0.4]) {
+        const withWaypoint = new Float32Array([0, 2, 22 + gap, 2, 35, 2]);
+        const t = target();
+        const area = ribbonArea(
+            t,
+            buildGrooveRibbon(computeGroove(withWaypoint, 3, 1, zones), t, HALF_WIDTH, 0.755)
+        );
+        expect(area, `collinear waypoint ${gap} inside the zone`).toBeCloseTo(baseline, 3);
+    }
+});

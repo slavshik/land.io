@@ -152,6 +152,43 @@ bridge two runs.
 Verified to bite: restoring the taper rule fails tests 1 and 2; disabling the
 miter fails test 3.
 
+## Iteration 6 — three defects found in review, all in the fix above
+
+**1. The end cap folds over a nearby waypoint.** `MITER_LIMIT` bounds the cap's
+slide by half-widths and says nothing about how far the next waypoint actually
+is. At a 45° entry the slide is a full half-width (0.588); a waypoint 0.05
+inside the zone is then overtaken by the cap's own corner and the first quad
+turns inside out — a bow tie, which draws as a second layer of shadow over
+itself. The engine offers such waypoints routinely, because a crossing lands
+anywhere inside a trail segment.
+
+Measured by a property that has to hold: adding a *collinear* waypoint cannot
+change the shape of the groove, so the ribbon's area must not move. It moved,
+**15.294 → 15.927 units²**, for a waypoint 0.05 units inside.
+
+Fixed by dropping the waypoints an end cap swallows — anything inside the reach
+is within one cube of the boundary and the cap already covers that ground — plus
+a second limit clamping the slide to the neighbour's distance, for a run with
+nothing left to skip to. `groove-ribbon.spec.ts` now pins the area across gaps
+of 0.05, 0.1, 0.2 and 0.4.
+
+**2. The shadow fade was undefined behaviour.** `smoothstep(1.0, 1.0 - uSoft, x)`
+passes `edge0 > edge1`, which the GLSL spec leaves undefined. It produced the
+intended reversed ramp on the one driver everything here was checked against
+(ANGLE/Metal) and was free to produce anything elsewhere. Respelled ascending
+and inverted: `1.0 - smoothstep(1.0 - uSoft, 1.0, x)`. The screenshots do not
+move, which is the expected result on this driver and says nothing about the
+others — the point is the drivers that cannot be tested here.
+
+**3. The weave double-paints a fading trail.** Both passes carry the dying
+fade's opacity and draw the same geometry, so on the checker's lit half they
+composite to `1-(1-a)²`: at `a = 0.5` half the squares land at 0.75 and half stay
+at 0.5, and a trail overlapping nobody dissolves into a checkerboard for the
+0.3 s of the fade — the exact artifact the weave exists to avoid. Compositing
+the passes before applying opacity needs a render target, which a prototype
+behind a flag has not earned, so the weave stands down while `dyingProgress > 0`.
+At full opacity the two passes are already indistinguishable from one.
+
 ---
 
 ## Log
@@ -163,6 +200,9 @@ miter fails test 3.
 | 3 | A flat black quad reads as paint, not a shadow | **Confirmed.** Soft long sides, hard ends, width compensated for the fade; also fades with `dyingProgress`. |
 | 4 | Four floats per point costs tick time | **Refuted.** 54→55 µs median at 50 bots, inside noise; no extra draw calls. |
 | 5 | The three "groove" screenshot tests cover the groove | **Refuted.** They pass with it invisible. Replaced by unit tests on the ribbon rule; the screenshot tolerance cannot be tightened because one baseline serves two rasterizers. |
+| 6a | The miter limit is enough to stop the cap folding | **Refuted.** It bounds the slide in half-widths and ignores the neighbour's distance. A collinear waypoint 0.05 inside a 45 degree entry moved the ribbon's area 15.294 -> 15.927 units^2 — a bow tie drawing shadow over itself. Swallowed waypoints are now dropped, with the neighbour distance as a second clamp. |
+| 6b | `smoothstep(1.0, 1.0 - uSoft, x)` is a fine way to write a reversed ramp | **Refuted.** `edge0 >= edge1` is undefined in GLSL; it worked because every check ran on one driver. Respelled ascending and inverted. |
+| 6c | The weave is free at any opacity | **Refuted.** Two passes over one geometry composite to 1-(1-a)^2, so a fading lone trail checkerboards at 0.75/0.5 for the 0.3s of the death fade. The weave now hides while dying. |
 
 ## Open, not addressed here
 
