@@ -153,7 +153,10 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
             uniform float uSoft;
             varying float vEdge;
             void main() {
-                float a = uOpacity * smoothstep(1.0, 1.0 - uSoft, abs(vEdge));
+                // Ascending edges, then inverted. smoothstep is undefined when
+                // edge0 >= edge1 (GLSL spec), so the reversed-argument spelling
+                // this replaced only worked by the grace of one driver.
+                float a = uOpacity * (1.0 - smoothstep(1.0 - uSoft, 1.0, abs(vEdge)));
                 gl_FragColor = vec4(0.0, 0.0, 0.0, a);
             }
         `,
