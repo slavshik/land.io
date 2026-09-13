@@ -254,6 +254,87 @@ between them is stable.
 
 ---
 
+## Iteration 5 — other rendering defects
+
+Three candidates spotted while reading the render path. Two were refuted by
+measurement; the third is real.
+
+### Refuted: the 1024-point zone mesh buffer overflows
+
+`zone-render.ts` pre-allocates for `MAX_ZONE_PTS = 1024`, and nothing on the
+Rust side caps zone point count — `zone_buffers` is a growable `Vec`. A zone
+past the cap would write past the typed arrays, where out-of-range writes are
+silently dropped.
+
+Measured: 40 000 ticks with 10 bots tops out at **195 points**, and the largest
+committed fixture is 375. Rendering synthetic 1000- and 1100-point zones
+produced 92.3% and 92.4% zone coverage with **zero GL or JS errors** — past the
+cap the missing side quads are simply absent, not corrupt. Not reachable, and
+not destructive when reached. Left alone.
+
+### Refuted: the zone bottom face fights the ground plane
+
+Both sit at exactly `y = 0`. But the zone prism is closed and the follow camera
+is fixed at `(0, 25, -25)` above it, as is the minimap's top-down orthographic
+camera, so the bottom face is always occluded by the top face at `y = 0.75`.
+Wasted fill, not a visible defect.
+
+### Real: the groove screenshot tests do not test the shipping groove code
+
+`world.grooveData` has **two producers**:
+
+- `wasm-sync.ts:54` — the live game, reading what Rust's `update_render_buffer`
+  wrote.
+- `snapshot-loader.ts` — `computeGroove`, a ~130-line JS reimplementation of the
+  same algorithm.
+
+`trail-render.ts` consumes both. Snapshot mode uses only the second, so the
+`groove rendering` / `groove tip` / `groove tip 2` screenshot tests exercise
+the JS copy and never touch the Rust code that ships.
+
+The duplicate exists for a structural reason: `GameSnapshot` derives
+`Deserialize`, but there is no `from_snapshot` anywhere — Rust can serialise a
+game and not load one, so snapshot mode had to rebuild the groove in JS.
+
+**And the two copies disagree.** `EDGE_EPS`, the distance a helper point is
+pushed inside the zone along the edge inward normal:
+
+| | value |
+|---|---|
+| `engine.rs` (ships) | **0.17** |
+| `snapshot-loader.ts` (tested) | **0.5** |
+
+Both were introduced in the same commit, `db8e5ea`, with different values — and
+that commit also regenerated all three groove baselines, so the reference images
+were captured from geometry the game never renders.
+
+Measured effect of the constant, rendering the same three fixtures both ways
+and diffing raw canvas pixels:
+
+| fixture | pixels differing | max channel delta |
+|---|---|---|
+| groove-rendering | 1434/329160 (0.436%) | 227 |
+| groove-tip | 2529/329160 (**0.768%**) | 111 |
+| groove-tip2 | 392/329160 (0.119%) | 195 |
+
+A max channel delta of 227 is a hard colour flip, not an antialiasing fringe.
+But `maxDiffPixelRatio` for these tests is **0.01**, so at worst the divergence
+sits 1.3x under the gate: the screenshots pass with either value and cannot
+police this at all.
+
+Fixed by setting the JS copy to the shipping value. The structural fix — give
+Rust a snapshot loader so snapshot mode replays through WASM, then delete
+`computeGroove` — is the one that stops this recurring, and also settles
+CLAUDE.md's "no game logic in JS". Left open.
+
+### Unresolved: `blank field renders` is flaky
+
+Failed twice early in the session, on the unmodified build as well as the fixed
+one, then passed 9 times running including immediately after a rebuild. No
+reproduction, so no diagnosis and no change.
+
+---
+
 ## Log
 
 | # | Hypothesis | Verdict | Evidence |
@@ -265,3 +346,6 @@ between them is stable.
 | 3 | Overlapping polygons are a rare freak state | **Refuted** | 27.2% of sampled moments have at least one overlapping pair; worst 41.62 units², 37.8% of the smaller zone |
 | 3 | The cut misses victims the capturer's trail never touched | **Confirmed, 7/7** | `zone_cut_gap_probe`: every missed cut had no trail-victim intersection. Root cause of the overlap; left unfixed as game logic |
 | 4 | The missed cut is the only cause of overlap | **Refuted** | At 10 bots / 40 000 ticks, 56.2% of moments overlap and the worst pair is two *pristine 16-point spawn zones*, one fully inside the other. Spawn placement is a second, independent cause |
+| 5 | The 1024-point zone mesh buffer overflows in play | **Refuted** | 40 000 ticks peaks at 195 points, largest fixture 375; synthetic 1100-point zones render with zero GL/JS errors |
+| 5 | The zone bottom face fights the ground plane at `y = 0` | **Refuted** | Prism is closed and both cameras sit above it; the face is always occluded |
+| 5 | The groove screenshot tests exercise the shipping groove code | **Refuted — they test a JS reimplementation** | Two producers for `grooveData`; `EDGE_EPS` is 0.17 in Rust and was 0.5 in JS, both added in `db8e5ea`, which also regenerated the baselines. Divergence moves 0.12–0.77% of pixels (max channel delta 227) against a 1% gate |
