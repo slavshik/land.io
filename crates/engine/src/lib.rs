@@ -9,6 +9,8 @@ mod pathfinding;
 mod render_buffer;
 mod trail;
 mod zone;
+#[cfg(test)]
+mod zone_overlap_probe;
 
 use wasm_bindgen::prelude::*;
 

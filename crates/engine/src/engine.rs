@@ -778,6 +778,14 @@ impl GameEngine {
             let cut_result =
                 geometry::cut_trail_from_polygon(&victim_poly, trail, capturer_zone, victim_head);
 
+            #[cfg(test)]
+            crate::zone_overlap_probe::record_cut_attempt(
+                &victim_poly,
+                trail,
+                capturer_zone,
+                &cut_result,
+            );
+
             let Some(new_poly) = cut_result else {
                 continue;
             };
