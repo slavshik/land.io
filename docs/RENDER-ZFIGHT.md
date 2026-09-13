@@ -407,6 +407,63 @@ narrowing it. Noted, not chased.
 
 ---
 
+## Iteration 7 — trails: the same structural tie, but no reproduction
+
+The user asked for the same treatment for trails, on the same principle: two
+ribbons drawn on top of each other flicker. The structural hazard is certainly
+there — every trail is drawn at exactly `TRAIL_HEIGHT` (0.05) with no
+per-player separation, exactly as every zone top sat at `ZONE_HEIGHT`.
+
+### But it does not reproduce here
+
+| configuration | result |
+|---|---|
+| two trails exactly collinear | one wins uniformly; share flips at 1 camera position out of 16 |
+| two trails crossing at 90° | stable, 11 cross-zone edges total |
+| **8 real overlapping pairs from a live 50-bot game** | **all smooth — largest ownership step 0.041 across a camera sweep** |
+
+The live pairs were collected the same way the zone ones were: walk the running
+game, find trail centre lines within 0.9 units (ribbons are 1.0 wide, so that
+puts them on the same ground), replay deterministically. The closest pair ran
+0.15 apart over 23 segment pairs — trails lying along each other — and its
+ownership share moved smoothly from 0.07 to 0.26 across the sweep with no jump.
+
+Unlike the zones, where the sub-pixel probe found a 51% flip immediately, no
+probe finds anything here.
+
+The groove-at-distance idea from Iteration 6 also failed to reproduce: at 55
+units up-field the zone occupies 335 pixels, far too few to tell a breakup from
+ordinary undersampling.
+
+### Fixed anyway, and why that is defensible
+
+The tie is real, and this session has already seen once that "clean on desktop
+Metal" was a false negative for a defect that reproduced on the user's iPad.
+The change costs nothing visually and removes the ambiguity. What cannot be
+claimed is a before/after improvement number — there isn't one on this GPU.
+
+The bias helper now lives in `web/src/ecs/depth-bias.ts` and is shared by zones
+and trails. A constant duplicated between two copies of the same idea is what
+caused the `EDGE_EPS` divergence in Iteration 5; it is not worth repeating.
+
+### The sign is not a detail — a positive bias broke the trails
+
+Applying the zone bias unchanged to trails **regressed two groove
+screenshots**. A trail clears the ground by 0.05, and the largest bias is worth
+about 0.045 world units at the usual camera distance, so biasing *away* from
+the viewer sank high-slot players' trails into the field. Zones never hit this
+because they clear the ground by 0.75.
+
+Trails therefore bias *toward* the viewer: below a trail the ground is 0.05
+away, above it the nearest surface is a zone top 0.7 away, so that direction has
+fifteen times the margin.
+
+Worth noting which test caught it: the groove screenshots — the ones Iteration 5
+showed were too loose to police the groove geometry itself. They were still
+sharp enough to catch a trail sinking into the ground.
+
+---
+
 ## Log
 
 | # | Hypothesis | Verdict | Evidence |
@@ -425,3 +482,5 @@ narrowing it. Noted, not chased.
 | 6 | A whole-frame live metric can detect the defect | **Refuted** | Cross-colour adjacency over 40 live frames: mean 9.74 fixed vs 10.41 unfixed. Ordinary silhouettes swamp it |
 | 6 | Flicker alone is a sufficient assertion | **Refuted** | The worst real pair flickers at 5.65% yet shreds into 31 regions; the visible damage is static. Region count now asserted too |
 | 6 | Some real configuration still shreds with the fix | **Refuted over 14 pairs** | Pairs pulled from a live 50-bot game: 14/14 improved, total cross-zone edges 3092 → 1002, max regions 8 → 3 |
+| 7 | Overlapping trails flicker the way zones did | **Not reproduced** | 8 real overlapping pairs from a live game all move smoothly (largest step 0.041); collinear and crossing synthetics stable. Bias applied as a structural fix, with no improvement number to show |
+| 7 | The zone bias can be reused unchanged for trails | **Refuted** | A trail clears the ground by 0.05 and the bias is worth ~0.045, so biasing away sank high-slot trails into the field and broke two groove screenshots. Trails bias toward the viewer instead |

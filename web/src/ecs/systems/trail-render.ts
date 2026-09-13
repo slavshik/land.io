@@ -3,6 +3,7 @@ import { defineQuery } from "bitecs";
 import { PlayerData, Trail } from "../components";
 import type { GameWorld } from "../world";
 import {TrailVisual} from "../types/TrailVisual";
+import { playerDepthBias } from "../depth-bias";
 
 const CUBE_SIZE = 1.0;
 const TRAIL_HEIGHT = 0.05;
@@ -12,7 +13,7 @@ const MAX_TRAIL_SEGMENTS = 128;
 
 const trailQuery = defineQuery([PlayerData, Trail]);
 
-function createTrailVisual(color: number, scene: THREE.Scene): TrailVisual {
+function createTrailVisual(color: number, playerId: number, scene: THREE.Scene): TrailVisual {
     // Trail mesh
     const trailGeo = new THREE.BufferGeometry();
     const trailPositions = new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_VERTS * 3), 3);
@@ -23,10 +24,23 @@ function createTrailVisual(color: number, scene: THREE.Scene): TrailVisual {
     trailIndex.setUsage(THREE.DynamicDrawUsage);
     trailGeo.setIndex(trailIndex);
 
+    // Every trail ribbon is drawn at exactly TRAIL_HEIGHT, so two players'
+    // trails crossing — or running alongside each other — are coplanar with
+    // nothing to break the depth tie.
+    //
+    // The sign matters here in a way it does not for zones. A trail clears the
+    // ground by TRAIL_HEIGHT (0.05), and the largest bias is worth roughly
+    // 0.045 world units at the usual camera distance — so biasing *away* like
+    // the zones do sinks high-slot players' trails into the field, which is
+    // what the groove screenshots caught. Biasing toward the viewer instead is
+    // safe: the nearest thing above a trail is a zone top 0.7 away.
     const trailMat = new THREE.MeshLambertMaterial({
         color,
         side: THREE.DoubleSide,
-        transparent: true
+        transparent: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -playerDepthBias(playerId)
     });
     const trailMesh = new THREE.Mesh(trailGeo, trailMat);
     trailMesh.frustumCulled = false;
@@ -94,7 +108,7 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
         // Lazy init
         if (!vis) {
             const color = PlayerData.color[eid];
-            vis = createTrailVisual(color, scene);
+            vis = createTrailVisual(color, PlayerData.id[eid], scene);
             world.trails.set(eid, vis);
         }
 
@@ -103,6 +117,12 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
         const trailMat = vis.trailMesh.material as THREE.MeshLambertMaterial;
         if (trailMat.color.getHex() !== color) {
             trailMat.color.set(color);
+        }
+        // Entities are recycled, so a mesh can outlive the player it was built
+        // for; keep the bias with the id the way the colour is kept.
+        const bias = -playerDepthBias(PlayerData.id[eid]);
+        if (trailMat.polygonOffsetUnits !== bias) {
+            trailMat.polygonOffsetUnits = bias;
         }
 
         // Update opacity (dying fade)

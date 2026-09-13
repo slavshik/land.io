@@ -3,6 +3,7 @@ import { defineQuery } from "bitecs";
 import { PlayerData, Zone } from "../components";
 import type { GameWorld } from "../world";
 import {ZoneVisual} from "../types/ZoneVisual";
+import { playerDepthBias } from "../depth-bias";
 
 const ZONE_HEIGHT = 0.75;
 const MAX_ZONE_PTS = 1024;
@@ -11,40 +12,13 @@ const MAX_ZONE_INDICES = 12 * MAX_ZONE_PTS;
 
 const zoneQuery = defineQuery([PlayerData, Zone]);
 
-/**
- * Depth bias per player, in units of the smallest resolvable depth difference.
- *
- * Every zone's top face sits at exactly `y = ZONE_HEIGHT`, so two zones that
- * claim the same ground are perfectly coplanar and the depth test has nothing
- * to separate them. Which one survives then comes down to how each polygon
- * happened to be triangulated, and that answer changes as the camera moves —
- * which is what players see as z-fighting: not a static seam but a region that
- * snaps between two colours while the camera follows them.
- *
- * Biasing by player id makes the tie resolve the same way from every camera
- * position. The step is deliberately larger than one unit so the ordering
- * survives drivers that treat the unit generously. Ids share the palette's
- * 16-slot wrap, so two players that collide here already share a colour and
- * their tie is invisible either way.
- *
- * This does not make overlapping zones correct — see docs/RENDER-ZFIGHT.md.
- * It makes them render stably, which is also what keeps the frame steady in
- * the frames between a capture and the cut that resolves it.
- */
-const ZONE_DEPTH_BIAS_STEP = 4;
-
-function zoneDepthBias(playerId: number): number {
-    const slot = (((playerId - 1) % 16) + 16) % 16;
-    return 1 + slot * ZONE_DEPTH_BIAS_STEP;
-}
-
 function createZoneVisual(color: number, playerId: number, scene: THREE.Scene): ZoneVisual {
     const zoneMat = new THREE.MeshLambertMaterial({
         color,
         side: THREE.DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: 1,
-        polygonOffsetUnits: zoneDepthBias(playerId)
+        polygonOffsetUnits: playerDepthBias(playerId)
     });
 
     const positions = new THREE.BufferAttribute(new Float32Array(MAX_ZONE_VERTS * 3), 3);
@@ -92,7 +66,7 @@ export function zoneRenderSystem(world: GameWorld, scene: THREE.Scene) {
         if (mat.color.getHex() !== color) {
             mat.color.set(color);
         }
-        const bias = zoneDepthBias(PlayerData.id[eid]);
+        const bias = playerDepthBias(PlayerData.id[eid]);
         if (mat.polygonOffsetUnits !== bias) {
             mat.polygonOffsetUnits = bias;
         }

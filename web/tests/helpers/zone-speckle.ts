@@ -151,6 +151,55 @@ export async function analyzeZoneSpeckle(page: Page): Promise<SpeckleReport> {
 }
 
 /**
+ * How much of the contested surface each side owns, as the camera travels a
+ * real distance rather than a fraction of a pixel.
+ *
+ * `measureDepthFlicker` compares frames pixel by pixel, which only works while
+ * the image is essentially still. Some ties do not break per-pixel at all —
+ * one side wins the whole overlap, and it is the *winner* that changes as the
+ * camera moves. That reads as the entire strip changing colour, and a
+ * pixel-wise comparison of two nearly identical frames cannot see it coming.
+ *
+ * So sample ownership share instead: of the pixels belonging to either side,
+ * what fraction is side A? A stable render holds that roughly constant; a
+ * render whose winner flips swings it between 0 and 1.
+ */
+export async function measureOwnershipSwing(
+    page: Page,
+    snapshot: unknown,
+    steps = 16,
+    stepWorldUnits = 1.5
+): Promise<{ shares: number[]; min: number; max: number; swing: number }> {
+    const shares: number[] = [];
+    for (let i = 0; i < steps; i++) {
+        await page.evaluate(
+            ([snap, dx]: [any, number]) => {
+                const s = JSON.parse(JSON.stringify(snap));
+                for (const p of s.players) {
+                    if (p.state.id === 1) {
+                        p.transform.x += dx;
+                        p.transform.prev_x += dx;
+                    }
+                }
+                (window as any).__loadSnapshot(s);
+            },
+            [snapshot, (i - steps / 2) * stepWorldUnits] as [unknown, number]
+        );
+        const { cls } = await classify(page);
+        let a = 0;
+        let b = 0;
+        for (const c of cls) {
+            if (c === 1) a++;
+            else if (c === 2) b++;
+        }
+        shares.push(a + b > 0 ? a / (a + b) : 0);
+    }
+    const min = Math.min(...shares);
+    const max = Math.max(...shares);
+    return { shares, min, max, swing: max - min };
+}
+
+/**
  * The visible defect is temporal: the camera follows the player every frame, so
  * a depth tie that resolves one way at one camera position and the other way a
  * fraction of a pixel later reads as flicker. A single screenshot cannot show
