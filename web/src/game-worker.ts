@@ -567,4 +567,4 @@ self.addEventListener("message", (e: MessageEvent) => {
             break;
         }
     }
-}
+});
