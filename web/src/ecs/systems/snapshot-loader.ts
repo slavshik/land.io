@@ -140,7 +140,14 @@ function computeGroove(
     }
 
     type PolyHit = [number, number, number]; // [t, polyIdx, edgeIdx]
-    const EDGE_EPS = 0.5;
+    // MUST match `EDGE_EPS` in `update_render_buffer` (crates/engine/src/engine.rs).
+    // This function is a reimplementation of the Rust groove pass that exists
+    // only because snapshots are write-only — Rust can serialise a game but not
+    // load one, so snapshot mode rebuilds the groove in JS. The two copies were
+    // introduced in the same commit with different values (0.17 here, 0.5
+    // there), which meant the groove screenshot baselines were generated from
+    // geometry the game never renders. See docs/RENDER-ZFIGHT.md.
+    const EDGE_EPS = 0.17;
     const out: number[] = [];
     let inRun = false;
 
