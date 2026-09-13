@@ -10,16 +10,33 @@ const fixturesDir = path.resolve(__dirname, "../fixtures");
 /**
  * Guards the zone depth ordering (see docs/RENDER-ZFIGHT.md).
  *
- * A screenshot cannot catch this defect: with two zones coplanar, any single
- * frame shows one arbitrary winner and looks perfectly fine. The defect is that
- * the winner changes as the camera moves. So the assertion is on a camera
- * sweep, not on a picture.
+ * Two symptoms, and the fixtures have to provoke both.
  *
- * Baseline before the per-player depth bias: 51.03% of pixels flipped zone
- * ownership under a sub-pixel camera nudge, 68895 of them in a single step.
- * After: 0.21%, which is the same noise floor as zones that merely abut.
+ * **Flicker.** Two coplanar zones swap which one wins as the camera moves, so a
+ * single screenshot shows one arbitrary winner and looks fine. Caught by
+ * nudging the camera a fraction of a pixel and counting pixels that change
+ * which zone they belong to.
+ *
+ * **Static shredding.** Where the two polygons triangulate incompatibly over
+ * the shared ground, the winner also varies *within* one frame, and the
+ * boundary comes out as blocks and triangles instead of one edge. Caught by
+ * counting connected components and cross-zone adjacencies.
+ *
+ * `snapshot-zones-overlap.json` (rectangles) only shows the first: axis-aligned
+ * boxes triangulate compatibly enough that a still frame looks clean.
+ * `snapshot-zones-discs.json` shows both, and is the one that matches what
+ * players actually see. Baselines before the per-player depth bias:
+ *
+ * | fixture | flicker | components | cross-zone edges |
+ * |---|---|---|---|
+ * | rectangles | 51.03% | 5 | 1045 |
+ * | discs | 60.16% | 22 | 1938 |
+ *
+ * After: 0.21% / 3 / 374 and 0.00% / 2 / 64.
  */
 const FLIP_BUDGET_PCT = 5;
+/** Two zones meeting cleanly are two regions, not a shredded field of them. */
+const COMPONENT_BUDGET = 6;
 
 function load(fixture: string) {
     return JSON.parse(fs.readFileSync(path.join(fixturesDir, fixture), "utf8"));
@@ -36,6 +53,7 @@ async function open(page: any, snapshot: unknown) {
 
 for (const [name, fixture] of [
     ["overlapping zones", "snapshot-zones-overlap.json"],
+    ["overlapping irregular discs", "snapshot-zones-discs.json"],
     ["abutting zones", "snapshot-zones-abut.json"]
 ] as const) {
     test(`${name} keep a stable depth order as the camera moves`, async ({ page }) => {
@@ -58,5 +76,6 @@ for (const [name, fixture] of [
         expect(speckle.bPixels).toBeGreaterThan(1000);
 
         expect(flicker.flipRatio).toBeLessThan(FLIP_BUDGET_PCT);
+        expect(speckle.aComponents + speckle.bComponents).toBeLessThanOrEqual(COMPONENT_BUDGET);
     });
 }
