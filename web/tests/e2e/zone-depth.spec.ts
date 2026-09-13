@@ -31,8 +31,16 @@ const fixturesDir = path.resolve(__dirname, "../fixtures");
  * |---|---|---|---|
  * | rectangles | 51.03% | 5 | 1045 |
  * | discs | 60.16% | 22 | 1938 |
+ * | live capture | 5.65% | 31 | 821 |
+ * | live spawn | 0.24% | 8 | 651 |
  *
- * After: 0.21% / 3 / 374 and 0.00% / 2 / 64.
+ * After: 0.21%/3/374, 0.00%/2/64, 0.01%/4/349, 0.09%/3/280.
+ *
+ * The live pair were lifted out of a running 50-bot game, so they answer the
+ * objection that hand-made fixtures prove nothing about real play. Note the
+ * live capture flickers at only 5.65% yet shreds into 31 pieces: the visible
+ * damage there is the static shredding, and a flicker-only assertion would
+ * have called it fixed.
  */
 const FLIP_BUDGET_PCT = 5;
 /** Two zones meeting cleanly are two regions, not a shredded field of them. */
@@ -54,6 +62,13 @@ async function open(page: any, snapshot: unknown) {
 for (const [name, fixture] of [
     ["overlapping zones", "snapshot-zones-overlap.json"],
     ["overlapping irregular discs", "snapshot-zones-discs.json"],
+    // Captured out of a live 50-bot game, so the geometry is the real thing
+    // rather than something shaped to make the point. `-capture` is a grown
+    // 102-point zone over a 24-point one and is the worst case seen;
+    // `-spawn` is two 16-point spawn zones on top of each other, whose palette
+    // slots are adjacent and therefore the smallest depth gap the fix creates.
+    ["live capture overlap", "snapshot-zones-live-capture.json"],
+    ["live spawn overlap", "snapshot-zones-live-spawn.json"],
     ["abutting zones", "snapshot-zones-abut.json"]
 ] as const) {
     test(`${name} keep a stable depth order as the camera moves`, async ({ page }) => {
