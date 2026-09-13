@@ -9,8 +9,11 @@ export class Renderer {
     private readonly gridSize: number;
     private readonly cellSize: number;
 
-    // Zone grid cell instances (debug overlay)
-    private readonly zoneGridMesh: THREE.InstancedMesh;
+    /**
+     * Debug overlay marking which grid cells a player owns. Off unless
+     * `?cells` — see the note where it is built.
+     */
+    private readonly zoneGridMesh: THREE.InstancedMesh | null;
     private zoneGridDummy = new THREE.Object3D();
 
     private minimapCam: THREE.OrthographicCamera;
@@ -20,7 +23,8 @@ export class Renderer {
         canvas: HTMLCanvasElement,
         gridSize: number,
         cellSize: number = 1.0,
-        preserveDrawingBuffer: boolean = false
+        preserveDrawingBuffer: boolean = false,
+        showCellGrid: boolean = false
     ) {
         this.gridSize = gridSize;
         this.cellSize = cellSize;
@@ -66,21 +70,41 @@ export class Renderer {
         gridCoarse.position.y = 0.015;
         this.scene.add(gridCoarse);
 
-        // Zone territory — instanced grid cells (debug overlay)
-        const maxZoneCells = gridSize * gridSize;
-        const zoneGridGeo = new THREE.PlaneGeometry(cellSize, cellSize);
-        zoneGridGeo.rotateX(-Math.PI / 2);
-        const zoneGridMat = new THREE.MeshLambertMaterial({
-            color: 0xffffff,
-            transparent: true,
-            opacity: 0.08,
-            wireframe: true
-        });
-        this.zoneGridMesh = new THREE.InstancedMesh(zoneGridGeo, zoneGridMat, maxZoneCells);
-        this.zoneGridMesh.count = 0;
-        this.zoneGridMesh.position.y = ZONE_HEIGHT + 0.01;
-        this.zoneGridMesh.frustumCulled = false;
-        this.scene.add(this.zoneGridMesh);
+        // Zone territory — one quad per owned grid cell, behind `?cells`.
+        //
+        // This used to be on always, and it was the source of the stray
+        // diagonal hairlines drifting across empty ground. A `wireframe` plane
+        // draws both its triangles' edges, hypotenuse included; its four outer
+        // edges land exactly on the coarse grid lines above, because both are
+        // one cell wide — so the only thing the wireframe ever added to the
+        // grid already drawn was the diagonal. And it sits at
+        // `ZONE_HEIGHT + 0.01` for every cell the *grid* calls owned, which
+        // outlives the polygon that stamped it (see the open zone-cut row in
+        // docs/DECISIONS.md) — hence diagonals hanging in the air over ground
+        // with no zone under it at all.
+        //
+        // Kept as a diagnostic, because that divergence between grid ownership
+        // and zone polygons is an open bug and this is what shows it. Filled
+        // rather than wireframe now: "which cells are owned" is the question it
+        // answers, and an outline flush with the grid lines could not answer it.
+        if (showCellGrid) {
+            const maxZoneCells = gridSize * gridSize;
+            const zoneGridGeo = new THREE.PlaneGeometry(cellSize, cellSize);
+            zoneGridGeo.rotateX(-Math.PI / 2);
+            const zoneGridMat = new THREE.MeshLambertMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.08,
+                depthWrite: false
+            });
+            this.zoneGridMesh = new THREE.InstancedMesh(zoneGridGeo, zoneGridMat, maxZoneCells);
+            this.zoneGridMesh.count = 0;
+            this.zoneGridMesh.position.y = ZONE_HEIGHT + 0.01;
+            this.zoneGridMesh.frustumCulled = false;
+            this.scene.add(this.zoneGridMesh);
+        } else {
+            this.zoneGridMesh = null;
+        }
 
         // Minimap: top-down orthographic camera
         const worldExtentHalf = gridSize * cellSize * 0.5;
@@ -105,6 +129,7 @@ export class Renderer {
     }
 
     updateZoneGrid(gridData: Uint8Array) {
+        if (!this.zoneGridMesh) return;
         const cs = this.cellSize;
         const half = this.gridSize * cs * 0.5;
         let count = 0;

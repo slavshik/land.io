@@ -7,12 +7,14 @@ export interface GameParams {
     snapshotMode?: boolean;
     /** Weave overlapping trails into a two-colour checker instead of letting one win. */
     weave?: boolean;
+    /** Debug: mark every grid cell the grid says is owned. Shows grid/polygon divergence. */
+    cells?: boolean;
 }
 
 const DEFAULTS: GameParams = {
     bots: 10,
     gridSize: undefined,
-    cellSize: undefined,
+    cellSize: undefined
 };
 
 export function parseGameParams(): GameParams {
@@ -23,7 +25,8 @@ export function parseGameParams(): GameParams {
         cellSize: optionalClampFloat(search.get("cellSize"), 1, 20),
         preserveBuffer: search.has("preserveBuffer"),
         snapshotMode: search.has("snapshot"),
-        weave: search.has("weave")
+        weave: search.has("weave"),
+        cells: search.has("cells")
     };
 }
 
