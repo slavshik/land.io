@@ -7,6 +7,7 @@ export interface TrailVisual {
     trailIndex: THREE.BufferAttribute;
     grooveMesh: THREE.Mesh;
     groovePositions: THREE.BufferAttribute;
+    grooveEdge: THREE.BufferAttribute;
     grooveIndex: THREE.BufferAttribute;
     taperScratch: Float32Array;
     trailDataTex: THREE.DataTexture;

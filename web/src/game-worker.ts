@@ -28,7 +28,9 @@ let zoneBuf: Float32Array;
 let grooveBuf: Float32Array;
 const MAX_TRAIL_FLOATS = 512; // max trail points * 2
 const MAX_ZONE_FLOATS = 2048; // max zone points * 2
-const MAX_GROOVE_FLOATS = 2048; // sampled groove points * 2
+// Shared pool across all players. Four floats per groove point — see
+// `RenderBuffer::groove_buffers` — plus a NaN quad between runs.
+const MAX_GROOVE_FLOATS = 2048;
 /**
  * Sized from the actual player count at init, not a fixed 16.
  *
@@ -69,7 +71,6 @@ async function initialize({ bots, gridSize, cellSize }: GameParams) {
         cellSize: game.cell_size()
     });
 }
-
 
 function doTick(dt: number) {
     if (!game) return;

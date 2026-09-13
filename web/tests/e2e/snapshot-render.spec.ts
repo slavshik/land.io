@@ -28,6 +28,14 @@ function snapshotTest(fixtureName: string, screenshotName: string) {
     };
 }
 
+// These four compare the whole frame, which makes them a coarse "nothing fell
+// over" check and nothing more. In particular the three named after the groove
+// do NOT cover the groove: it is about 1% of the frame, and all three pass with
+// it rendered completely invisible (verified by setting its opacity to zero).
+// The tolerance cannot be tightened either — `snapshotPathTemplate` carries no
+// platform token, so one baseline has to satisfy macOS/Metal locally and
+// Linux/SwiftShader in CI. The groove is gated by tests/e2e/groove-ribbon.spec.ts
+// instead. See docs/RENDER-GROOVE.md.
 test("renders game state from snapshot", snapshotTest("snapshot.json", "snapshot-render.png"));
 test("groove rendering", snapshotTest("snapshot-1774481642626.json", "groove-rendering.png"));
 test("groove tip", snapshotTest("snapshot-groove-tip.json", "groove-tip.png"));

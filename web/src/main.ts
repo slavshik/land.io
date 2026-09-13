@@ -75,9 +75,9 @@ async function start() {
             userAgent: navigator.userAgent,
             screen: `${window.innerWidth}x${window.innerHeight}`,
             pixelRatio: window.devicePixelRatio,
-            timestamp: new Date().toISOString(),
+            timestamp: new Date().toISOString()
         }),
-        forceRender: () => renderer.render(followCam.camera),
+        forceRender: () => renderer.render(followCam.camera)
     });
 
     // --- Keyboard shortcuts ---
@@ -85,7 +85,7 @@ async function start() {
     bindKeyboard({
         toggleMinimap: () => renderer.setMinimapVisible(!renderer.isMinimapVisible()),
         requestSnapshot: () => worker.postMessage({ type: "snapshot" }),
-        reportBug: triggerBugReport,
+        reportBug: triggerBugReport
     });
 
     // --- DEV-only: fps meter + ray debug ---
@@ -123,7 +123,6 @@ async function start() {
     let appliedSeq = -1;
     /** Reused so the camera update does not allocate a Vector3 every frame. */
     const camVec = new THREE.Vector3();
-
 
     function loop(timestamp: number = 0) {
         requestAnimationFrame(loop);
@@ -286,6 +285,9 @@ async function startSnapshotMode(
         renderOnce();
     };
 
+    // Snapshot mode is the deterministic surface the render tests drive, so let
+    // them read what was actually loaded rather than infer it from pixels.
+    (window as any).__world = world;
     (window as any).__snapshotReady = true;
 }
 

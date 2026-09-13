@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { defineQuery } from "bitecs";
 import { PlayerData, Trail } from "../components";
 import type { GameWorld } from "../world";
-import {TrailVisual} from "../types/TrailVisual";
+import { TrailVisual } from "../types/TrailVisual";
 import { playerDepthBias, MAX_BIAS } from "../depth-bias";
+import { buildGrooveRibbon } from "./groove-ribbon";
 
 const CUBE_SIZE = 1.0;
 const TRAIL_HEIGHT = 0.05;
@@ -12,6 +13,16 @@ const MAX_TRAIL_VERTS = 4096;
 const MAX_TRAIL_SEGMENTS = 128;
 /** Checker cell size in world units. World-space, so it does not swim when the camera moves. */
 const WEAVE_CELL = 0.22;
+/** Darkness of the groove shadow at its core. */
+const GROOVE_OPACITY = 0.42;
+/** Fraction of the half-width the shadow fades out over. */
+const GROOVE_SOFT = 0.3;
+/**
+ * Groove half-width. Wider than the trail's own half-width so that, once the
+ * soft edge has eaten into it, the shadow reads as the same width as the trail
+ * that casts it.
+ */
+const GROOVE_HALF_WIDTH = (CUBE_SIZE * 0.5) / (1 - GROOVE_SOFT * 0.5);
 
 const trailQuery = defineQuery([PlayerData, Trail]);
 
@@ -105,18 +116,48 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
     weaveMesh.visible = weaveEnabled;
     scene.add(weaveMesh);
 
-    // Groove overlay
+    // Groove overlay: the shadow a trail casts on the zone top it is crossing.
     const grooveGeo = new THREE.BufferGeometry();
     const groovePositions = new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_VERTS * 3), 3);
     groovePositions.setUsage(THREE.DynamicDrawUsage);
     grooveGeo.setAttribute("position", groovePositions);
+    // Signed position across the ribbon, -1 on one rail and +1 on the other.
+    const grooveEdge = new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_VERTS), 1);
+    grooveEdge.setUsage(THREE.DynamicDrawUsage);
+    grooveGeo.setAttribute("aEdge", grooveEdge);
     const grooveIndex = new THREE.BufferAttribute(new Uint16Array((MAX_TRAIL_VERTS / 2) * 6), 1);
     grooveIndex.setUsage(THREE.DynamicDrawUsage);
     grooveGeo.setIndex(grooveIndex);
-    const grooveMat = new THREE.MeshBasicMaterial({
-        color: 0x000000,
+    // A flat black quad reads as paint. Fading the long sides out turns it into
+    // a shadow, and incidentally hides the stair-stepping a hard-edged diagonal
+    // band shows against the flat zone top. The ends stay hard: that is where
+    // the trail leaves the zone, and a soft end would look like the groove
+    // faded out rather than ran off the edge.
+    // ShaderMaterial defaults to FrontSide while the ribbon is built DoubleSide
+    // — leave the explicit `side` alone or the overlay silently draws nothing.
+    const grooveMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uOpacity: { value: GROOVE_OPACITY },
+            uSoft: { value: GROOVE_SOFT }
+        },
+        vertexShader: `
+            attribute float aEdge;
+            varying float vEdge;
+            void main() {
+                vEdge = aEdge;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform float uOpacity;
+            uniform float uSoft;
+            varying float vEdge;
+            void main() {
+                float a = uOpacity * smoothstep(1.0, 1.0 - uSoft, abs(vEdge));
+                gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+            }
+        `,
         transparent: true,
-        opacity: 0.35,
         side: THREE.DoubleSide,
         depthWrite: false
     });
@@ -147,6 +188,7 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
         trailIndex,
         grooveMesh,
         groovePositions,
+        grooveEdge,
         grooveIndex,
         taperScratch,
         trailDataTex,
@@ -187,6 +229,11 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
         // Update opacity (dying fade)
         const dyingProgress = PlayerData.dyingProgress[eid];
         trailMat.opacity = 1.0 - dyingProgress;
+
+        // The shadow has to fade with the trail that casts it, or a dying
+        // player leaves a dark stripe lying on the zone.
+        const grooveMat = vis.grooveMesh.material as THREE.ShaderMaterial;
+        grooveMat.uniforms.uOpacity.value = GROOVE_OPACITY * (1.0 - dyingProgress);
 
         vis.weaveMesh.visible = weaveEnabled;
         const weaveMat = vis.weaveMesh.material as THREE.MeshLambertMaterial;
@@ -325,85 +372,23 @@ function updateTrailGeometry(
     vis.trailIndex.needsUpdate = true;
     vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
 
-    // Groove overlay
-    const GROOVE_Y = ZONE_HEIGHT + 0.005;
-    const gpos = vis.groovePositions.array as Float32Array;
-    const gidx = vis.grooveIndex.array as Uint16Array;
-
-    let grooveVerts = 0;
-    let grooveIdxCount = 0;
-
-    if (grooveData && grooveData.length >= 4) {
-        const ghw = CUBE_SIZE * 0.5;
-        const floatCount = grooveData.length;
-
-        let i = 0;
-        while (i < floatCount) {
-            let runEnd = i;
-            while (runEnd < floatCount && !isNaN(grooveData[runEnd])) {
-                runEnd += 2;
-            }
-
-            const runPts = (runEnd - i) / 2;
-            if (runPts >= 2) {
-                const runOff = i;
-
-                for (let j = 0; j < runPts; j++) {
-                    const fi = runOff + j * 2;
-                    const px = grooveData[fi],
-                        py = grooveData[fi + 1];
-
-                    let pnx = 0,
-                        pnz = 0;
-                    if (j < runPts - 1) {
-                        const nx = grooveData[fi + 2] - px;
-                        const ny = grooveData[fi + 3] - py;
-                        const len = Math.sqrt(nx * nx + ny * ny);
-                        if (len > 0.001) {
-                            pnx = -ny / len;
-                            pnz = nx / len;
-                        }
-                    } else if (j > 0) {
-                        const nx = px - grooveData[fi - 2];
-                        const ny = py - grooveData[fi - 1];
-                        const len = Math.sqrt(nx * nx + ny * ny);
-                        if (len > 0.001) {
-                            pnx = -ny / len;
-                            pnz = nx / len;
-                        }
-                    }
-
-                    // Taper to zero width at zone boundary (first/last point of run)
-                    const w = (j === 0 || j === runPts - 1) ? 0 : ghw;
-
-                    const vi = grooveVerts * 2 * 3;
-                    gpos[vi] = px + pnx * w;
-                    gpos[vi + 1] = GROOVE_Y;
-                    gpos[vi + 2] = py + pnz * w;
-                    gpos[vi + 3] = px - pnx * w;
-                    gpos[vi + 4] = GROOVE_Y;
-                    gpos[vi + 5] = py - pnz * w;
-
-                    if (j > 0) {
-                        const v = grooveVerts * 2;
-                        const ii = grooveIdxCount;
-                        gidx[ii] = v - 2;
-                        gidx[ii + 1] = v - 1;
-                        gidx[ii + 2] = v;
-                        gidx[ii + 3] = v - 1;
-                        gidx[ii + 4] = v + 1;
-                        gidx[ii + 5] = v;
-                        grooveIdxCount += 6;
-                    }
-                    grooveVerts++;
-                }
-            }
-
-            i = runEnd + 2;
-        }
-    }
+    // Groove overlay: the shadow the trail casts on a zone top it crosses.
+    // The rule lives in ./groove-ribbon so it can be tested without WebGL —
+    // it is where the flicker was.
+    const grooveIdxCount = buildGrooveRibbon(
+        grooveData,
+        {
+            positions: vis.groovePositions.array as Float32Array,
+            edges: vis.grooveEdge.array as Float32Array,
+            indices: vis.grooveIndex.array as Uint16Array,
+            maxPoints: MAX_TRAIL_VERTS / 2
+        },
+        GROOVE_HALF_WIDTH,
+        ZONE_HEIGHT + 0.005
+    );
 
     vis.groovePositions.needsUpdate = true;
+    vis.grooveEdge.needsUpdate = true;
     vis.grooveIndex.needsUpdate = true;
     vis.grooveMesh.geometry.setDrawRange(0, grooveIdxCount);
 
@@ -420,6 +405,8 @@ export function disposeTrail(world: GameWorld, eid: number, scene: THREE.Scene) 
     scene.remove(vis.trailMesh);
     vis.trailMesh.geometry.dispose();
     (vis.trailMesh.material as THREE.Material).dispose();
+    scene.remove(vis.weaveMesh);
+    (vis.weaveMesh.material as THREE.Material).dispose();
     scene.remove(vis.grooveMesh);
     vis.grooveMesh.geometry.dispose();
     (vis.grooveMesh.material as THREE.Material).dispose();

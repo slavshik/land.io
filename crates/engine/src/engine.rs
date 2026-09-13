@@ -1120,7 +1120,23 @@ impl GameEngine {
                         }
                     };
 
-                    const EDGE_EPS: f32 = 0.17;
+                    // A groove point is four floats: `x, y, cap_nx, cap_ny`.
+                    // The cap normal is the zone edge's inward normal where a
+                    // run starts or ends on a zone boundary, and (0, 0)
+                    // everywhere else. The renderer uses it to cut the ribbon's
+                    // end flush with the zone edge rather than square across
+                    // the trail, so an oblique crossing neither pokes out past
+                    // the zone nor stops short of it.
+                    //
+                    // This replaced a pair of "helper" points pushed a fixed
+                    // 0.17 inside the boundary, which faked a cap by having the
+                    // renderer taper the ribbon to zero width at the first and
+                    // last point of a run. That taper is what made entries and
+                    // exits look torn, and — because the renderer applied it to
+                    // whichever point happened to be last — collapsed the whole
+                    // groove to a long wedge on every frame where the live head
+                    // point coincided with the last committed trail point.
+                    // See docs/RENDER-GROOVE.md.
                     let buf = &mut self.render_buf.groove_buffers[idx];
                     let mut in_run = false;
 
@@ -1157,21 +1173,19 @@ impl GameEngine {
                             let (nx, ny) = edge_inward_normal(poly_of(zi), ei);
 
                             if prev_inside {
-                                // Exiting: end run with helper + intersection
+                                // Leaving the zone: close the run on the boundary.
                                 if !in_run {
-                                    if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                                    if !buf.is_empty() { buf.extend_from_slice(&[f32::NAN; 4]); }
                                     let sx = ax + (bx - ax) * prev_t;
                                     let sy = ay + (by - ay) * prev_t;
-                                    buf.push(sx); buf.push(sy);
+                                    buf.extend_from_slice(&[sx, sy, 0.0, 0.0]);
                                 }
-                                buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
-                                buf.push(ix); buf.push(iy);
+                                buf.extend_from_slice(&[ix, iy, nx, ny]);
                                 in_run = false;
                             } else {
-                                // Entering: start run with intersection + helper
-                                if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
-                                buf.push(ix); buf.push(iy);
-                                buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
+                                // Entering the zone: open the run on the boundary.
+                                if !buf.is_empty() { buf.extend_from_slice(&[f32::NAN; 4]); }
+                                buf.extend_from_slice(&[ix, iy, nx, ny]);
                                 in_run = true;
                             }
 
@@ -1179,21 +1193,22 @@ impl GameEngine {
                             prev_inside = !prev_inside;
                         }
 
-                        // Final sub-segment
+                        // Final sub-segment. A trail waypoint is never on a zone
+                        // boundary, so these points carry no cap.
                         let end_inside = is_in_foreign(bx, by);
                         if prev_inside {
                             if !in_run {
-                                if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                                if !buf.is_empty() { buf.extend_from_slice(&[f32::NAN; 4]); }
                                 in_run = true;
                                 let sx = ax + (bx - ax) * prev_t;
                                 let sy = ay + (by - ay) * prev_t;
-                                buf.push(sx); buf.push(sy);
+                                buf.extend_from_slice(&[sx, sy, 0.0, 0.0]);
                             }
-                            buf.push(bx); buf.push(by);
+                            buf.extend_from_slice(&[bx, by, 0.0, 0.0]);
                             if !end_inside { in_run = false; }
                         } else if end_inside {
-                            if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
-                            buf.push(bx); buf.push(by);
+                            if !buf.is_empty() { buf.extend_from_slice(&[f32::NAN; 4]); }
+                            buf.extend_from_slice(&[bx, by, 0.0, 0.0]);
                             in_run = true;
                         }
                     }
