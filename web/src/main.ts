@@ -13,6 +13,7 @@ import {
     deathDetectionSystem,
     cubeRenderSystem,
     trailRenderSystem,
+    setTrailWeaveEnabled,
     zoneRenderSystem,
     getCameraTargetPosition,
     loadSnapshot
@@ -47,6 +48,7 @@ async function start() {
     }
 
     const worker = new Worker(new URL("./game-worker.ts", import.meta.url), { type: "module" });
+    setTrailWeaveEnabled(!!gameParams.weave);
     const world = new GameWorld();
     const frame = createFrameState();
 
@@ -243,6 +245,7 @@ async function startSnapshotMode(
     canvas: HTMLCanvasElement,
     gameParams: ReturnType<typeof parseGameParams>
 ) {
+    setTrailWeaveEnabled(!!gameParams.weave);
     const world = new GameWorld();
 
     let gridSize = gameParams.gridSize ?? 30;

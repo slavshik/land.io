@@ -5,6 +5,8 @@ export interface GameParams {
     preserveBuffer?: boolean;
     /** Snapshot mode: skip worker, wait for __loadSnapshot() call */
     snapshotMode?: boolean;
+    /** Weave overlapping trails into a two-colour checker instead of letting one win. */
+    weave?: boolean;
 }
 
 const DEFAULTS: GameParams = {
@@ -20,7 +22,8 @@ export function parseGameParams(): GameParams {
         gridSize: optionalClampInt(search.get("gridSize"), 10, 200),
         cellSize: optionalClampFloat(search.get("cellSize"), 1, 20),
         preserveBuffer: search.has("preserveBuffer"),
-        snapshotMode: search.has("snapshot")
+        snapshotMode: search.has("snapshot"),
+        weave: search.has("weave")
     };
 }
 

@@ -8,6 +8,8 @@ mod grid;
 mod pathfinding;
 mod render_buffer;
 mod trail;
+#[cfg(test)]
+mod trail_overlap_probe;
 mod zone;
 #[cfg(test)]
 mod zone_overlap_probe;

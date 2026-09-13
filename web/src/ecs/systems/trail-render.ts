@@ -3,15 +3,27 @@ import { defineQuery } from "bitecs";
 import { PlayerData, Trail } from "../components";
 import type { GameWorld } from "../world";
 import {TrailVisual} from "../types/TrailVisual";
-import { playerDepthBias } from "../depth-bias";
+import { playerDepthBias, MAX_BIAS } from "../depth-bias";
 
 const CUBE_SIZE = 1.0;
 const TRAIL_HEIGHT = 0.05;
 const ZONE_HEIGHT = 0.75;
 const MAX_TRAIL_VERTS = 4096;
 const MAX_TRAIL_SEGMENTS = 128;
+/** Checker cell size in world units. World-space, so it does not swim when the camera moves. */
+const WEAVE_CELL = 0.22;
 
 const trailQuery = defineQuery([PlayerData, Trail]);
+
+/**
+ * Opt-in for now: see docs/RENDER-ZFIGHT.md. Costs one extra draw call per
+ * trail while on, which is why shipping it would want gating to the trails
+ * that actually overlap someone.
+ */
+let weaveEnabled = false;
+export function setTrailWeaveEnabled(on: boolean) {
+    weaveEnabled = on;
+}
 
 function createTrailVisual(color: number, playerId: number, scene: THREE.Scene): TrailVisual {
     // Trail mesh
@@ -40,12 +52,58 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
         transparent: true,
         polygonOffset: true,
         polygonOffsetFactor: -1,
-        polygonOffsetUnits: -playerDepthBias(playerId)
+        polygonOffsetUnits: -(MAX_BIAS + 1 - playerDepthBias(playerId))
     });
     const trailMesh = new THREE.Mesh(trailGeo, trailMat);
     trailMesh.frustumCulled = false;
     trailMesh.renderOrder = 3;
     scene.add(trailMesh);
+
+    // PROTOTYPE weave pass. Shares `trailGeo` with the pass above — no extra
+    // geometry, no extra buffer updates, one extra draw call. A strong negative
+    // depth bias puts it in front of any other trail, and the checker discard
+    // means it only claims half the pixels, so wherever two trails cover the
+    // same ground the two colours interleave. Where a trail is alone it simply
+    // repaints its own colour, which changes nothing.
+    // Same material as the pass above, so a trail that overlaps nobody is
+    // repainted in its own colour with its own lighting and looks unchanged.
+    // Only the discard and the reversed depth ordering differ.
+    const weaveMat = new THREE.MeshLambertMaterial({
+        color,
+        side: THREE.DoubleSide,
+        transparent: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        // In front of every normal trail pass, and ordered the opposite way
+        // round, so the checker's other half goes to the other trail.
+        polygonOffsetUnits: -(100 + playerDepthBias(playerId))
+    });
+    weaveMat.onBeforeCompile = shader => {
+        shader.uniforms.uCell = { value: WEAVE_CELL };
+        shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nvarying vec3 vWeaveWorld;")
+            .replace(
+                "#include <begin_vertex>",
+                "#include <begin_vertex>\nvWeaveWorld = (modelMatrix * vec4(position, 1.0)).xyz;"
+            );
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                "#include <common>",
+                "#include <common>\nuniform float uCell;\nvarying vec3 vWeaveWorld;"
+            )
+            .replace(
+                "#include <clipping_planes_fragment>",
+                "#include <clipping_planes_fragment>\n" +
+                    "vec2 weaveCell = floor(vWeaveWorld.xz / uCell);\n" +
+                    "if (mod(weaveCell.x + weaveCell.y, 2.0) < 0.5) discard;"
+            );
+    };
+
+    const weaveMesh = new THREE.Mesh(trailGeo, weaveMat);
+    weaveMesh.frustumCulled = false;
+    weaveMesh.renderOrder = 4;
+    weaveMesh.visible = weaveEnabled;
+    scene.add(weaveMesh);
 
     // Groove overlay
     const grooveGeo = new THREE.BufferGeometry();
@@ -84,6 +142,7 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
 
     return {
         trailMesh,
+        weaveMesh,
         trailPositions,
         trailIndex,
         grooveMesh,
@@ -120,7 +179,7 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
         }
         // Entities are recycled, so a mesh can outlive the player it was built
         // for; keep the bias with the id the way the colour is kept.
-        const bias = -playerDepthBias(PlayerData.id[eid]);
+        const bias = -(MAX_BIAS + 1 - playerDepthBias(PlayerData.id[eid]));
         if (trailMat.polygonOffsetUnits !== bias) {
             trailMat.polygonOffsetUnits = bias;
         }
@@ -128,6 +187,11 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
         // Update opacity (dying fade)
         const dyingProgress = PlayerData.dyingProgress[eid];
         trailMat.opacity = 1.0 - dyingProgress;
+
+        vis.weaveMesh.visible = weaveEnabled;
+        const weaveMat = vis.weaveMesh.material as THREE.MeshLambertMaterial;
+        if (weaveMat.color.getHex() !== color) weaveMat.color.set(color);
+        weaveMat.opacity = trailMat.opacity;
 
         const data = world.trailData.get(eid) ?? null;
         const count = Trail.pointCount[eid];

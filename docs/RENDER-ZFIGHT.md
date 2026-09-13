@@ -464,6 +464,81 @@ sharp enough to catch a trail sinking into the ground.
 
 ---
 
+## Iteration 8 — weaving overlapping trails instead of picking a winner
+
+Proposal: where two trails cover the same ground, show a checker of both
+colours rather than letting one win outright.
+
+### Is it worth building?
+
+`trail_overlap_probe` — 20 bots, 10 000 ticks, sampled every tick:
+
+```
+checks with at least one overlapping trail pair: 7072/10000 (70.7%)
+overlapping pairs: 12042/849371 (1.418%)
+overlap episodes: 347 total, median 425ms, longest 8500ms
+```
+
+Frequent, and a median episode of 425 ms is about 25 frames — long enough to
+read as a state rather than a flash. Worth building.
+
+Note the rule in `check_trail_collisions`: an attacker whose movement crosses a
+victim's trail marks the victim dying, so a true *crossing* is short-lived.
+What lasts is trails running alongside each other, which no rule punishes.
+
+### How, without the renderer knowing which pairs overlap
+
+A second pass over **the same geometry buffer** — no extra geometry, no extra
+per-frame updates — with two changes: a world-space checker discard, and the
+per-player depth ordering *reversed*.
+
+The result needs no pair knowledge. Every trail weaves on the same cells; in
+those cells the reversed ordering hands the win to whichever trail loses the
+normal pass. So two overlapping trails split the checker between them, and a
+trail that overlaps nobody simply repaints its own colour and looks unchanged.
+
+The checker is world-space rather than screen-space, so it stays put on the
+ground instead of swimming as the camera moves.
+
+### Cost
+
+Live 50-bot game, render submission timed synchronously (the rAF interval is
+useless here — vsync pins it to 16.5 ms either way):
+
+| | draw calls | triangles | render submit |
+|---|---|---|---|
+| off | 296.4 | 6848 | 2.354 ms |
+| on, every trail | 346.9 | 7597 | **2.387 ms** |
+
+**+50 draw calls, +0.033 ms — about 1.4%.** Cheap here; +17% draw calls is
+worth more on a budget mobile GPU, which is why shipping it should gate the
+weave to trails that actually overlap someone. That flag is nearly free on the
+Rust side: `grid.trail_segments_at` already indexes trail segments per cell and
+`check_trail_collisions` already walks it.
+
+### Two things the prototype got wrong first
+
+- **`ShaderMaterial` defaults to `FrontSide`.** The ribbon is built
+  `DoubleSide`, so the weave pass was back-face culled and drew nothing at all,
+  silently and with no console error.
+- **Flat colour against a lit base checkers every trail, not just overlaps.**
+  The first version used a custom unlit shader, so a lone trail alternated
+  between lit and unlit squares. The weave has to be the *same*
+  `MeshLambertMaterial` with the discard injected via `onBeforeCompile`, so an
+  unoverlapped trail is pixel-identical.
+
+Behind `?weave` for now — opt-in, and with the flag off the mesh is invisible
+and costs nothing.
+
+### Known limits
+
+- Three or more trails on one patch still show only two colours: the normal
+  winner and the reversed winner.
+- Two players sharing a palette slot share a colour, so their weave is
+  invisible — the same wrap that makes the depth bias safe.
+
+---
+
 ## Log
 
 | # | Hypothesis | Verdict | Evidence |
@@ -484,3 +559,6 @@ sharp enough to catch a trail sinking into the ground.
 | 6 | Some real configuration still shreds with the fix | **Refuted over 14 pairs** | Pairs pulled from a live 50-bot game: 14/14 improved, total cross-zone edges 3092 → 1002, max regions 8 → 3 |
 | 7 | Overlapping trails flicker the way zones did | **Not reproduced** | 8 real overlapping pairs from a live game all move smoothly (largest step 0.041); collinear and crossing synthetics stable. Bias applied as a structural fix, with no improvement number to show |
 | 7 | The zone bias can be reused unchanged for trails | **Refuted** | A trail clears the ground by 0.05 and the bias is worth ~0.045, so biasing away sank high-slot trails into the field and broke two groove screenshots. Trails bias toward the viewer instead |
+| 8 | Trail overlaps are too rare or brief to be worth drawing specially | **Refuted** | 70.7% of ticks have one somewhere; 347 episodes in ~170s of play, median 425ms, longest 8.5s |
+| 8 | Weaving needs the renderer to know which pairs overlap | **Refuted** | A second pass with the depth ordering reversed hands the checker cells to whoever loses the normal pass; a trail overlapping nobody repaints itself unchanged |
+| 8 | The weave pass is expensive | **Refuted** | +50 draw calls, +0.033ms render submit (2.354 -> 2.387ms) at 50 bots; gating to overlapping trails would cut the draw calls to a handful |

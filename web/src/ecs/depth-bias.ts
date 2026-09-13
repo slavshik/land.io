@@ -22,6 +22,9 @@
  */
 const DEPTH_BIAS_STEP = 4;
 
+/** Largest value playerDepthBias can return (slot 15). */
+export const MAX_BIAS = 1 + 15 * DEPTH_BIAS_STEP;
+
 export function playerDepthBias(playerId: number): number {
     const slot = (((playerId - 1) % 16) + 16) % 16;
     return 1 + slot * DEPTH_BIAS_STEP;
