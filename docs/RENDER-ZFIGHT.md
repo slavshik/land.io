@@ -226,6 +226,34 @@ it is outstanding.
 
 ---
 
+## Iteration 4 — the overlap has a second, unrelated cause
+
+Running the probe longer and with more bots does not just scale the numbers, it
+changes their character:
+
+| Run | Moments with an overlapping pair | Worst overlap |
+|---|---|---|
+| 8 bots, 20 000 ticks | 109/400 (27.2%) | 41.62 units², 37.8% of the smaller zone |
+| 10 bots, 40 000 ticks | 450/800 (**56.2%**) | 110.56 units², **100.3%** of the smaller zone |
+
+That worst case is `zone 1 (16 pts) x zone 4 (16 pts)` — **two pristine
+starting zones, one entirely inside the other**. 110.21 units² is exactly the
+area of an untouched spawn zone, so this is not a capture that failed to cut
+anything; neither polygon has ever been modified. Two players are simply
+occupying the same ground from the moment they appear.
+
+So the missed cut from Iteration 3 is not the whole story: some overlap comes
+from **spawn placement**, which corroborates the spawn-separation fallback
+already listed as an open lead in `docs/TEST-LEDGER.md`. It also explains why
+overlap accumulates with session length — deaths and respawns keep drawing from
+the same faulty placement.
+
+Both causes are game logic and both are left open. The render fix covers them
+equally: it does not care *why* two zones overlap, only that the depth order
+between them is stable.
+
+---
+
 ## Log
 
 | # | Hypothesis | Verdict | Evidence |
@@ -236,3 +264,4 @@ it is outstanding.
 | 2 | The tie resolves differently from different camera positions (flicker, not speckle) | **Confirmed** | 51.03% of pixels flip zone ownership under a 0.3 px camera nudge; 68895 in one step. Per-player depth bias takes it to 0.21% |
 | 3 | Overlapping polygons are a rare freak state | **Refuted** | 27.2% of sampled moments have at least one overlapping pair; worst 41.62 units², 37.8% of the smaller zone |
 | 3 | The cut misses victims the capturer's trail never touched | **Confirmed, 7/7** | `zone_cut_gap_probe`: every missed cut had no trail-victim intersection. Root cause of the overlap; left unfixed as game logic |
+| 4 | The missed cut is the only cause of overlap | **Refuted** | At 10 bots / 40 000 ticks, 56.2% of moments overlap and the worst pair is two *pristine 16-point spawn zones*, one fully inside the other. Spawn placement is a second, independent cause |
