@@ -189,6 +189,73 @@ the passes before applying opacity needs a render target, which a prototype
 behind a flag has not earned, so the weave stands down while `dyingProgress > 0`.
 At full opacity the two passes are already indistinguishable from one.
 
+## Iteration 7 — the trail showing under the player's cube
+
+Reported as a sliver of trail visible beneath the cube. Reproduced in snapshot
+mode first, which settles the biggest question for free: it is present with no
+simulation and no interpolation running, so it is geometry, not a timing
+mismatch between the cube's position and the trail's.
+
+**The first hypothesis was wrong.** The obvious suspect was the per-player depth
+bias added in iteration 8 of `RENDER-ZFIGHT.md` — a negative `polygonOffset`
+worth up to 62 units, pulling the trail toward the viewer, plausibly through the
+cube's face. Disabling it moved the intrusion from 49 pixels to 40. Not the
+cause.
+
+The cause is that the ribbon's head point *is* the player's position, which is
+also the cube's centre. So the ribbon ran half a cube deep into the cube's own
+volume, one cube-width wide — exactly the cube's width — at `TRAIL_HEIGHT`
+0.05, a hair above the cube's floor. Three coincidences, each a depth
+comparison too close to call, and the only geometry involved is geometry the
+cube is supposed to hide anyway.
+
+`TRAIL_HEAD_INSET` stops the ribbon half a cube short, on the cube's trailing
+face. Measured as trail pixels drawn inside the cube's silhouette, over three
+headings:
+
+| scene | before | after |
+|---|---|---|
+| straight | 49 px, a 15x21 patch | 21 px, a 1px seam |
+| diagonal | 63 px, a 29x18 patch | 23 px, a 1px diagonal seam |
+| corner | 49 px, a 15x21 patch | 21 px, a 1px seam |
+
+The remainder is the antialiased seam where the two shapes meet, which cannot
+be removed and should not be.
+
+### Two measurements that looked fine and were not
+
+Worth recording, because both would have passed a fix that did nothing.
+
+**A screen-space box is not a silhouette.** The first metric counted changed
+pixels inside a rectangle drawn around the cube. It reported 89 -> 0 for the
+fix, which was wrong twice over: the box included ground beside the cube, so
+moving the trail's end merely moved legitimate trail pixels out of the box. The
+metric now takes the silhouette from a render with the trail hidden.
+
+**A vertex test is blind to this bug.** The natural geometric assertion is "no
+ribbon vertex inside the cube's box". It reports zero penetration in the broken
+version too: the ribbon ending at the player's position puts its end-cap corners
+at `(0, +/-half)`, exactly *on* the boundary, with nothing strictly inside,
+while the quad's face sweeps straight through the cube. The gate measures the
+centre-line instead.
+
+And pixels turned out to be the wrong tool for the gate altogether: both states
+hug the silhouette's bottom edge, so both reach only two or three pixels in, and
+the counts that do separate them (49 against 21) separate them by a factor that
+depends on the rasterizer and the camera distance. `cube-seam.spec.ts` asserts
+on the geometry: the centre-line must not end inside the cube, and must still
+reach it.
+
+### A third divergence in snapshot mode
+
+`loadSnapshot` copies `trail.points` verbatim. `Trail::write_to_buffer` also
+appends the live head and prepends the anchor. So snapshot mode draws a trail
+that stops up to `TRAIL_SAMPLE_DIST` short of the player and has no anchor —
+which is why the first fixture measured a head 0.2 units adrift and made a
+correct fix look like it opened a gap. The fixtures compensate by putting the
+player's position in `trail.points`; the real fix is the Rust snapshot loader
+already listed under "Open".
+
 ---
 
 ## Log
@@ -203,6 +270,9 @@ At full opacity the two passes are already indistinguishable from one.
 | 6a | The miter limit is enough to stop the cap folding | **Refuted.** It bounds the slide in half-widths and ignores the neighbour's distance. A collinear waypoint 0.05 inside a 45 degree entry moved the ribbon's area 15.294 -> 15.927 units^2 — a bow tie drawing shadow over itself. Swallowed waypoints are now dropped, with the neighbour distance as a second clamp. |
 | 6b | `smoothstep(1.0, 1.0 - uSoft, x)` is a fine way to write a reversed ramp | **Refuted.** `edge0 >= edge1` is undefined in GLSL; it worked because every check ran on one driver. Respelled ascending and inverted. |
 | 6c | The weave is free at any opacity | **Refuted.** Two passes over one geometry composite to 1-(1-a)^2, so a fading lone trail checkerboards at 0.75/0.5 for the 0.3s of the death fade. The weave now hides while dying. |
+| 7a | The trail under the cube is the per-player depth bias punching through | **Refuted.** Disabling the bias moved the intrusion 49px -> 40px. The cause is the ribbon's head being the player's position, which is the cube's centre: it ran half a cube into the cube, at exactly the cube's width, 0.05 above its floor. `TRAIL_HEAD_INSET` stops it on the trailing face; 49 -> 21px, and the 21 is the antialiased seam. |
+| 7b | A screen-space box around the cube measures what the trail draws over it | **Refuted.** It also contains ground beside the cube, so a fix that merely moved the ribbon's end read as 89 -> 0. Silhouette now taken from a trail-hidden render. |
+| 7c | "No ribbon vertex inside the cube's box" states the property | **Refuted.** Reports zero penetration on the broken version too: the end-cap corners sit exactly *on* the boundary at (0, +/-half) while the quad's face sweeps through. The gate measures the centre-line. |
 
 ## Open, not addressed here
 

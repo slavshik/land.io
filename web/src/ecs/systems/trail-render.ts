@@ -13,6 +13,16 @@ const MAX_TRAIL_VERTS = 4096;
 const MAX_TRAIL_SEGMENTS = 128;
 /** Checker cell size in world units. World-space, so it does not swim when the camera moves. */
 const WEAVE_CELL = 0.22;
+/**
+ * How far short of the player the trail ribbon stops, in world units.
+ *
+ * The head point is the player's position, which is also the cube's centre, so
+ * without this the ribbon runs half a cube deep into the cube's own volume —
+ * exactly the cube's width, at `TRAIL_HEIGHT` just above its floor. Every one
+ * of those is a depth comparison too close to call. Half the cube puts the end
+ * at the cube's trailing face, where the cube hides it.
+ */
+const TRAIL_HEAD_INSET = CUBE_SIZE * 0.5;
 /** Darkness of the groove shadow at its core. */
 const GROOVE_OPACITY = 0.42;
 /** Fraction of the half-width the shadow fades out over. */
@@ -258,6 +268,36 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
     }
 }
 
+/**
+ * Pull the last `distance` world units off the end of a ribbon centre-line.
+ *
+ * Points are `(x, y, halfWidth)` triples in `buf`; returns the new count. Walks
+ * back from the head consuming whole segments, then lands the new end part-way
+ * along the segment that runs out. Returns 0 when the whole line is shorter
+ * than `distance` — a trail that has only just left the zone is entirely under
+ * the cube, and drawing nothing is the right answer.
+ */
+function trimHead(buf: Float32Array, count: number, distance: number): number {
+    let remaining = distance;
+    let i = count - 1;
+    while (i > 0) {
+        const cur = i * 3;
+        const prev = (i - 1) * 3;
+        const dx = buf[cur] - buf[prev];
+        const dy = buf[cur + 1] - buf[prev + 1];
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (len >= remaining) {
+            const t = len > 1e-6 ? (len - remaining) / len : 0;
+            buf[cur] = buf[prev] + dx * t;
+            buf[cur + 1] = buf[prev + 1] + dy * t;
+            return i + 1;
+        }
+        remaining -= len;
+        i--;
+    }
+    return 0;
+}
+
 function updateTrailGeometry(
     vis: TrailVisual,
     data: Float32Array | null,
@@ -326,6 +366,17 @@ function updateTrailGeometry(
         taperBuf[2] = 0;
         taperCount = 1;
     }
+
+    // Stop the ribbon at the cube's trailing face instead of at its centre.
+    //
+    // The head point is the player's position, which is also the cube's centre,
+    // so the ribbon used to run half a cube deep into the cube's own volume —
+    // one cube-width wide, exactly the cube's width, at y = TRAIL_HEIGHT just
+    // above its floor. Every one of those coincidences is a depth comparison
+    // too close to call, and the result was a sliver of trail drawn over the
+    // cube's bottom edge. Geometry that is never visible when it wins is worth
+    // less than the artifact it causes when it does, so it goes.
+    taperCount = trimHead(taperBuf, taperCount, TRAIL_HEAD_INSET);
 
     const totalPts = Math.min(taperCount, MAX_TRAIL_VERTS / 2);
 
