@@ -220,3 +220,19 @@ Game loop and UI are decoupled via `GameEvents` (extends EventTarget):
 
 ## Worker Thread Strategy
 WASM `tick()` runs on **main thread** for Phase 0-1. When tick becomes heavy (multiplayer, many bots), move to Web Worker with SharedArrayBuffer. Architecture already supports this — flat buffers translate directly. Note: SharedArrayBuffer requires Cross-Origin-Isolation headers (COOP/COEP), verify platform support (Yandex Games, FB Instant) before migrating.
+
+Those headers are wired up and **off by default**, behind `COI=1`:
+
+```bash
+COI=1 npx vite               # dev server
+COI=1 npx vite preview       # what the Playwright suite runs on
+COI=1 bun run build:deploy   # writes .cf-assets/_headers for the Worker
+```
+
+One definition of "on" in `web/scripts/coi.mjs`, shared by the vite config and
+the deploy step so they cannot drift. With it on, `crossOriginIsolated` is true,
+`SharedArrayBuffer` constructs, and `performance.now()` goes from 100us
+resolution to 5us — which is the difference between being able to time a single
+frame and not. It stays off by default because `require-corp` blocks every
+cross-origin subresource that does not opt in with CORP, which is exactly how a
+platform SDK loads. `tests/e2e/coi.spec.ts` pins the default.
