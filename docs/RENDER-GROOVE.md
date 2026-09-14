@@ -256,6 +256,52 @@ correct fix look like it opened a gap. The fixtures compensate by putting the
 player's position in `trail.points`; the real fix is the Rust snapshot loader
 already listed under "Open".
 
+## Iteration 8 — the gap the previous fix opened, and the shape that closes both
+
+Stopping the ribbon at the cube's trailing face removed the sliver and broke the
+other end. The end cap is square to the *ribbon*; the trailing face is square to
+the *facing*. While a player turns, the two disagree, and between them a wedge
+of background opens at the seam. Reproduced by holding the trail on +x and
+turning the cube away from it:
+
+| mismatch | seam |
+|---|---|
+| 0 deg | flush |
+| 30 deg | an obvious triangular notch |
+| 45 deg | wider still |
+
+Note what cannot cause it: trimming a fixed half-cube along the centre-line can
+never leave the *centre-line* short, because a square's extent from its centre
+is never less than half its width — it is 0.5 across the faces and 0.707 across
+the corners. The gap is at the ribbon's edges, where the end cap's corners and
+the cube's rear corners stop coinciding.
+
+The shape that satisfies both ends, and the user's own suggestion: bring the
+centre-line back to the player's position — the one point inside the cube at
+every rotation, so nothing can open between them — but arrive there at **zero
+width**, widening to full width by the trailing face. The wedge that leaves
+inside the cube is much narrower than the cube everywhere except at that face,
+so it stays hidden where the full-width ribbon could not.
+
+### The gate had to change with it
+
+The previous iteration's assertions — centre-line must not end inside the cube,
+end cap must sit on the trailing face — describe the square cut, which is the
+thing being replaced. They now state the defect.
+
+What the three variants actually differ in:
+
+| variant | centre-line reaches player | width in excess of the wedge, inside the cube |
+|---|---|---|
+| original, full width at the player | 0.0 | **0.5** |
+| square cut at the trailing face | **0.5** | 0.0 |
+| tapered head | 0.0 | 0.0 |
+
+So the gate asserts both, and each bad variant fails on the one that names its
+defect: the original on width (the sliver), the square cut on reach (the gap).
+Verified by putting each back. A fourth fixture holds the cube 30 degrees off
+the trail, since none of straight, diagonal or corner exercises a mismatch.
+
 ---
 
 ## Log
@@ -273,6 +319,8 @@ already listed under "Open".
 | 7a | The trail under the cube is the per-player depth bias punching through | **Refuted.** Disabling the bias moved the intrusion 49px -> 40px. The cause is the ribbon's head being the player's position, which is the cube's centre: it ran half a cube into the cube, at exactly the cube's width, 0.05 above its floor. `TRAIL_HEAD_INSET` stops it on the trailing face; 49 -> 21px, and the 21 is the antialiased seam. |
 | 7b | A screen-space box around the cube measures what the trail draws over it | **Refuted.** It also contains ground beside the cube, so a fix that merely moved the ribbon's end read as 89 -> 0. Silhouette now taken from a trail-hidden render. |
 | 7c | "No ribbon vertex inside the cube's box" states the property | **Refuted.** Reports zero penetration on the broken version too: the end-cap corners sit exactly *on* the boundary at (0, +/-half) while the quad's face sweeps through. The gate measures the centre-line. |
+| 8a | Stopping the ribbon at the cube's trailing face settles the seam | **Refuted.** The end cap is square to the ribbon, the trailing face to the facing; during a turn a wedge of background opens between them, obvious by 30 degrees. Not the centre-line falling short — a square's extent from its centre is never below half its width. The head now tapers to a point at the player instead, full width by the trailing face. |
+| 8b | The iteration-7 assertions still describe what is wanted | **Refuted.** "Centre-line must not end inside the cube" and "end cap sits on the trailing face" describe the square cut, which is the thing being replaced. The gate now asserts reach (0 to the player) and width excess inside the cube (0); the original fails the second at 0.5, the square cut fails the first at 0.5. |
 
 ## Open, not addressed here
 

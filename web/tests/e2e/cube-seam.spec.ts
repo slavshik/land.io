@@ -1,24 +1,30 @@
 /**
  * Where the trail meets the player's cube.
  *
- * The trail's head point is the player's position, which is also the cube's
- * centre — so the ribbon used to run half a cube deep into the cube's own
- * volume, one cube-width wide (exactly the cube's width) at `TRAIL_HEIGHT`, a
- * hair above the cube's floor. Three coincidences, each a depth comparison too
- * close to call, and the visible result was a patch of trail drawn over the
- * cube's bottom edge.
+ * Two artifacts live at this seam, and they pull in opposite directions.
  *
- * This is checked on the geometry rather than on pixels, after trying it the
- * other way round. A rendered check cannot separate the two states cleanly:
- * cube and trail always share an antialiased seam, the broken version's
- * intrusion also hugs the silhouette's bottom edge, and both therefore reach
- * only two or three pixels in. Pixel counts do separate them — 49 against 21 —
- * but only by a factor that depends on the rasterizer and the camera distance,
- * which is not a threshold worth trusting in CI.
+ * The ribbon's head point is the player's position, which is also the cube's
+ * centre. At full width that put a cube-wide ribbon half a cube deep inside the
+ * cube, at `TRAIL_HEIGHT` just above its floor — coincident with the cube's
+ * side faces and a hair off its bottom — and a patch of trail showed through
+ * the cube's bottom edge.
  *
- * The geometric statement has neither problem, and is what was actually meant:
- * no part of the ribbon may be inside the cube, and the ribbon must still reach
- * the cube rather than stopping short of it.
+ * Stopping the ribbon at the cube's trailing face fixed that and broke the
+ * other end: the end cap is square to the *ribbon* while the trailing face is
+ * square to the *facing*, so during a turn a wedge of background opens between
+ * them, plainly visible by 30 degrees of mismatch.
+ *
+ * What satisfies both is a tapered head: the centre-line reaches the player's
+ * position — the one point inside the cube at every rotation, so no gap can
+ * open — but arrives at zero width and widens to full width by the trailing
+ * face, so the part inside the cube is far narrower than the cube and stays
+ * hidden.
+ *
+ * Checked on the geometry, not on pixels, having tried it the other way round:
+ * cube and trail always share an antialiased seam, both the good and the bad
+ * version hug the silhouette's bottom edge and reach only two or three pixels
+ * in, and the pixel counts that do separate them do so by a factor that depends
+ * on the rasterizer and the camera distance.
  */
 import { test, expect } from "@playwright/test";
 import fs from "fs";
@@ -30,27 +36,32 @@ const fixturesDir = path.resolve(__dirname, "../fixtures");
 
 const CUBE_SIZE = 1.0;
 const HALF = CUBE_SIZE / 2;
-/** Touching the cube's face is the goal; this is float slack, not tolerance. */
 const EPS = 1e-3;
 
 const scenes = [
     ["straight", "snapshot-cube-seam-straight.json"],
     ["diagonal", "snapshot-cube-seam-diagonal.json"],
-    ["corner", "snapshot-cube-seam-corner.json"]
+    ["corner", "snapshot-cube-seam-corner.json"],
+    ["mid-turn", "snapshot-cube-seam-turn.json"]
 ] as const;
 
 interface Probe {
-    vertices: number;
-    /** How far the ribbon's centre-line ends up inside the cube's footprint, world units. */
-    headInsideCube: number;
-    /** Distance from the player to the centre of the ribbon's end cap, world units. */
-    endCapToPlayer: number;
+    points: number;
+    /** Distance from the player to where the ribbon's centre-line ends. */
+    headToPlayer: number;
+    /**
+     * Worst amount by which the ribbon is wider, inside the cube, than the
+     * wedge it is supposed to be: `halfWidth - distanceFromPlayer`, over the
+     * points nearer the player than the trailing face. Zero for a clean taper,
+     * half a cube for a ribbon that runs to the player at full width.
+     */
+    widthExcessInsideCube: number;
+    /** Distance back from the player at which the ribbon first reaches full width. */
+    fullWidthAt: number;
 }
 
 for (const [name, fixture] of scenes) {
-    test(`the trail stops at the cube instead of running through it — ${name}`, async ({
-        page
-    }) => {
+    test(`the trail meets the cube without a gap or a sliver — ${name}`, async ({ page }) => {
         const snapshot = JSON.parse(fs.readFileSync(path.join(fixturesDir, fixture), "utf8"));
 
         await page.goto("/?preserveBuffer&snapshot");
@@ -66,38 +77,46 @@ for (const [name, fixture] of scenes) {
                 const cube = world.cubes.get(eid);
                 const vis = world.trails.get(eid);
 
-                const cx = cube.position.x;
-                const cz = cube.position.z;
-                // Undo the cube's Y rotation to test against an axis-aligned box.
-                const a = -cube.rotation.y;
-                const cos = Math.cos(a);
-                const sin = Math.sin(a);
-
                 const pos = vis.trailPositions.array as Float32Array;
                 const indexCount = vis.trailMesh.geometry.drawRange.count;
-                const vertices = indexCount > 0 ? (indexCount / 6 + 1) * 2 : 0;
+                const points = indexCount > 0 ? indexCount / 6 + 1 : 0;
 
-                // Measure the centre-line, not the vertices. A vertex test
-                // looks clean while being blind to exactly this bug: the
-                // ribbon running to the player's own position has its end-cap
-                // corners at (0, +/-half), sitting *on* the box boundary with
-                // nothing strictly inside it, while the quad's face sweeps
-                // straight through the cube.
-                const a0 = (vertices - 2) * 3;
-                const b0 = (vertices - 1) * 3;
-                const mx = (pos[a0] + pos[b0]) / 2 - cx;
-                const mz = (pos[a0 + 2] + pos[b0 + 2]) / 2 - cz;
-                // Rotate into the cube's frame. Three.js Y-rotation sends
-                // local (x, z) to (x cos + z sin, -x sin + z cos).
-                const lx = mx * cos + mz * sin;
-                const lz = -mx * sin + mz * cos;
-                // Penetration along whichever axis is shallowest — the
-                // separating axis. Zero once the end sits on a face.
-                const inside = Math.min(half - Math.abs(lx), half - Math.abs(lz));
+                // Each ribbon point wrote two rail vertices; the centre-line runs
+                // through their midpoints and the half-width is half their spacing.
+                const at = (i: number) => {
+                    const a = i * 6;
+                    const b = a + 3;
+                    return {
+                        x: (pos[a] + pos[b]) / 2,
+                        z: (pos[a + 2] + pos[b + 2]) / 2,
+                        halfWidth: Math.hypot(pos[a] - pos[b], pos[a + 2] - pos[b + 2]) / 2
+                    };
+                };
+                const dist = (p: { x: number; z: number }) =>
+                    Math.hypot(p.x - cube.position.x, p.z - cube.position.z);
+
+                const head = at(points - 1);
+                let widthExcessInsideCube = 0;
+                for (let i = 0; i < points; i++) {
+                    const p = at(i);
+                    const d = dist(p);
+                    if (d >= half) continue;
+                    widthExcessInsideCube = Math.max(widthExcessInsideCube, p.halfWidth - d);
+                }
+                let fullWidthAt = Infinity;
+                for (let i = points - 1; i >= 0; i--) {
+                    const p = at(i);
+                    if (p.halfWidth >= half - 1e-4) {
+                        fullWidthAt = dist(p);
+                        break;
+                    }
+                }
+
                 return {
-                    vertices,
-                    headInsideCube: Math.max(0, inside),
-                    endCapToPlayer: Math.hypot(mx, mz)
+                    points,
+                    headToPlayer: dist(head),
+                    widthExcessInsideCube,
+                    fullWidthAt
                 };
             },
             [HALF]
@@ -105,17 +124,19 @@ for (const [name, fixture] of scenes) {
 
         console.log(`[cube seam ${name}]`, JSON.stringify(probe));
 
-        expect(probe.vertices).toBeGreaterThan(4);
+        expect(probe.points).toBeGreaterThan(2);
 
-        // Nothing inside the cube. Before the fix the ribbon ran to the player's
-        // own position, which is the cube's centre — a full half-cube in.
-        expect(probe.headInsideCube).toBeLessThanOrEqual(EPS);
+        // Reaches the player: the only point inside the cube whichever way the
+        // cube is turned, so a turn cannot open a gap at the seam.
+        expect(probe.headToPlayer).toBeLessThanOrEqual(EPS);
 
-        // And it must still reach the cube: trimming too far would leave a gap
-        // between the ribbon's end and the cube's trailing face. The end cap's
-        // midpoint lands on that face, half a cube behind the player. (Its two
-        // corners are further out, at half a cube diagonally — which is why
-        // this measures the midpoint and not the nearest vertex.)
-        expect(probe.endCapToPlayer).toBeCloseTo(HALF, 3);
+        // And stays inside the wedge on the way in, so nothing under the cube
+        // is wider than the cube. A ribbon running to the player at full width
+        // scores half a cube here — that is the sliver through the bottom edge.
+        expect(probe.widthExcessInsideCube).toBeLessThanOrEqual(EPS);
+
+        // Full width by the trailing face at the latest, so the wedge inside
+        // the cube stays narrower than the cube.
+        expect(probe.fullWidthAt).toBeLessThanOrEqual(HALF + EPS);
     });
 }

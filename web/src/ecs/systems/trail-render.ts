@@ -192,7 +192,8 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
     trailDataTex.magFilter = THREE.NearestFilter;
     trailDataTex.needsUpdate = true;
 
-    const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 2) * 3);
+    // +4 points of slack: two for the tail taper, one for the re-planted head.
+    const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 4) * 3);
 
     return {
         trailMesh,
@@ -269,13 +270,48 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
 }
 
 /**
+ * Taper the ribbon's head into the cube instead of stopping it at the cube's
+ * face.
+ *
+ * Squaring the ribbon off at the cube's trailing face keeps it out of the cube,
+ * but only lines up while the cube faces the way the ribbon runs. During a turn
+ * it does not: the end cap is square to the *ribbon*, the cube's trailing face
+ * is square to the *facing*, and between the two a wedge of background opens at
+ * the seam. It is plainly visible by 30 degrees of mismatch.
+ *
+ * So the ribbon reaches the player's position after all — the one point that is
+ * inside the cube no matter how the cube is turned — but arrives there at zero
+ * width, widening to full width by the trailing face. The wedge it sweeps is
+ * far narrower than the cube everywhere except at that face, so it stays hidden
+ * where the square end could not, and there is nothing left for a gap to open
+ * between.
+ *
+ * Points are `(x, y, halfWidth)` triples in `buf`; returns the new count.
+ * Returns 0 when the whole line is shorter than `distance` — a trail that has
+ * only just left the zone is entirely under the cube, and drawing nothing is
+ * the right answer.
+ */
+function taperHeadIntoCube(buf: Float32Array, count: number, distance: number): number {
+    const head = count - 1;
+    const headX = buf[head * 3];
+    const headY = buf[head * 3 + 1];
+
+    const trimmed = trimHead(buf, count, distance);
+    if (trimmed === 0) return 0;
+
+    // Re-plant the head at zero width, in front of the trimmed end.
+    buf[trimmed * 3] = headX;
+    buf[trimmed * 3 + 1] = headY;
+    buf[trimmed * 3 + 2] = 0;
+    return trimmed + 1;
+}
+
+/**
  * Pull the last `distance` world units off the end of a ribbon centre-line.
  *
  * Points are `(x, y, halfWidth)` triples in `buf`; returns the new count. Walks
  * back from the head consuming whole segments, then lands the new end part-way
- * along the segment that runs out. Returns 0 when the whole line is shorter
- * than `distance` — a trail that has only just left the zone is entirely under
- * the cube, and drawing nothing is the right answer.
+ * along the segment that runs out.
  */
 function trimHead(buf: Float32Array, count: number, distance: number): number {
     let remaining = distance;
@@ -367,16 +403,9 @@ function updateTrailGeometry(
         taperCount = 1;
     }
 
-    // Stop the ribbon at the cube's trailing face instead of at its centre.
-    //
-    // The head point is the player's position, which is also the cube's centre,
-    // so the ribbon used to run half a cube deep into the cube's own volume —
-    // one cube-width wide, exactly the cube's width, at y = TRAIL_HEIGHT just
-    // above its floor. Every one of those coincidences is a depth comparison
-    // too close to call, and the result was a sliver of trail drawn over the
-    // cube's bottom edge. Geometry that is never visible when it wins is worth
-    // less than the artifact it causes when it does, so it goes.
-    taperCount = trimHead(taperBuf, taperCount, TRAIL_HEAD_INSET);
+    // Narrow the ribbon to a point at the player, full width by the cube's
+    // trailing face. See `taperHeadIntoCube`.
+    taperCount = taperHeadIntoCube(taperBuf, taperCount, TRAIL_HEAD_INSET);
 
     const totalPts = Math.min(taperCount, MAX_TRAIL_VERTS / 2);
 
