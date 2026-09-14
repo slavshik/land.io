@@ -31,44 +31,40 @@ use crate::geometry;
 // their zone 83.9% of the time, dying every nine seconds and holding exactly
 // their spawn circle after eight minutes of play.
 //
-/// Trail length, in world units, before the bot starts curving home.
-const ENCLOSE_AFTER: f32 = 6.0;
-/// Turn rate while closing a loop, radians per second. With PLAYER_SPEED 8 this
-/// arcs on a radius of about `8 / rate` world units.
-const ENCLOSE_TURN_RATE: f32 = 2.6;
+// Every bot used to carve the identical loop, because both numbers below were
+// one global constant each — a field of bots drawing the same keyhole over and
+// over. They are now per-bot, spread across one `boldness` trait drawn from the
+// bot's seed, so a timid bot nibbles tight little bites close to home and a
+// bold one sweeps out wide. The midpoint of each range is the value the sweep
+// picked when there was only one, so the population still plays about as well
+// as the uniform one did; it just stops looking like a machine.
+//
+/// Trail length, in world units, before a bot starts curving home.
+const ENCLOSE_AFTER_TIMID: f32 = 4.0;
+const ENCLOSE_AFTER_BOLD: f32 = 9.0;
+/// Turn rate while closing a loop, radians per second — a timid bot snaps round
+/// tightly, a bold one sweeps. With PLAYER_SPEED 8 the arc radius is about
+/// `8 / rate` world units, so this spans roughly 2.5 to 4 units.
+const TURN_RATE_TIMID: f32 = 3.2;
+const TURN_RATE_BOLD: f32 = 2.0;
+/// How much a single excursion may stretch or shrink that bot's own reach, so
+/// its successive loops are not carbon copies either.
+const EXCURSION_JITTER: f32 = 0.3;
 /// How far ahead a bot looks for its own zone to dive into and bank a capture.
 const HOME_RAY_LENGTH: f32 = 14.0;
-
-#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum BotState {
-    /// Inside zone, planning next expansion
-    Planning,
-    /// Following waypoints along A* path
-    FollowingPath,
-    /// Fallback: no valid path, steer directly toward target
-    DirectSteering,
-}
 
 /// Bot AI component — attached to bot entities.
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct BotAI {
-    pub state: BotState,
     pub seed: u32,
     pub respawn_timer: f32,
 
-    // -- Navigation --
-    pub keypoints: Vec<(f32, f32)>,
-    pub current_keypoint: usize,
-    pub waypoints: Vec<(f32, f32)>,
-    pub current_waypoint: usize,
-    pub needs_plan: bool,
-    pub needs_path: bool,
-    pub fallback_angle: f32,
+    /// 0 = timid, 1 = bold. Fixed per bot, drawn from its seed. Sets how far it
+    /// ventures before turning back and how tightly it turns.
+    #[serde(default)]
+    pub boldness: f32,
 
-    // -- Hunting & evasion --
-    /// Currently chasing another player's trail intersection.
-    pub hunting: bool,
-    /// Currently escaping to own zone boundary (dying state).
+    /// Currently running for home because its trail was clipped.
     pub escaping: bool,
 
     // -- Enclosure --
@@ -84,43 +80,43 @@ pub struct BotAI {
     /// Has `loop_turn`/`loop_angle` been set for the current excursion?
     #[serde(default)]
     pub loop_armed: bool,
+    /// Counts excursions, so each one can jitter its reach differently.
+    #[serde(default)]
+    pub loop_seq: u32,
+    /// This excursion's trail length before curling home.
+    #[serde(default)]
+    pub enclose_at: f32,
 }
 
 impl BotAI {
     pub fn new(seed: u32) -> Self {
+        let boldness = cheap_random(seed, 7);
         Self {
-            state: BotState::Planning,
             seed,
             respawn_timer: -1.0,
-            keypoints: Vec::new(),
-            current_keypoint: 0,
-            waypoints: Vec::new(),
-            current_waypoint: 0,
-            needs_plan: true,
-            needs_path: false,
-            fallback_angle: cheap_random(seed, 1) * std::f32::consts::TAU,
-            hunting: false,
+            boldness,
             escaping: false,
             loop_turn: 1.0,
             loop_angle: 0.0,
             loop_armed: false,
+            loop_seq: 0,
+            enclose_at: lerp(ENCLOSE_AFTER_TIMID, ENCLOSE_AFTER_BOLD, boldness),
         }
     }
 
-    pub fn is_hunting(&self) -> bool {
-        self.hunting
+    /// Radians per second this bot turns at while closing a loop.
+    fn turn_rate(&self) -> f32 {
+        lerp(TURN_RATE_TIMID, TURN_RATE_BOLD, self.boldness)
     }
 
-    /// Reset navigation state (on respawn or zone re-entry).
+    /// Nothing hunts any more — see docs/DECISIONS.md. Kept because the render
+    /// buffer carries the flag; it is simply always false.
+    pub fn is_hunting(&self) -> bool {
+        false
+    }
+
+    /// Forget the current excursion — on respawn, or on re-entering the zone.
     pub fn reset_navigation(&mut self) {
-        self.keypoints.clear();
-        self.current_keypoint = 0;
-        self.waypoints.clear();
-        self.current_waypoint = 0;
-        self.needs_plan = true;
-        self.needs_path = false;
-        self.state = BotState::Planning;
-        self.hunting = false;
         self.escaping = false;
         self.loop_armed = false;
     }
@@ -176,6 +172,11 @@ impl BotAI {
         // Arm the loop on the way out: curl toward home, not away from it.
         if !self.loop_armed {
             self.loop_armed = true;
+            self.loop_seq = self.loop_seq.wrapping_add(1);
+            let jitter =
+                1.0 + (cheap_random(self.seed, self.loop_seq) * 2.0 - 1.0) * EXCURSION_JITTER;
+            self.enclose_at =
+                lerp(ENCLOSE_AFTER_TIMID, ENCLOSE_AFTER_BOLD, self.boldness) * jitter;
             self.loop_angle = angle;
             let to_home = (zone_cy - y).atan2(zone_cx - x);
             let mut diff = to_home - angle;
@@ -201,11 +202,11 @@ impl BotAI {
         }
 
         // 3. Straight until the trail is long enough to be worth closing.
-        if extent < ENCLOSE_AFTER {
+        if extent < self.enclose_at {
             return self.avoid_walls(x, y, angle, world_half);
         }
 
-        self.loop_angle += self.loop_turn * ENCLOSE_TURN_RATE * dt;
+        self.loop_angle += self.loop_turn * self.turn_rate() * dt;
         self.avoid_walls(x, y, self.loop_angle, world_half)
     }
 
@@ -218,7 +219,6 @@ impl BotAI {
     pub fn steer_inside(&mut self, x: f32, y: f32, angle: f32, world_half: f32) -> f32 {
         self.loop_armed = false;
         self.escaping = false;
-        self.hunting = false;
         self.avoid_walls(x, y, angle, world_half)
     }
 
@@ -260,6 +260,10 @@ pub fn zone_centroid(points: &[[f32; 2]]) -> (f32, f32) {
 }
 
 /// Cheap deterministic pseudo-random in [0, 1).
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t.clamp(0.0, 1.0)
+}
+
 fn cheap_random(seed: u32, salt: u32) -> f32 {
     let mut h = seed
         .wrapping_mul(2654435761)

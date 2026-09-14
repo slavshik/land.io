@@ -54,6 +54,9 @@ fn bot_quality_probe() {
     let mut zone_area_samples: Vec<f32> = Vec::new();
     let mut outside_trail_samples: Vec<f32> = Vec::new();
     let mut max_trail = 0.0f32;
+    // Per-bot trail length, to see whether bots actually behave differently
+    // from one another or all carve the same loop.
+    let mut per_bot_trail: Vec<(f32, usize)> = vec![(0.0, 0); 256];
     let mut outside_samples = 0usize;
     let mut alive_samples = 0usize;
 
@@ -124,6 +127,8 @@ fn bot_quality_probe() {
                         .map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt())
                         .sum();
                     outside_trail_samples.push(len);
+                    per_bot_trail[id].0 += len;
+                    per_bot_trail[id].1 += 1;
                     max_trail = max_trail.max(len);
                 }
             }
@@ -163,6 +168,20 @@ fn bot_quality_probe() {
     println!("  median: {med_trail:8.2}");
     println!("  max:    {max_trail:8.2}");
     println!("  share of sampled time spent outside: {:.1}%", 100.0 * outside_samples as f32 / alive_samples.max(1) as f32);
+    let mut per_bot_means: Vec<f32> = per_bot_trail
+        .iter()
+        .filter(|(_, n)| *n > 20)
+        .map(|(sum, n)| sum / *n as f32)
+        .collect();
+    per_bot_means.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    if per_bot_means.len() > 2 {
+        let lo = per_bot_means[0];
+        let hi = per_bot_means[per_bot_means.len() - 1];
+        println!(
+            "  per-bot mean trail: {lo:.2} (most timid) .. {hi:.2} (boldest), spread {:.2}",
+            hi - lo
+        );
+    }
     println!();
     println!("outcomes");
     println!("  deaths:   {deaths} ({:.2} per bot per minute)", deaths as f32 / bots.max(1) as f32 / minutes);
