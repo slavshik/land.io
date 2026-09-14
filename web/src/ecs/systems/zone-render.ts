@@ -3,6 +3,7 @@ import { defineQuery } from "bitecs";
 import { PlayerData, Zone } from "../components";
 import type { GameWorld } from "../world";
 import {ZoneVisual} from "../types/ZoneVisual";
+import { playerDepthBias } from "../depth-bias";
 
 const ZONE_HEIGHT = 0.75;
 const MAX_ZONE_PTS = 1024;
@@ -11,13 +12,13 @@ const MAX_ZONE_INDICES = 12 * MAX_ZONE_PTS;
 
 const zoneQuery = defineQuery([PlayerData, Zone]);
 
-function createZoneVisual(color: number, scene: THREE.Scene): ZoneVisual {
+function createZoneVisual(color: number, playerId: number, scene: THREE.Scene): ZoneVisual {
     const zoneMat = new THREE.MeshLambertMaterial({
         color,
         side: THREE.DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1
+        polygonOffsetUnits: playerDepthBias(playerId)
     });
 
     const positions = new THREE.BufferAttribute(new Float32Array(MAX_ZONE_VERTS * 3), 3);
@@ -54,15 +55,20 @@ export function zoneRenderSystem(world: GameWorld, scene: THREE.Scene) {
         // Lazy init
         if (!zoneVisual) {
             const color = PlayerData.color[eid];
-            zoneVisual = createZoneVisual(color, scene);
+            zoneVisual = createZoneVisual(color, PlayerData.id[eid], scene);
             world.zones.set(eid, zoneVisual);
         }
 
-        // Update color
+        // Update color, and the depth bias with it — entities are recycled, so
+        // a mesh can outlive the player it was built for.
         const color = PlayerData.color[eid];
         const mat = zoneVisual.mesh.material as THREE.MeshLambertMaterial;
         if (mat.color.getHex() !== color) {
             mat.color.set(color);
+        }
+        const bias = playerDepthBias(PlayerData.id[eid]);
+        if (mat.polygonOffsetUnits !== bias) {
+            mat.polygonOffsetUnits = bias;
         }
 
         // Only update geometry when dirty

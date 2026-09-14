@@ -7,9 +7,12 @@ pub struct RenderBuffer {
     pub trail_buffers: Vec<Vec<f32>>,
     /// Per-player zone polygon buffers: zone_buffers[idx] = [x0, y0, x1, y1, ...]
     pub zone_buffers: Vec<Vec<f32>>,
-    /// Per-player groove trail buffers: sampled trail points that are over
-    /// a foreign zone. Format: [x0,y0, x1,y1, ..., NaN,NaN, x10,y10, ...]
-    /// NaN pairs separate discontinuous runs.
+    /// Per-player groove trail buffers: the parts of a trail that lie over a
+    /// foreign zone. Four floats per point — `x, y, cap_nx, cap_ny` — where the
+    /// cap normal is the zone edge's inward normal at a point that sits on a
+    /// zone boundary and (0, 0) at an ordinary interior point. Runs of points
+    /// are separated by a quad of NaN:
+    /// `[x0,y0,nx0,ny0, x1,y1,0,0, ..., NaN,NaN,NaN,NaN, x0,y0,nx0,ny0, ...]`.
     pub groove_buffers: Vec<Vec<f32>>,
 }
 

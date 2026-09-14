@@ -2,6 +2,12 @@ import { defineConfig, devices } from "@playwright/test";
 
 const isCI = !!process.env.CI;
 
+// `reuseExistingServer` will happily adopt whatever is already listening on
+// this port — including a `vite dev` started from a different checkout or
+// worktree, in which case the suite silently tests someone else's code and
+// reports it as yours. Override the port to get an isolated server.
+const PORT = Number(process.env.PW_PORT ?? 5173);
+
 // macOS uses Metal, Linux CI uses SwiftShader
 const glArgs =
     process.platform === "darwin"
@@ -15,8 +21,8 @@ export default defineConfig({
     workers: isCI ? 1 : undefined,
     reporter: isCI ? [["html", { open: "never" }], ["github"]] : "list",
     webServer: {
-        command: "npx vite preview --port 5173",
-        port: 5173,
+        command: `npx vite preview --port ${PORT}`,
+        port: PORT,
         reuseExistingServer: !isCI
     },
     snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
@@ -26,7 +32,7 @@ export default defineConfig({
         }
     },
     use: {
-        baseURL: "http://localhost:5173",
+        baseURL: `http://localhost:${PORT}`,
         viewport: { width: 390, height: 844 }, // iPhone 14 Pro
         launchOptions: {
             args: [

@@ -244,7 +244,6 @@ impl GameEngine {
 
         // Collect trail snapshots for all alive, outside-zone players (for ray hunting).
         // Done once before the bot loop so each bot can check all other trails.
-        let other_trails = self.collect_trail_snapshots();
 
         // Collect bots that need respawning
         let mut to_respawn: Vec<(Entity, usize)> = Vec::new();
@@ -276,7 +275,6 @@ impl GameEngine {
                 continue;
             }
             let outside_zone = state.outside_zone;
-            let player_id = state.id;
             let is_dying = state.is_dying();
             drop(state);
 
@@ -291,31 +289,37 @@ impl GameEngine {
             let zone_points = zone.points.clone();
             drop(zone);
 
+            // Where this excursion started, for deciding when the loop is
+            // long enough to be worth closing.
+            let trail_start = self
+                .world
+                .get::<&Trail>(entity)
+                .ok()
+                .and_then(|t| t.points.first().copied());
+
             let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) else {
                 continue;
             };
 
-            // --- Evasion: highest priority, when dying try to escape to zone ---
-            if is_dying && outside_zone {
-                ai.try_escape(x, y, angle, &zone_points, &self.grid, player_id);
-            }
-
-            // --- Hunting + own-trail avoidance: cast rays when outside zone ---
-            if outside_zone && !is_dying {
-                ai.check_rays(x, y, angle, player_id, &other_trails, &self.grid);
-            }
-
-            // --- Normal planning ---
-            if !outside_zone && ai.needs_plan {
-                ai.plan(&zone_points, &self.grid, player_id);
-            }
-
-            // Compute A* path to current keypoint when needed
-            if ai.needs_path {
-                ai.compute_path(x, y, &self.grid, player_id);
-            }
-
-            let target_angle = ai.update(dt, x, y, outside_zone, zone_cx, zone_cy, world_half);
+            // Enclosure steering, ported from the legacy bot: out in a straight
+            // line, then a constant-rate turn back into your own territory. See
+            // `BotAI::steer_outside`. No pathfinding — the arc is the plan.
+            let target_angle = if outside_zone {
+                ai.steer_outside(
+                    dt,
+                    x,
+                    y,
+                    angle,
+                    trail_start,
+                    &zone_points,
+                    zone_cx,
+                    zone_cy,
+                    is_dying,
+                    world_half,
+                )
+            } else {
+                ai.steer_inside(x, y, angle, world_half)
+            };
             drop(ai);
 
             let mut steering = self.world.get::<&mut Steering>(entity).unwrap();
@@ -335,40 +339,6 @@ impl GameEngine {
 
     /// Collect trail snapshots for all alive players that are outside their zone.
     /// Used by bot ray checks to detect other players' trails.
-    fn collect_trail_snapshots(&self) -> Vec<bot::OtherTrail> {
-        let mut trails = Vec::new();
-        for &entity in &self.player_entities {
-            let Ok(state) = self.world.get::<&PlayerState>(entity) else {
-                continue;
-            };
-            if !state.alive || !state.outside_zone {
-                continue;
-            }
-            let pid = state.id;
-            drop(state);
-
-            let Ok(trail) = self.world.get::<&Trail>(entity) else {
-                continue;
-            };
-            if trail.points.len() < 2 {
-                continue;
-            }
-            let points = trail.points.clone();
-            drop(trail);
-
-            let Ok(transform) = self.world.get::<&Transform>(entity) else {
-                continue;
-            };
-            trails.push(bot::OtherTrail {
-                player_id: pid,
-                points,
-                cur_x: transform.x,
-                cur_y: transform.y,
-            });
-        }
-        trails
-    }
-
     fn respawn_bot(&mut self, entity: Entity, idx: usize) {
         self.spawn_counter += 1;
         let (sx, sy) = self.grid.spawn_position(self.spawn_counter);
@@ -778,6 +748,14 @@ impl GameEngine {
             let cut_result =
                 geometry::cut_trail_from_polygon(&victim_poly, trail, capturer_zone, victim_head);
 
+            #[cfg(test)]
+            crate::zone_overlap_probe::record_cut_attempt(
+                &victim_poly,
+                trail,
+                capturer_zone,
+                &cut_result,
+            );
+
             let Some(new_poly) = cut_result else {
                 continue;
             };
@@ -1112,7 +1090,23 @@ impl GameEngine {
                         }
                     };
 
-                    const EDGE_EPS: f32 = 0.17;
+                    // A groove point is four floats: `x, y, cap_nx, cap_ny`.
+                    // The cap normal is the zone edge's inward normal where a
+                    // run starts or ends on a zone boundary, and (0, 0)
+                    // everywhere else. The renderer uses it to cut the ribbon's
+                    // end flush with the zone edge rather than square across
+                    // the trail, so an oblique crossing neither pokes out past
+                    // the zone nor stops short of it.
+                    //
+                    // This replaced a pair of "helper" points pushed a fixed
+                    // 0.17 inside the boundary, which faked a cap by having the
+                    // renderer taper the ribbon to zero width at the first and
+                    // last point of a run. That taper is what made entries and
+                    // exits look torn, and — because the renderer applied it to
+                    // whichever point happened to be last — collapsed the whole
+                    // groove to a long wedge on every frame where the live head
+                    // point coincided with the last committed trail point.
+                    // See docs/RENDER-GROOVE.md.
                     let buf = &mut self.render_buf.groove_buffers[idx];
                     let mut in_run = false;
 
@@ -1149,21 +1143,19 @@ impl GameEngine {
                             let (nx, ny) = edge_inward_normal(poly_of(zi), ei);
 
                             if prev_inside {
-                                // Exiting: end run with helper + intersection
+                                // Leaving the zone: close the run on the boundary.
                                 if !in_run {
-                                    if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                                    if !buf.is_empty() { buf.extend_from_slice(&[f32::NAN; 4]); }
                                     let sx = ax + (bx - ax) * prev_t;
                                     let sy = ay + (by - ay) * prev_t;
-                                    buf.push(sx); buf.push(sy);
+                                    buf.extend_from_slice(&[sx, sy, 0.0, 0.0]);
                                 }
-                                buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
-                                buf.push(ix); buf.push(iy);
+                                buf.extend_from_slice(&[ix, iy, nx, ny]);
                                 in_run = false;
                             } else {
-                                // Entering: start run with intersection + helper
-                                if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
-                                buf.push(ix); buf.push(iy);
-                                buf.push(ix + nx * EDGE_EPS); buf.push(iy + ny * EDGE_EPS);
+                                // Entering the zone: open the run on the boundary.
+                                if !buf.is_empty() { buf.extend_from_slice(&[f32::NAN; 4]); }
+                                buf.extend_from_slice(&[ix, iy, nx, ny]);
                                 in_run = true;
                             }
 
@@ -1171,21 +1163,22 @@ impl GameEngine {
                             prev_inside = !prev_inside;
                         }
 
-                        // Final sub-segment
+                        // Final sub-segment. A trail waypoint is never on a zone
+                        // boundary, so these points carry no cap.
                         let end_inside = is_in_foreign(bx, by);
                         if prev_inside {
                             if !in_run {
-                                if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
+                                if !buf.is_empty() { buf.extend_from_slice(&[f32::NAN; 4]); }
                                 in_run = true;
                                 let sx = ax + (bx - ax) * prev_t;
                                 let sy = ay + (by - ay) * prev_t;
-                                buf.push(sx); buf.push(sy);
+                                buf.extend_from_slice(&[sx, sy, 0.0, 0.0]);
                             }
-                            buf.push(bx); buf.push(by);
+                            buf.extend_from_slice(&[bx, by, 0.0, 0.0]);
                             if !end_inside { in_run = false; }
                         } else if end_inside {
-                            if !buf.is_empty() { buf.push(f32::NAN); buf.push(f32::NAN); }
-                            buf.push(bx); buf.push(by);
+                            if !buf.is_empty() { buf.extend_from_slice(&[f32::NAN; 4]); }
+                            buf.extend_from_slice(&[bx, by, 0.0, 0.0]);
                             in_run = true;
                         }
                     }

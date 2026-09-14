@@ -16,8 +16,18 @@ export interface GameSnapshot {
 interface PlayerSnapshot {
     transform: { x: number; y: number; prev_x: number; prev_y: number; angle: number };
     steering: { target_angle: number; speed: number; moving: boolean };
-    state: { id: number; alive: boolean; outside_zone: boolean; spawn_seed: number; dying_timer: number };
-    trail: { points: [number, number][]; cumulative_length: number; anchor: [number, number] | null };
+    state: {
+        id: number;
+        alive: boolean;
+        outside_zone: boolean;
+        spawn_seed: number;
+        dying_timer: number;
+    };
+    trail: {
+        points: [number, number][];
+        cumulative_length: number;
+        anchor: [number, number] | null;
+    };
     zone: { points: [number, number][]; area: number; owner: number; head: [number, number] };
     bot_ai: unknown | null;
     is_human: boolean;
@@ -56,9 +66,10 @@ export function loadSnapshot(world: GameWorld, snapshot: GameSnapshot) {
         PlayerData.id[eid] = id;
         PlayerData.alive[eid] = player.state.alive ? 1 : 0;
         PlayerData.color[eid] = color;
-        PlayerData.dyingProgress[eid] = player.state.dying_timer >= 0
-            ? 1.0 - Math.max(0, Math.min(1, player.state.dying_timer / 0.3))
-            : 0;
+        PlayerData.dyingProgress[eid] =
+            player.state.dying_timer >= 0
+                ? 1.0 - Math.max(0, Math.min(1, player.state.dying_timer / 0.3))
+                : 0;
 
         // Trail data
         const trailPts = player.trail.points;
@@ -106,7 +117,7 @@ export function loadSnapshot(world: GameWorld, snapshot: GameSnapshot) {
  * slightly inside the zone along the edge inward normal, so the groove ribbon
  * cap aligns with the zone polygon edge.
  */
-function computeGroove(
+export function computeGroove(
     trailBuf: Float32Array,
     pointCount: number,
     playerId: number,
@@ -129,18 +140,33 @@ function computeGroove(
     function edgeInwardNormal(poly: [number, number][], edgeIdx: number): [number, number] {
         const e0 = poly[edgeIdx];
         const e1 = poly[(edgeIdx + 1) % poly.length];
-        const tx = e1[0] - e0[0], ty = e1[1] - e0[1];
+        const tx = e1[0] - e0[0],
+            ty = e1[1] - e0[1];
         const len = Math.sqrt(tx * tx + ty * ty);
         if (len < 1e-8) return [0, 0];
-        let nx = -ty / len, ny = tx / len;
+        let nx = -ty / len,
+            ny = tx / len;
         const mx = (e0[0] + e1[0]) * 0.5 + nx * 0.01;
         const my = (e0[1] + e1[1]) * 0.5 + ny * 0.01;
-        if (!pointInPolygon(mx, my, poly)) { nx = -nx; ny = -ny; }
+        if (!pointInPolygon(mx, my, poly)) {
+            nx = -nx;
+            ny = -ny;
+        }
         return [nx, ny];
     }
 
     type PolyHit = [number, number, number]; // [t, polyIdx, edgeIdx]
-    const EDGE_EPS = 0.5;
+    // Four floats per point — x, y, cap_nx, cap_ny — and a NaN quad between
+    // runs. MUST match `update_render_buffer` (crates/engine/src/engine.rs) and
+    // `RenderBuffer::groove_buffers`.
+    //
+    // This function is a reimplementation of the Rust groove pass that exists
+    // only because snapshots are write-only — Rust can serialise a game but not
+    // load one, so snapshot mode rebuilds the groove in JS. The two copies once
+    // drifted (an edge epsilon of 0.17 here, 0.5 there), which meant the groove
+    // screenshot baselines were generated from geometry the game never renders.
+    // See docs/RENDER-ZFIGHT.md. Keep them in step.
+    const SEP = [NaN, NaN, NaN, NaN];
     const out: number[] = [];
     let inRun = false;
 
@@ -156,7 +182,16 @@ function computeGroove(
             const poly = foreignPolys[pi].poly;
             for (let ei = 0; ei < poly.length; ei++) {
                 const ej = (ei + 1) % poly.length;
-                const t = segSegT(ax, ay, bx, by, poly[ei][0], poly[ei][1], poly[ej][0], poly[ej][1]);
+                const t = segSegT(
+                    ax,
+                    ay,
+                    bx,
+                    by,
+                    poly[ei][0],
+                    poly[ei][1],
+                    poly[ej][0],
+                    poly[ej][1]
+                );
                 if (t !== null) hits.push([t, pi, ei]);
             }
         }
@@ -172,22 +207,19 @@ function computeGroove(
             const [nx, ny] = edgeInwardNormal(foreignPolys[pi].poly, ei);
 
             if (prevInside) {
-                // Exiting: end run with helper + intersection
+                // Leaving the zone: close the run on the boundary.
                 if (!inRun) {
-                    if (out.length > 0) out.push(NaN, NaN);
-                    inRun = true;
+                    if (out.length > 0) out.push(...SEP);
                     const sx = ax + (bx - ax) * prevT;
                     const sy = ay + (by - ay) * prevT;
-                    out.push(sx, sy);
+                    out.push(sx, sy, 0, 0);
                 }
-                out.push(ix + nx * EDGE_EPS, iy + ny * EDGE_EPS);
-                out.push(ix, iy);
+                out.push(ix, iy, nx, ny);
                 inRun = false;
             } else {
-                // Entering: start run with intersection + helper
-                if (out.length > 0) out.push(NaN, NaN);
-                out.push(ix, iy);
-                out.push(ix + nx * EDGE_EPS, iy + ny * EDGE_EPS);
+                // Entering the zone: open the run on the boundary.
+                if (out.length > 0) out.push(...SEP);
+                out.push(ix, iy, nx, ny);
                 inRun = true;
             }
 
@@ -195,21 +227,22 @@ function computeGroove(
             prevInside = !prevInside;
         }
 
-        // Final sub-segment
+        // Final sub-segment. A trail waypoint is never on a zone boundary, so
+        // these points carry no cap.
         const endInside = isForeign(bx, by);
         if (prevInside) {
             if (!inRun) {
-                if (out.length > 0) out.push(NaN, NaN);
+                if (out.length > 0) out.push(...SEP);
                 inRun = true;
                 const sx = ax + (bx - ax) * prevT;
                 const sy = ay + (by - ay) * prevT;
-                out.push(sx, sy);
+                out.push(sx, sy, 0, 0);
             }
-            out.push(bx, by);
+            out.push(bx, by, 0, 0);
             if (!endInside) inRun = false;
         } else if (endInside) {
-            if (out.length > 0) out.push(NaN, NaN);
-            out.push(bx, by);
+            if (out.length > 0) out.push(...SEP);
+            out.push(bx, by, 0, 0);
             inRun = true;
         }
     }
@@ -222,11 +255,19 @@ function computeGroove(
  * or null if no intersection. Both t and u must be in (0, 1).
  */
 function segSegT(
-    ax: number, ay: number, bx: number, by: number,
-    cx: number, cy: number, dx: number, dy: number
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    cx: number,
+    cy: number,
+    dx: number,
+    dy: number
 ): number | null {
-    const abx = bx - ax, aby = by - ay;
-    const cdx = dx - cx, cdy = dy - cy;
+    const abx = bx - ax,
+        aby = by - ay;
+    const cdx = dx - cx,
+        cdy = dy - cy;
     const denom = abx * cdy - aby * cdx;
     if (Math.abs(denom) < 1e-10) return null;
     const t = ((cx - ax) * cdy - (cy - ay) * cdx) / denom;
@@ -235,15 +276,14 @@ function segSegT(
     return null;
 }
 
-
 /** Ray-casting point-in-polygon test */
 function pointInPolygon(px: number, py: number, poly: [number, number][]): boolean {
     if (poly.length < 3) return false;
     let inside = false;
     let prev = poly[poly.length - 1];
     for (const next of poly) {
-        if ((next[1] > py) !== (prev[1] > py)) {
-            if (px - next[0] < (py - next[1]) * (prev[0] - next[0]) / (prev[1] - next[1])) {
+        if (next[1] > py !== prev[1] > py) {
+            if (px - next[0] < ((py - next[1]) * (prev[0] - next[0])) / (prev[1] - next[1])) {
                 inside = !inside;
             }
         }
