@@ -12,6 +12,7 @@ import {
     zoneSyncSystem,
     deathDetectionSystem,
     deathEffectsSystem,
+    deathFadeSystem,
     cubeRenderSystem,
     trailRenderSystem,
     setTrailWeaveEnabled,
@@ -213,11 +214,15 @@ async function start() {
         // late frame produces a proportionally larger step rather than a
         // freeze. See docs/PERF-JITTER.md.
         cubeRenderSystem(world, scene);
-        trailRenderSystem(world, scene, renderDt);
+        trailRenderSystem(world, scene);
         zoneRenderSystem(world, scene);
         // Death effects run off the frame's own time, not the simulation step,
         // so the shards keep tumbling smoothly on frames where no tick landed.
         deathEffectsSystem(scene, renderDt);
+        // Advanced last, after the two renderers above have read it: the first
+        // frame of a death then draws whole, and no frame draws a fade that has
+        // already finished.
+        deathFadeSystem(world, renderDt);
 
         if (import.meta.env.DEV && devRayDebugSystem) {
             devRayDebugSystem(world, cellSize);

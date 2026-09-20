@@ -4,6 +4,7 @@ import { PlayerData, Zone } from "../components";
 import type { GameWorld } from "../world";
 import {ZoneVisual} from "../types/ZoneVisual";
 import { playerDepthBias } from "../depth-bias";
+import { deathFadeProgress } from "./death-fade";
 
 const ZONE_HEIGHT = 0.75;
 const MAX_ZONE_PTS = 1024;
@@ -70,6 +71,33 @@ export function zoneRenderSystem(world: GameWorld, scene: THREE.Scene) {
         if (mat.polygonOffsetUnits !== bias) {
             mat.polygonOffsetUnits = bias;
         }
+
+        // Death teardown: squash the slab flat instead of letting it vanish.
+        //
+        // The extrusion runs from y=0 up to ZONE_HEIGHT and the mesh sits at
+        // y=0, so scaling Y alone sinks the territory into the ground it stood
+        // on — one float per frame, no geometry rebuild, and none of the
+        // render-order risk that making the zone material transparent would
+        // carry (see docs/RENDER-ZFIGHT.md).
+        //
+        // The engine clears a dead player's polygon on the tick it kills, so
+        // the dirty flag is already up with nothing behind it. Leave it up and
+        // skip the rebuild: the frozen slab is what collapses, and once the
+        // teardown ends the flag is still set and the geometry empties on the
+        // next frame.
+        //
+        // Linear, so the drop is visible for the whole teardown. Easing it was
+        // tried first, on the theory that a flattened slab is still a disc of
+        // solid colour and wants passing through quickly — but the grid lines
+        // sit at y=0.01 and the slab is ZONE_HEIGHT tall, so it only goes under
+        // them below scale 0.02. That is one frame either way, and easing cost
+        // the whole read: squared made the collapse hard to see, cubed hid it.
+        const fade = deathFadeProgress(eid);
+        if (fade !== null) {
+            zoneVisual.mesh.scale.y = 1 - fade;
+            continue;
+        }
+        if (zoneVisual.mesh.scale.y !== 1) zoneVisual.mesh.scale.y = 1;
 
         // Only update geometry when dirty
         if (!Zone.dirty[eid]) continue;

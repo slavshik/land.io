@@ -4,7 +4,7 @@ import type { GameWorld } from "../world";
 import type * as THREE from "three";
 import { emitDeath } from "../../death-events";
 import { spawnDeathBurst } from "./death-effects";
-import { beginTrailDeathFade } from "./trail-render";
+import { beginDeathFade } from "./death-fade";
 
 const playerQuery = defineQuery([Position, PlayerData]);
 
@@ -42,6 +42,6 @@ export function deathDetectionSystem(world: GameWorld, scene: THREE.Scene) {
 
         emitDeath(x, y, color);
         spawnDeathBurst(scene, x, y, Steering.angle[eid], color);
-        beginTrailDeathFade(eid);
+        beginDeathFade(eid);
     }
 }

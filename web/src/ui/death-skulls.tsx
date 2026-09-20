@@ -8,6 +8,18 @@ const SKULL_PATH = "M 48 17 L 32 28 L 18 43 L 8 61 L 3 75 L 0 90 L 0 123 L 5 141
 
 const ANIMATION_DURATION = 1500; // ms
 
+/**
+ * Every skull is white, whoever died.
+ *
+ * Tinting them per player put a second set of player colours on the field —
+ * at a glance a red skull over a red zone read as part of that territory
+ * rather than as something that had just happened. White belongs to no one,
+ * so it reads as an event. `DeathEvent.color` still carries the player's
+ * colour (the cube shards use it) and is left in place should the skull want
+ * it back.
+ */
+const SKULL_COLOR = "#ffffff";
+
 const _projVec = new THREE.Vector3();
 
 /** Project game world (x, y) to screen pixel coordinates via Three.js camera */
@@ -59,7 +71,7 @@ function SkullIcon({ event }: { event: DeathEvent }) {
         >
             <div
                 className={styles.skull}
-                style={{ "--skull-color": event.color } as any}
+                style={{ "--skull-color": SKULL_COLOR } as any}
             >
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
