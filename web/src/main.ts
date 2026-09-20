@@ -11,6 +11,7 @@ import {
     trailSyncSystem,
     zoneSyncSystem,
     deathDetectionSystem,
+    deathEffectsSystem,
     cubeRenderSystem,
     trailRenderSystem,
     setTrailWeaveEnabled,
@@ -141,6 +142,10 @@ async function start() {
         // Still capped, so a long stall (backgrounded tab, breakpoint) cannot
         // produce one enormous step that tunnels players through trails.
         const dt = Math.min(pendingDt, 0.05);
+        // This frame's own elapsed time, for the purely visual animations that
+        // do not wait on a tick. Capped for the same reason `dt` is: coming
+        // back to a backgrounded tab must not fling a burst across the map.
+        const renderDt = Math.min(frameDt, 0.05);
 
         // Send input every frame; tick while fewer than two are in flight.
         const joy = joystickDirection.value;
@@ -198,7 +203,7 @@ async function start() {
                 frame.grooves
             );
             zoneSyncSystem(world, eidByIndex, frame.pendingZones, frame.headers, frame.pCount);
-            deathDetectionSystem(world);
+            deathDetectionSystem(world, scene);
         }
 
         // NOTE: render-side interpolation was tried here and removed — it made
@@ -208,8 +213,11 @@ async function start() {
         // late frame produces a proportionally larger step rather than a
         // freeze. See docs/PERF-JITTER.md.
         cubeRenderSystem(world, scene);
-        trailRenderSystem(world, scene);
+        trailRenderSystem(world, scene, renderDt);
         zoneRenderSystem(world, scene);
+        // Death effects run off the frame's own time, not the simulation step,
+        // so the shards keep tumbling smoothly on frames where no tick landed.
+        deathEffectsSystem(scene, renderDt);
 
         if (import.meta.env.DEV && devRayDebugSystem) {
             devRayDebugSystem(world, cellSize);

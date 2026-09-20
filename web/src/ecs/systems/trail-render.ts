@@ -36,6 +36,30 @@ const GROOVE_HALF_WIDTH = (CUBE_SIZE * 0.5) / (1 - GROOVE_SOFT * 0.5);
 
 const trailQuery = defineQuery([PlayerData, Trail]);
 
+/** How long a dead player's trail takes to fade away, in seconds. */
+const TRAIL_DEATH_FADE = 0.45;
+
+/**
+ * Entities whose trail is fading out after death, mapped to the seconds
+ * elapsed since they died. See `beginTrailDeathFade`.
+ */
+const deathFades = new Map<number, number>();
+
+/**
+ * Start fading a dead player's trail out from where it stood.
+ *
+ * The engine clears the trail on the tick it kills the player, so by the time
+ * the frame reaches us there are no points left to build a ribbon from and the
+ * trail would simply blink out. Instead the last geometry built is frozen and
+ * only the materials are animated, which costs nothing and needs no copy of
+ * the points.
+ *
+ * Called from `deathDetectionSystem`, which owns the alive -> dead edge.
+ */
+export function beginTrailDeathFade(eid: number) {
+    deathFades.set(eid, 0);
+}
+
 /**
  * Opt-in for now: see docs/RENDER-ZFIGHT.md. Costs one extra draw call per
  * trail while on, which is why shipping it would want gating to the trails
@@ -214,7 +238,7 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
 /**
  * Trail render system: creates trail + groove meshes, updates geometry each frame.
  */
-export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
+export function trailRenderSystem(world: GameWorld, scene: THREE.Scene, dt = 0) {
     const entities = trailQuery(world.ecs);
 
     for (const eid of entities) {
@@ -240,14 +264,17 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
             trailMat.polygonOffsetUnits = bias;
         }
 
-        // Update opacity (dying fade)
-        const dyingProgress = PlayerData.dyingProgress[eid];
-        trailMat.opacity = 1.0 - dyingProgress;
+        // Death fade. Nothing is drawn during the dying grace period any more:
+        // a clip is not a death until the timer runs out, and fading the trail
+        // the moment it happened announced deaths that never came.
+        const fade = advanceDeathFade(eid, dt);
+        const alpha = fade === null ? 1.0 : 1.0 - fade / TRAIL_DEATH_FADE;
+        trailMat.opacity = alpha;
 
-        // The shadow has to fade with the trail that casts it, or a dying
-        // player leaves a dark stripe lying on the zone.
+        // The shadow has to fade with the trail that casts it, or a dead player
+        // leaves a dark stripe lying on the zone.
         const grooveMat = vis.grooveMesh.material as THREE.ShaderMaterial;
-        grooveMat.uniforms.uOpacity.value = GROOVE_OPACITY * (1.0 - dyingProgress);
+        grooveMat.uniforms.uOpacity.value = GROOVE_OPACITY * alpha;
 
         // The weave repaints the same geometry a second time, which is free at
         // full opacity and is not free once the trail starts fading: on the
@@ -255,11 +282,15 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
         // half the squares sit at 0.75 and half at 0.5 and a trail overlapping
         // nobody dissolves into a checkerboard. Compositing the passes before
         // applying opacity would need a render target; a prototype behind a flag
-        // does not, so it simply stands down for the 0.3s of the fade.
-        vis.weaveMesh.visible = weaveEnabled && dyingProgress === 0;
+        // does not, so it simply stands down for the length of the fade.
+        vis.weaveMesh.visible = weaveEnabled && fade === null;
         const weaveMat = vis.weaveMesh.material as THREE.MeshLambertMaterial;
         if (weaveMat.color.getHex() !== color) weaveMat.color.set(color);
-        weaveMat.opacity = trailMat.opacity;
+        weaveMat.opacity = alpha;
+
+        // Freeze the ribbon while it fades — the engine has already dropped the
+        // points, so rebuilding would empty the draw range on the first frame.
+        if (fade !== null) continue;
 
         const data = world.trailData.get(eid) ?? null;
         const count = Trail.pointCount[eid];
@@ -267,6 +298,29 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
 
         updateTrailGeometry(vis, data, count, grooveData);
     }
+}
+
+/**
+ * Advance an entity's death fade by `dt` and return the seconds elapsed, or
+ * `null` when it is not fading.
+ *
+ * A respawn cancels the fade: the same entity is reused for the new life, and
+ * its new trail has to be drawn at full strength from the first frame.
+ */
+function advanceDeathFade(eid: number, dt: number): number | null {
+    const elapsed = deathFades.get(eid);
+    if (elapsed === undefined) return null;
+    if (PlayerData.alive[eid] > 0) {
+        deathFades.delete(eid);
+        return null;
+    }
+    const next = elapsed + dt;
+    if (next >= TRAIL_DEATH_FADE) {
+        deathFades.delete(eid);
+        return null;
+    }
+    deathFades.set(eid, next);
+    return next;
 }
 
 /**
