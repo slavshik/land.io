@@ -1,7 +1,6 @@
 import type { GameWorld } from "../world";
 import { playerColor } from "../../colors";
-
-const PLAYER_HEADER = 13;
+import { P, PLAYER_HEADER } from "../../frame-layout";
 
 /**
  * Ensure ECS entities exist for all WASM players.
@@ -15,7 +14,7 @@ export function entitySyncSystem(
     const eidByIndex: number[] = [];
     for (let i = 0; i < pCount; i++) {
         const h = i * PLAYER_HEADER;
-        const id = headers[h];
+        const id = headers[h + P.id];
         const color = playerColor(id);
         const eid = world.ensurePlayer(id, color);
         eidByIndex.push(eid);

@@ -3,6 +3,7 @@ export { wasmSyncSystem, trailSyncSystem, zoneSyncSystem } from "./wasm-sync";
 export { deathDetectionSystem } from "./death-detection";
 export { deathEffectsSystem, spawnDeathBurst } from "./death-effects";
 export { deathFadeSystem, beginDeathFade, deathFadeProgress, DEATH_FADE } from "./death-fade";
+export { zoneGrowthSystem, beginZoneGrowth, zoneGrowth, CAPTURE_RISE } from "./zone-growth";
 export { cubeRenderSystem, disposeCube } from "./cube-render";
 export { trailRenderSystem, disposeTrail, setTrailWeaveEnabled } from "./trail-render";
 export { zoneRenderSystem, disposeZone } from "./zone-render";

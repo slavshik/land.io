@@ -16,6 +16,7 @@
 import init, { Game } from "paper-io-engine";
 import { playerColor } from "./colors";
 import type { GameParams } from "./url-params";
+import { P, PLAYER_HEADER } from "./frame-layout";
 
 let game: Game;
 let memory: WebAssembly.Memory;
@@ -25,9 +26,13 @@ let pendingAngle: number | null = null;
 // Pre-allocated buffers to avoid GC
 let trailBuf: Float32Array;
 let zoneBuf: Float32Array;
+let captureBuf: Float32Array;
 let grooveBuf: Float32Array;
 const MAX_TRAIL_FLOATS = 512; // max trail points * 2
 const MAX_ZONE_FLOATS = 2048; // max zone points * 2
+// A capture piece is the trail plus the arc of boundary it cut across, so it is
+// bounded by the trail length rather than by the zone's.
+const MAX_CAPTURE_FLOATS = 1024;
 // Shared pool across all players. Four floats per groove point — see
 // `RenderBuffer::groove_buffers` — plus a NaN quad between runs.
 const MAX_GROOVE_FLOATS = 2048;
@@ -62,6 +67,7 @@ async function initialize({ bots, gridSize, cellSize }: GameParams) {
     maxPlayers = bots + 5;
     trailBuf = new Float32Array(maxPlayers * MAX_TRAIL_FLOATS);
     zoneBuf = new Float32Array(maxPlayers * MAX_ZONE_FLOATS);
+    captureBuf = new Float32Array(maxPlayers * MAX_CAPTURE_FLOATS);
     grooveBuf = new Float32Array(maxPlayers * MAX_GROOVE_FLOATS);
     prevTrailLens = new Array(maxPlayers).fill(0);
 
@@ -102,12 +108,12 @@ function doTick(dt: number) {
 
     const pData = new Float32Array(memory.buffer, pPtr, pLen);
 
-    // Pack player data into a flat array: [id, x, y, angle, alive, dying, color, trailLen, zoneLen, trailOffset, maskOffset, maskLen, hunting]
-    const PLAYER_HEADER = 13;
+    // Field order lives in ./frame-layout, shared with the three readers.
     const headerBuf = new Float32Array(pCount * PLAYER_HEADER);
 
     let trailOffset = 0;
     let zoneOffset = 0;
+    let captureOffset = 0;
     let grooveOffset = 0;
     const transferables: ArrayBuffer[] = [];
 
@@ -133,6 +139,16 @@ function doTick(dt: number) {
             grooveBuf.set(src, grooveOffset);
         }
 
+        // Capture piece — the ground a closure just won, sent for one frame so
+        // the renderer can raise it into place before redrawing the zone whole.
+        const cPtr = game.capture_ptr(i);
+        const cLen = game.capture_len(i);
+        let captureLen = 0;
+        if (cLen >= 6 && captureOffset + cLen <= captureBuf.length) {
+            captureBuf.set(new Float32Array(memory.buffer, cPtr, cLen), captureOffset);
+            captureLen = cLen;
+        }
+
         // Zone (only copy when dirty)
         const zoneDirty = game.zone_dirty(i);
         let zLen = 0;
@@ -149,31 +165,36 @@ function doTick(dt: number) {
 
         // Header
         const h = i * PLAYER_HEADER;
-        headerBuf[h] = id;
-        headerBuf[h + 1] = pData[off]; // x
-        headerBuf[h + 2] = pData[off + 1]; // y
-        headerBuf[h + 3] = pData[off + 2]; // angle
-        headerBuf[h + 4] = pData[off + 3]; // alive
-        headerBuf[h + 5] = pData[off + 5]; // dyingProgress
-        headerBuf[h + 6] = color;
-        headerBuf[h + 7] = tLen >= 4 ? tLen : 0; // trailLen (floats)
-        headerBuf[h + 8] = zoneDirty ? zLen : 0; // zoneLen: >0=data, -1=cleared, 0=not dirty
-        headerBuf[h + 9] = trailOffset; // trail data offset in trailBuf
-        headerBuf[h + 10] = grooveOffset; // groove data offset in grooveBuf
-        headerBuf[h + 11] = gLen; // groove length (floats)
-        headerBuf[h + 12] = pData[off + 6]; // hunting flag
+        headerBuf[h + P.id] = id;
+        headerBuf[h + P.x] = pData[off];
+        headerBuf[h + P.y] = pData[off + 1];
+        headerBuf[h + P.angle] = pData[off + 2];
+        headerBuf[h + P.alive] = pData[off + 3];
+        headerBuf[h + P.dyingProgress] = pData[off + 5];
+        headerBuf[h + P.color] = color;
+        headerBuf[h + P.trailLen] = tLen >= 4 ? tLen : 0;
+        headerBuf[h + P.zoneLen] = zoneDirty ? zLen : 0;
+        headerBuf[h + P.trailOffset] = trailOffset;
+        headerBuf[h + P.grooveOffset] = grooveOffset;
+        headerBuf[h + P.grooveLen] = gLen;
+        headerBuf[h + P.hunting] = pData[off + 6];
+        headerBuf[h + P.captureOffset] = captureOffset;
+        headerBuf[h + P.captureLen] = captureLen;
 
         if (tLen >= 4) trailOffset += tLen;
         if (zoneDirty && zLen >= 6) zoneOffset += zLen;
+        captureOffset += captureLen;
         grooveOffset += gLen;
     }
 
     // Copy only used portions
     const trailSlice = trailBuf.slice(0, trailOffset);
     const zoneSlice = zoneOffset > 0 ? zoneBuf.slice(0, zoneOffset) : null;
+    const captureSlice = captureOffset > 0 ? captureBuf.slice(0, captureOffset) : null;
     const grooveSlice = grooveOffset > 0 ? grooveBuf.slice(0, grooveOffset) : null;
     transferables.push(trailSlice.buffer);
     if (zoneSlice) transferables.push(zoneSlice.buffer);
+    if (captureSlice) transferables.push(captureSlice.buffer);
     if (grooveSlice) transferables.push(grooveSlice.buffer);
 
     // Bot ray debug — now handled renderer-side from position+angle
@@ -197,6 +218,7 @@ function doTick(dt: number) {
             headers: headerBuf,
             trails: trailSlice,
             zones: zoneSlice,
+            captures: captureSlice,
             grooves: grooveSlice,
             gridData: gridSlice,
             gridDirty,

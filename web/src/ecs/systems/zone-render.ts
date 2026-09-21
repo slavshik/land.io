@@ -5,15 +5,19 @@ import type { GameWorld } from "../world";
 import {ZoneVisual} from "../types/ZoneVisual";
 import { playerDepthBias } from "../depth-bias";
 import { deathFadeProgress } from "./death-fade";
+import { zoneGrowth, CAPTURE_RISE, MAX_PIECE_POINTS } from "./zone-growth";
 
 const ZONE_HEIGHT = 0.75;
 const MAX_ZONE_PTS = 1024;
-const MAX_ZONE_VERTS = 6 * MAX_ZONE_PTS;
-const MAX_ZONE_INDICES = 12 * MAX_ZONE_PTS;
 
 const zoneQuery = defineQuery([PlayerData, Zone]);
 
-function createZoneVisual(color: number, playerId: number, scene: THREE.Scene): ZoneVisual {
+function createZoneVisual(
+    color: number,
+    playerId: number,
+    scene: THREE.Scene,
+    maxPoints: number
+): ZoneVisual {
     const zoneMat = new THREE.MeshLambertMaterial({
         color,
         side: THREE.DoubleSide,
@@ -22,11 +26,13 @@ function createZoneVisual(color: number, playerId: number, scene: THREE.Scene): 
         polygonOffsetUnits: playerDepthBias(playerId)
     });
 
-    const positions = new THREE.BufferAttribute(new Float32Array(MAX_ZONE_VERTS * 3), 3);
+    // Per contour point: 1 top vert, 1 bottom vert, 4 side verts.
+    const verts = 6 * maxPoints;
+    const positions = new THREE.BufferAttribute(new Float32Array(verts * 3), 3);
     positions.setUsage(THREE.DynamicDrawUsage);
-    const normals = new THREE.BufferAttribute(new Float32Array(MAX_ZONE_VERTS * 3), 3);
+    const normals = new THREE.BufferAttribute(new Float32Array(verts * 3), 3);
     normals.setUsage(THREE.DynamicDrawUsage);
-    const zoneIndex = new THREE.BufferAttribute(new Uint16Array(MAX_ZONE_INDICES), 1);
+    const zoneIndex = new THREE.BufferAttribute(new Uint16Array(12 * maxPoints), 1);
     zoneIndex.setUsage(THREE.DynamicDrawUsage);
 
     const zoneGeo = new THREE.BufferGeometry();
@@ -41,7 +47,37 @@ function createZoneVisual(color: number, playerId: number, scene: THREE.Scene): 
     mesh.renderOrder = 1;
     scene.add(mesh);
 
-    return { mesh, positions, normals, index: zoneIndex };
+    return { mesh, positions, normals, index: zoneIndex, maxPoints };
+}
+
+/**
+ * Meshes for newly captured ground on its way up, keyed by entity.
+ *
+ * Sized for `MAX_PIECE_POINTS` rather than a whole zone — a piece is the trail
+ * plus the boundary it cut across — so pooling a dozen of them costs a fraction
+ * of what pooling full zone buffers would.
+ */
+const growthVisuals = new Map<number, ZoneVisual>();
+const growthPool: ZoneVisual[] = [];
+
+function takeGrowthVisual(color: number, playerId: number, scene: THREE.Scene): ZoneVisual {
+    const pooled = growthPool.pop();
+    if (!pooled) return createZoneVisual(color, playerId, scene, MAX_PIECE_POINTS);
+    const mat = pooled.mesh.material as THREE.MeshLambertMaterial;
+    mat.color.set(color);
+    mat.polygonOffsetUnits = playerDepthBias(playerId);
+    pooled.mesh.geometry.setDrawRange(0, 0);
+    scene.add(pooled.mesh);
+    return pooled;
+}
+
+/** Take a finished growth mesh out of the scene. Safe to call when there is none. */
+function releaseGrowthVisual(eid: number, scene: THREE.Scene) {
+    const vis = growthVisuals.get(eid);
+    if (!vis) return;
+    scene.remove(vis.mesh);
+    growthVisuals.delete(eid);
+    growthPool.push(vis);
 }
 
 /**
@@ -56,7 +92,7 @@ export function zoneRenderSystem(world: GameWorld, scene: THREE.Scene) {
         // Lazy init
         if (!zoneVisual) {
             const color = PlayerData.color[eid];
-            zoneVisual = createZoneVisual(color, PlayerData.id[eid], scene);
+            zoneVisual = createZoneVisual(color, PlayerData.id[eid], scene, MAX_ZONE_PTS);
             world.zones.set(eid, zoneVisual);
         }
 
@@ -94,10 +130,34 @@ export function zoneRenderSystem(world: GameWorld, scene: THREE.Scene) {
         // the whole read: squared made the collapse hard to see, cubed hid it.
         const fade = deathFadeProgress(eid);
         if (fade !== null) {
+            releaseGrowthVisual(eid, scene);
             zoneVisual.mesh.scale.y = 1 - fade;
             continue;
         }
         if (zoneVisual.mesh.scale.y !== 1) zoneVisual.mesh.scale.y = 1;
+
+        // Newly captured ground rises before the zone is redrawn around it.
+        //
+        // The engine hands over the won ground as its own polygon (see
+        // `RenderBuffer::capture_buffers`), which is drawn as a second slab and
+        // scaled up in Y from nothing. The merged polygon is already sitting in
+        // `world.zoneData` with its dirty flag up — leaving the flag alone and
+        // skipping the rebuild keeps the main mesh on the pre-capture outline
+        // underneath, so the two do not both draw the same ground. Once the
+        // rise ends the flag is still up and the next frame redraws the zone
+        // whole, in one mesh, and drops this one.
+        const growth = zoneGrowth(eid);
+        if (growth) {
+            let gvis = growthVisuals.get(eid);
+            if (!gvis) {
+                gvis = takeGrowthVisual(color, PlayerData.id[eid], scene);
+                growthVisuals.set(eid, gvis);
+                updateZoneGeometry(gvis, growth.points, growth.points.length / 2);
+            }
+            gvis.mesh.scale.y = Math.min(1, growth.t / CAPTURE_RISE);
+            continue;
+        }
+        releaseGrowthVisual(eid, scene);
 
         // Only update geometry when dirty
         if (!Zone.dirty[eid]) continue;
@@ -128,6 +188,14 @@ function updateZoneGeometry(zoneVisual: ZoneVisual, data: Float32Array, pointCou
     const first = contour[0];
     if (contour.length > 3 && Math.abs(last.x - first.x) < 1e-6 && Math.abs(last.y - first.y) < 1e-6) {
         contour.pop();
+    }
+
+    // More points than the buffers hold would write off the end of the typed
+    // arrays, which is silently dropped rather than thrown — a mangled polygon
+    // instead of an error. Draw nothing instead.
+    if (contour.length > zoneVisual.maxPoints) {
+        zoneVisual.mesh.geometry.setDrawRange(0, 0);
+        return;
     }
 
     const faces = THREE.ShapeUtils.triangulateShape(contour, []);
@@ -221,6 +289,7 @@ function updateZoneGeometry(zoneVisual: ZoneVisual, data: Float32Array, pointCou
  * Dispose zone mesh for an entity.
  */
 export function disposeZone(world: GameWorld, eid: number, scene: THREE.Scene) {
+    releaseGrowthVisual(eid, scene);
     const zoneVisual = world.zones.get(eid);
     if (!zoneVisual) return;
     scene.remove(zoneVisual.mesh);

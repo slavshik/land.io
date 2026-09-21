@@ -1185,6 +1185,20 @@ impl GameEngine {
                 }
             }
 
+            // The ground a capture just won, handed over for one tick and then
+            // dropped. Cleared unconditionally: leaving the last one in place
+            // would have the renderer raise the same piece again every frame.
+            self.render_buf.capture_buffers[idx].clear();
+            if let Ok(mut zone) = self.world.get::<&mut Zone>(entity) {
+                if !zone.last_capture.is_empty() {
+                    for p in &zone.last_capture {
+                        self.render_buf.capture_buffers[idx].push(p[0]);
+                        self.render_buf.capture_buffers[idx].push(p[1]);
+                    }
+                    zone.last_capture.clear();
+                }
+            }
+
             if idx < self.zone_dirty_flags.len() && self.zone_dirty_flags[idx] {
                 self.render_buf.zone_buffers[idx].clear();
                 let zone = self.world.get::<&Zone>(entity).unwrap();
@@ -1224,6 +1238,14 @@ impl GameEngine {
 
     pub fn zone_polygon_len(&self, idx: usize) -> usize {
         self.render_buf.zone_data(idx).len()
+    }
+
+    pub fn capture_ptr(&self, idx: usize) -> *const f32 {
+        self.render_buf.capture_data(idx).as_ptr()
+    }
+
+    pub fn capture_len(&self, idx: usize) -> usize {
+        self.render_buf.capture_data(idx).len()
     }
 
     pub fn grid_cells_ptr(&self) -> *const u8 {

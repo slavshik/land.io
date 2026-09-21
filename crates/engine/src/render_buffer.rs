@@ -7,6 +7,11 @@ pub struct RenderBuffer {
     pub trail_buffers: Vec<Vec<f32>>,
     /// Per-player zone polygon buffers: zone_buffers[idx] = [x0, y0, x1, y1, ...]
     pub zone_buffers: Vec<Vec<f32>>,
+    /// Per-player buffers holding just the ground won by a capture, as its own
+    /// polygon: `[x0, y0, x1, y1, ...]`. Non-empty only on the tick of the
+    /// capture — the renderer raises it into place and then draws the merged
+    /// zone from `zone_buffers`.
+    pub capture_buffers: Vec<Vec<f32>>,
     /// Per-player groove trail buffers: the parts of a trail that lie over a
     /// foreign zone. Four floats per point — `x, y, cap_nx, cap_ny` — where the
     /// cap normal is the zone edge's inward normal at a point that sits on a
@@ -22,6 +27,7 @@ impl RenderBuffer {
             players: Vec::with_capacity(64),
             trail_buffers: Vec::new(),
             zone_buffers: Vec::new(),
+            capture_buffers: Vec::new(),
             groove_buffers: Vec::new(),
         }
     }
@@ -33,6 +39,9 @@ impl RenderBuffer {
         }
         while self.zone_buffers.len() < count {
             self.zone_buffers.push(Vec::with_capacity(256));
+        }
+        while self.capture_buffers.len() < count {
+            self.capture_buffers.push(Vec::with_capacity(64));
         }
         while self.groove_buffers.len() < count {
             self.groove_buffers.push(Vec::with_capacity(128));
@@ -47,6 +56,11 @@ impl RenderBuffer {
     /// Get zone polygon buffer for a player by index. Returns empty slice if out of range.
     pub fn zone_data(&self, idx: usize) -> &[f32] {
         self.zone_buffers.get(idx).map_or(&[], |v| v.as_slice())
+    }
+
+    /// Get capture-piece buffer for a player by index. Returns empty slice if out of range.
+    pub fn capture_data(&self, idx: usize) -> &[f32] {
+        self.capture_buffers.get(idx).map_or(&[], |v| v.as_slice())
     }
 
     /// Get groove buffer for a player by index. Returns empty slice if out of range.

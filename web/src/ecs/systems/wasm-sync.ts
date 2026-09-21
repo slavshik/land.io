@@ -1,7 +1,7 @@
 import { Position, Steering, PlayerData, Trail, Zone } from "../components";
 import type { GameWorld } from "../world";
-
-const PLAYER_HEADER = 13;
+import { P, PLAYER_HEADER } from "../../frame-layout";
+import { beginZoneGrowth } from "./zone-growth";
 
 /**
  * Sync WASM frame headers → ECS components.
@@ -15,11 +15,11 @@ export function wasmSyncSystem(
         const h = i * PLAYER_HEADER;
         const eid = eidByIndex[i];
 
-        Position.x[eid] = headers[h + 1];
-        Position.y[eid] = headers[h + 2];
-        Steering.angle[eid] = headers[h + 3];
-        PlayerData.alive[eid] = headers[h + 4] > 0 ? 1 : 0;
-        PlayerData.dyingProgress[eid] = headers[h + 5];
+        Position.x[eid] = headers[h + P.x];
+        Position.y[eid] = headers[h + P.y];
+        Steering.angle[eid] = headers[h + P.angle];
+        PlayerData.alive[eid] = headers[h + P.alive] > 0 ? 1 : 0;
+        PlayerData.dyingProgress[eid] = headers[h + P.dyingProgress];
     }
 }
 
@@ -37,10 +37,10 @@ export function trailSyncSystem(
     for (let i = 0; i < pCount; i++) {
         const h = i * PLAYER_HEADER;
         const eid = eidByIndex[i];
-        const trailLen = headers[h + 7];
-        const trailOffset = headers[h + 9];
-        const grooveOffset = headers[h + 10];
-        const grooveLen = headers[h + 11];
+        const trailLen = headers[h + P.trailLen];
+        const trailOffset = headers[h + P.trailOffset];
+        const grooveOffset = headers[h + P.grooveOffset];
+        const grooveLen = headers[h + P.grooveLen];
 
         if (trailLen > 0 && trails) {
             world.trailData.set(eid, trails.subarray(trailOffset, trailOffset + trailLen));
@@ -66,12 +66,22 @@ export function zoneSyncSystem(
     eidByIndex: number[],
     pendingZones: Map<number, { data: Float32Array; offset: number; len: number; color: number }>,
     headers: Float32Array,
-    pCount: number
+    pCount: number,
+    pendingCaptures?: Map<number, Float32Array>
 ) {
     for (let i = 0; i < pCount; i++) {
         const h = i * PLAYER_HEADER;
-        const id = headers[h];
+        const id = headers[h + P.id];
         const eid = eidByIndex[i];
+
+        // Ground a capture just won, handed over on its own so the renderer can
+        // raise it into place. The merged polygon below arrives on the same
+        // frame; `zoneRenderSystem` holds it back until the rise is over.
+        const piece = pendingCaptures?.get(id);
+        if (piece) {
+            pendingCaptures!.delete(id);
+            beginZoneGrowth(eid, piece);
+        }
 
         const pz = pendingZones.get(id);
         if (pz) {

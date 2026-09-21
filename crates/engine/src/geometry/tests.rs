@@ -153,6 +153,58 @@ fn union_drops_near_duplicate_consecutive_vertices() {
     assert!(approx(polygon_area(&result), 50.0));
 }
 
+// --- the captured piece ------------------------------------------------
+
+#[test]
+fn capture_piece_is_exactly_the_ground_the_trail_won() {
+    // Out of the top edge, a square bulge above the zone, back in.
+    let trail = [[3.0, 10.0], [3.0, 14.0], [7.0, 14.0], [7.0, 10.0]];
+    let union = union_polygon_and_trail_parts(&SQUARE, &trail, [5.0, 5.0])
+        .expect("a bulge outside the zone must capture");
+
+    let grown = polygon_area(&union.zone);
+    let piece = polygon_area(&union.piece);
+    assert!(
+        approx(grown - polygon_area(&SQUARE), piece),
+        "the piece must account for the whole gain: {} - {} != {}",
+        grown,
+        polygon_area(&SQUARE),
+        piece
+    );
+    assert!(approx(piece, 16.0), "4x4 bulge, area was {}", piece);
+
+    // It is the new ground and only the new ground.
+    assert!(
+        point_in_polygon(5.0, 12.0, &union.piece),
+        "the bulge must be inside the piece"
+    );
+    assert!(
+        !point_in_polygon(5.0, 5.0, &union.piece),
+        "ground the player already held must not be in the piece"
+    );
+}
+
+#[test]
+fn capture_piece_and_zone_split_the_two_candidate_loops() {
+    // The head decides which loop is the zone; the other one is the piece, so
+    // swapping the head must swap the two.
+    let trail = [[0.0, 5.0], [10.0, 5.0]];
+    let top = union_polygon_and_trail_parts(&SQUARE, &trail, [5.0, 8.0]).unwrap();
+    let bottom = union_polygon_and_trail_parts(&SQUARE, &trail, [5.0, 2.0]).unwrap();
+
+    assert!(point_in_polygon(5.0, 8.0, &top.zone));
+    assert!(point_in_polygon(5.0, 2.0, &top.piece));
+    assert!(point_in_polygon(5.0, 2.0, &bottom.zone));
+    assert!(point_in_polygon(5.0, 8.0, &bottom.piece));
+}
+
+#[test]
+fn capture_piece_is_empty_when_the_union_fails() {
+    // A head outside both loops has no answer, and must not hand back a piece.
+    let trail = [[0.0, 5.0], [10.0, 5.0]];
+    assert!(union_polygon_and_trail_parts(&SQUARE, &trail, [50.0, 50.0]).is_none());
+}
+
 // --- endpoints that miss the boundary ---------------------------------
 
 #[test]

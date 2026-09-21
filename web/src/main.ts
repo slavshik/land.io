@@ -13,6 +13,7 @@ import {
     deathDetectionSystem,
     deathEffectsSystem,
     deathFadeSystem,
+    zoneGrowthSystem,
     cubeRenderSystem,
     trailRenderSystem,
     setTrailWeaveEnabled,
@@ -203,7 +204,14 @@ async function start() {
                 frame.trails,
                 frame.grooves
             );
-            zoneSyncSystem(world, eidByIndex, frame.pendingZones, frame.headers, frame.pCount);
+            zoneSyncSystem(
+                world,
+                eidByIndex,
+                frame.pendingZones,
+                frame.headers,
+                frame.pCount,
+                frame.pendingCaptures
+            );
             deathDetectionSystem(world, scene);
         }
 
@@ -221,8 +229,9 @@ async function start() {
         deathEffectsSystem(scene, renderDt);
         // Advanced last, after the two renderers above have read it: the first
         // frame of a death then draws whole, and no frame draws a fade that has
-        // already finished.
+        // already finished. Captured ground rises on the same terms.
         deathFadeSystem(world, renderDt);
+        zoneGrowthSystem(world, renderDt);
 
         if (import.meta.env.DEV && devRayDebugSystem) {
             devRayDebugSystem(world, cellSize);

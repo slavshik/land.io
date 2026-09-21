@@ -1,6 +1,5 @@
 import type { GameParams } from "./url-params";
-
-const PLAYER_HEADER = 13;
+import { P, PLAYER_HEADER } from "./frame-layout";
 
 export interface FrameState {
     ready: boolean;
@@ -34,6 +33,14 @@ export interface FrameState {
     trails: Float32Array | null;
     grooves: Float32Array | null;
     pendingZones: Map<number, { data: Float32Array; offset: number; len: number; color: number }>;
+    /**
+     * Capture pieces that have arrived but not yet been raised, by player id.
+     *
+     * A piece is live for a single frame, but the ECS only drains the worker on
+     * a frame whose `seq` it has not applied yet, so it is queued here the same
+     * way zones are rather than read straight off the message.
+     */
+    pendingCaptures: Map<number, Float32Array>;
     pendingGridData: Uint8Array | null;
 }
 
@@ -50,6 +57,7 @@ export function createFrameState(): FrameState {
         trails: null,
         grooves: null,
         pendingZones: new Map(),
+        pendingCaptures: new Map(),
         pendingGridData: null
     };
 }
@@ -72,14 +80,14 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             frame.trails = msg.trails ?? null;
             frame.grooves = msg.grooves ?? null;
 
-            // Accumulate zone data
+            // Accumulate zone and capture data
             if (msg.headers) {
                 let zoneOff = 0;
                 for (let i = 0; i < msg.pCount; i++) {
                     const h = i * PLAYER_HEADER;
-                    const id = msg.headers[h];
-                    const zLen = msg.headers[h + 8];
-                    const color = msg.headers[h + 6];
+                    const id = msg.headers[h + P.id];
+                    const zLen = msg.headers[h + P.zoneLen];
+                    const color = msg.headers[h + P.color];
                     if (zLen > 0 && msg.zones) {
                         frame.pendingZones.set(id, {
                             data: msg.zones,
@@ -95,6 +103,12 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                             len: 0,
                             color
                         });
+                    }
+
+                    const cLen = msg.headers[h + P.captureLen];
+                    if (cLen > 0 && msg.captures) {
+                        const cOff = msg.headers[h + P.captureOffset];
+                        frame.pendingCaptures.set(id, msg.captures.subarray(cOff, cOff + cLen));
                     }
                 }
             }

@@ -130,6 +130,17 @@ impl Game {
         self.engine.zone_polygon_len(idx as usize) as u32
     }
 
+    /// Pointer to the capture-piece polygon for player at index (0-based):
+    /// just the ground a capture won, non-empty only on the tick it happened.
+    pub fn capture_ptr(&self, idx: u32) -> *const f32 {
+        self.engine.capture_ptr(idx as usize)
+    }
+
+    /// Length of the capture-piece polygon for player at index, in floats.
+    pub fn capture_len(&self, idx: u32) -> u32 {
+        self.engine.capture_len(idx as usize) as u32
+    }
+
     pub fn grid_cells_ptr(&self) -> *const u8 {
         self.engine.grid_cells_ptr()
     }

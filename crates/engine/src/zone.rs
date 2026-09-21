@@ -20,6 +20,15 @@ pub struct Zone {
     /// Set at zone creation (spawn center). Used as the reference point when
     /// deciding which side of a polygon cut to keep (legacy `head` concept).
     pub head: [f32; 2],
+    /// The ground won by the last capture, as its own polygon, for the renderer
+    /// to raise into place before it redraws the zone as one piece. Emptied
+    /// once the render buffer has taken it, so it is readable for exactly the
+    /// tick the capture happened on.
+    ///
+    /// Skipped by serde: it is a one-tick render hint, and a snapshot is a
+    /// description of the board, not of what just happened on it.
+    #[serde(skip)]
+    pub last_capture: Vec<[f32; 2]>,
 }
 
 impl Zone {
@@ -29,6 +38,7 @@ impl Zone {
             area: 0.0,
             owner,
             head: [0.0, 0.0],
+            last_capture: Vec::new(),
         }
     }
 
@@ -61,10 +71,12 @@ impl Zone {
         // Convert trail (f32, f32) tuples to [f32; 2]
         let trail_arr: Vec<[f32; 2]> = trail.iter().map(|&(x, y)| [x, y]).collect();
 
-        if let Some(new_poly) = geometry::union_polygon_and_trail(&self.points, &trail_arr, head) {
-            if new_poly.len() >= 3 {
-                self.points = new_poly;
+        if let Some(union) = geometry::union_polygon_and_trail_parts(&self.points, &trail_arr, head)
+        {
+            if union.zone.len() >= 3 {
+                self.points = union.zone;
                 self.area = geometry::polygon_area(&self.points);
+                self.last_capture = union.piece;
             }
         }
     }

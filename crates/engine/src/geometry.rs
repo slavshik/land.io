@@ -304,6 +304,16 @@ fn get_poly(
     result
 }
 
+/// A capture, split into what the zone becomes and what was actually won.
+pub struct TrailUnion {
+    /// The zone after the capture: the old polygon with the new ground in it.
+    pub zone: Vec<[f32; 2]>,
+    /// Only the ground the trail took, as its own closed polygon: the trail
+    /// plus the stretch of old boundary it cut across. Unioning this with the
+    /// old polygon gives `zone` back.
+    pub piece: Vec<[f32; 2]>,
+}
+
 /// Union a zone polygon with a trail that starts and ends on the polygon boundary.
 /// `head` is the player position — used to pick which side of the polygon to keep.
 ///
@@ -313,6 +323,22 @@ pub fn union_polygon_and_trail(
     trail: &[[f32; 2]],
     head: [f32; 2],
 ) -> Option<Vec<[f32; 2]>> {
+    union_polygon_and_trail_parts(polygon, trail, head).map(|u| u.zone)
+}
+
+/// As `union_polygon_and_trail`, but also hands back the ground just won.
+///
+/// The two come out of the same computation. Leaving and re-entering cuts the
+/// old boundary into two arcs, and the trail closes each of them into its own
+/// loop: one loop is the zone as it now stands, the other is exactly the new
+/// ground, because the arc they share cancels when the two are unioned. The
+/// existing code already built both loops to find out which one holds the
+/// player — this just keeps the loser instead of dropping it.
+pub fn union_polygon_and_trail_parts(
+    polygon: &[[f32; 2]],
+    trail: &[[f32; 2]],
+    head: [f32; 2],
+) -> Option<TrailUnion> {
     if polygon.len() < 3 || trail.len() < 2 {
         return None;
     }
@@ -339,18 +365,26 @@ pub fn union_polygon_and_trail(
         }
     }
 
-    // Try both orientations, pick the one containing head
-    for iter in 0..2 {
-        let poly = get_poly(in_index, out_index, &trail_fwd, polygon, iter);
-        if point_in_polygon(head[0], head[1], &poly) {
-            return Some(dedup_polygon(poly));
-        }
-        // Swap and reverse for next attempt
-        trail_fwd.reverse();
-        std::mem::swap(&mut in_index, &mut out_index);
-    }
+    // Both orientations, in the order the head used to be tested in.
+    let first = get_poly(in_index, out_index, &trail_fwd, polygon, 0);
+    trail_fwd.reverse();
+    std::mem::swap(&mut in_index, &mut out_index);
+    let second = get_poly(in_index, out_index, &trail_fwd, polygon, 1);
 
-    None // Failed — return None, caller keeps old polygon
+    // The player is standing in its own territory, so the loop holding it is
+    // the zone and the other one is the bite taken out of the outside.
+    let (zone, piece) = if point_in_polygon(head[0], head[1], &first) {
+        (first, second)
+    } else if point_in_polygon(head[0], head[1], &second) {
+        (second, first)
+    } else {
+        return None; // Failed — caller keeps old polygon
+    };
+
+    Some(TrailUnion {
+        zone: dedup_polygon(zone),
+        piece: dedup_polygon(piece),
+    })
 }
 
 /// Find the first intersection of a directed line segment p→q with a polygon boundary.
