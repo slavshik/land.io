@@ -149,18 +149,24 @@ function doTick(dt: number) {
             captureLen = cLen;
         }
 
-        // Zone (only copy when dirty)
+        // Zone (only copy when the engine is offering one)
         const zoneDirty = game.zone_dirty(i);
         let zLen = 0;
         if (zoneDirty) {
             const zPtr = game.zone_polygon_ptr(i);
-            zLen = game.zone_polygon_len(i);
-            if (zLen >= 6 && zoneOffset + zLen <= zoneBuf.length) {
-                const src = new Float32Array(memory.buffer, zPtr, zLen);
-                zoneBuf.set(src, zoneOffset);
-            } else {
-                zLen = -1; // signal: zone cleared
+            const zoneFloats = game.zone_polygon_len(i);
+            if (zoneFloats < 6) {
+                // Genuinely nothing to draw: the player is dead or respawning.
+                zLen = -1;
+            } else if (zoneOffset + zoneFloats <= zoneBuf.length) {
+                zoneBuf.set(new Float32Array(memory.buffer, zPtr, zoneFloats), zoneOffset);
+                zLen = zoneFloats;
             }
+            // Out of room: say nothing at all. This used to fall into the same
+            // "cleared" signal as an empty polygon, which told the renderer to
+            // erase a zone whose owner was alive and still holding it, and
+            // nothing would ever correct that. The engine re-offers every
+            // player's zone on a rotation, so a skipped frame heals itself.
         }
 
         // Header

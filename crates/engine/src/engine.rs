@@ -60,6 +60,8 @@ pub struct GameEngine {
     spawn_counter: u32,
     pub grid_dirty: bool,
     pub zone_dirty_flags: Vec<bool>,
+    /// Round-robin cursor for the zone re-offer. See `update_render_buffer`.
+    zone_resync_cursor: usize,
 }
 
 impl GameEngine {
@@ -91,6 +93,7 @@ impl GameEngine {
             spawn_counter: 0,
             grid_dirty: true,
             zone_dirty_flags: vec![true],
+            zone_resync_cursor: 0,
         }
     }
 
@@ -943,6 +946,28 @@ impl GameEngine {
     fn update_render_buffer(&mut self) {
         self.render_buf.ensure_capacity(self.player_entities.len());
 
+        // Re-offer one player's zone per tick, whether or not it changed.
+        //
+        // `zone_dirty_flags` is an edge, not a level: a zone is handed to the
+        // renderer once, on the tick it changes, and never again. So a single
+        // update that does not make it across leaves the renderer drawing a
+        // stale outline — or none at all, if what went missing was the update
+        // after a cut — and it stays that way for as long as that player's
+        // zone then holds still, which can be the rest of the match. That is
+        // the shape of "my territory vanished but I am still alive and still
+        // have a trail".
+        //
+        // Rotating through the players bounds the damage to one cycle. It
+        // costs one polygon per tick, which at the measured ceiling of ~300
+        // points is ~600 floats — small against the trails already shipped
+        // every tick for every player — and the renderer compares before it
+        // rebuilds, so an unchanged zone costs nothing beyond the compare.
+        if !self.player_entities.is_empty() {
+            self.zone_resync_cursor = (self.zone_resync_cursor + 1) % self.player_entities.len();
+            let cursor = self.zone_resync_cursor;
+            self.set_zone_dirty(cursor);
+        }
+
         // Player data: [x, y, angle, alive, id, dying_progress, hunting]
         self.render_buf.players.clear();
         for &entity in &self.player_entities {
@@ -1317,4 +1342,72 @@ fn polygons_equal_approx(a: &[[f32; 2]], b: &[[f32; 2]]) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod resync_tests {
+    use super::*;
+
+    /// Drain whatever flags the opening ticks raise, so what is left is the
+    /// rotation and nothing else.
+    fn settle(engine: &mut GameEngine, players: usize) {
+        for _ in 0..(players * 3) {
+            engine.tick(0.016);
+            for i in 0..players {
+                engine.consume_zone_dirty(i);
+            }
+        }
+    }
+
+    #[test]
+    fn a_still_players_zone_is_re_offered_within_one_rotation() {
+        // The human stands still unless steered, so nothing in the simulation
+        // marks its zone changed — which is exactly the state in which a lost
+        // update used to be permanent.
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        for _ in 0..3 {
+            engine.add_bot();
+        }
+        let players = engine.player_entities.len();
+        settle(&mut engine, players);
+
+        let mut offered = false;
+        for _ in 0..players {
+            engine.tick(0.016);
+            if engine.consume_zone_dirty(0) {
+                offered = true;
+            }
+        }
+        assert!(
+            offered,
+            "a zone that never changes must still be re-offered once per rotation"
+        );
+    }
+
+    #[test]
+    fn every_player_is_re_offered_within_one_rotation() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        for _ in 0..5 {
+            engine.add_bot();
+        }
+        let players = engine.player_entities.len();
+        settle(&mut engine, players);
+
+        let mut offered = vec![false; players];
+        for _ in 0..players {
+            engine.tick(0.016);
+            for i in 0..players {
+                if engine.consume_zone_dirty(i) {
+                    offered[i] = true;
+                }
+            }
+        }
+        let missed: Vec<usize> = offered
+            .iter()
+            .enumerate()
+            .filter(|(_, &seen)| !seen)
+            .map(|(i, _)| i)
+            .collect();
+        assert!(missed.is_empty(), "players never re-offered: {missed:?}");
+    }
 }

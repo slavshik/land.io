@@ -16,6 +16,8 @@ mod bot_quality_probe;
 mod zone;
 #[cfg(test)]
 mod zone_overlap_probe;
+#[cfg(test)]
+mod zone_size_probe;
 
 use wasm_bindgen::prelude::*;
 
