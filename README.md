@@ -33,6 +33,33 @@ make dev
 (cd server && bun install && bun run build && docker compose up)
 ```
 
+## Multiplayer
+
+The Nakama server only relays inputs. Every client runs the same WASM engine on
+the same inputs, so the simulation has to stay deterministic. Docker is required.
+
+```bash
+make install        # web dependencies plus the server's
+make build-server   # tsc bundles server/src into server/build/index.js
+make server-up      # CockroachDB + Nakama 3.24 in the background
+make dev            # open http://localhost:5173/?mp
+```
+
+- `?mp` (or `?multiplayer`) joins an open-field match with room, or creates one
+  if none has room. The match ID is logged to the console as `[MP]` and exposed
+  as `window.__mp.matchId`. Join a specific match with `?mp&matchId=<id>`. Add
+  `&bot` to let the bot AI steer the local player. `serverHost`/`serverPort`
+  point the client at another Nakama server.
+- By default the client connects to the page's own origin. Vite dev and preview
+  proxy `/v2` and `/ws` to `localhost:7350`, so LAN, Tailscale and ngrok
+  (`make tun`) URLs all work without extra configuration.
+- Ports: 7350 is the HTTP/WebSocket API, 7351 the Nakama console (default login
+  `admin`/`password`), 7349 gRPC, and 26257/8090 CockroachDB.
+- `server/build` is mounted into the container. After editing `server/src`, run
+  `make build-server && make server-restart`. `make server-down` stops the stack.
+- `NAKAMA=1 make test-e2e` runs the `multiplayer*.spec.ts` browser tests against
+  a running server. Without `NAKAMA` they are skipped, and CI does not run them.
+
 ## Working with coding agents
 
 [AGENTS.md](AGENTS.md) is the shared guide for all coding agents. It contains

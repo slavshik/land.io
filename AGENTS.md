@@ -120,6 +120,23 @@ changes, verify links, paths, and commands against the tracked configuration.
 See `.github/workflows/ci.yml` for the enforced gates. Performance specs are
 diagnostic harnesses, not part of the Chromium regression gate.
 
+## Multiplayer
+
+- `server/` is a Nakama input relay; `web/src/net/` owns client networking. The
+  server runs no physics: every client simulates the same inputs in WASM, so
+  engine changes must stay deterministic — no wall clock, no unseeded randomness.
+- Keep binary opcodes and layouts aligned across `crates/engine/src/protocol.rs`,
+  `web/src/net/protocol.ts`, and `server/src/{opcodes,protocol}.ts`.
+- Server code runs in Nakama's goja runtime as a single concatenated script
+  (`module: none`, `outFile`), so it cannot use imports. List new files in both
+  `server/tsconfig.json` `files` and the reference order in `server/src/index.ts`.
+- Run it locally (Docker): `make install`, `make build-server`, `make server-up`,
+  then open `/?mp`. See the README's "Multiplayer" section for URL parameters,
+  ports, and the Vite `/v2` and `/ws` proxy.
+- After server, protocol, or net changes: `make build-server && make server-restart`,
+  then `NAKAMA=1 make test-e2e`. CI skips the Nakama specs, so a green CI run does
+  not cover them; report them as not run when no server was available.
+
 ## Implementation conventions
 
 - Keep game rules, geometry decisions, collisions, and AI in Rust. TypeScript

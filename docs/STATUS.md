@@ -1,5 +1,11 @@
 # Project Status
 
+## 2026-09-22 — Multiplayer documentation
+
+- [x] Documented multiplayer setup, URL parameters, ports, and the server
+  workflow in README.md and AGENTS.md, including the determinism and goja
+  constraints that server and engine changes must respect.
+
 ## 2026-09-22 — Parallel worktrees
 
 - [x] Standardized task worktrees on ignored `.worktrees/` paths with explicit agent assignments.
