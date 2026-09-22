@@ -88,12 +88,14 @@ function doTick(dt: number) {
 
     const alive = game.is_alive();
 
-    if (alive) {
-        if (pendingAngle !== null) {
-            game.set_target_angle(pendingAngle);
-        }
-        game.tick(dt);
+    // Steering belongs to the human, so it waits for them to be alive. The
+    // simulation does not: this used to skip `tick()` too, which froze every
+    // bot for the whole respawn delay. Each engine system already skips dead
+    // players (see `dead_human_tests`).
+    if (alive && pendingAngle !== null) {
+        game.set_target_angle(pendingAngle);
     }
+    game.tick(dt);
     const tickMs = performance.now() - __t0;
 
     // Build frame — minimal allocations
