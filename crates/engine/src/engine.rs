@@ -159,8 +159,7 @@ impl GameEngine {
     /// Add a human-controlled player. Returns the player ID (1-based u8).
     pub fn add_human_player(&mut self) -> u8 {
         self.spawn_counter += 1;
-        let idx = self.player_entities.len();
-        let id = (idx + 1) as u8;
+        let id = self.next_player_id();
         let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
         let player_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
 
@@ -183,8 +182,7 @@ impl GameEngine {
     /// Add a bot player. Returns the player ID (1-based u8).
     pub fn add_bot(&mut self) -> u8 {
         self.spawn_counter += 1;
-        let idx = self.player_entities.len();
-        let id = (idx + 1) as u8;
+        let id = self.next_player_id();
         let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
         let bot_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
 
@@ -267,8 +265,7 @@ impl GameEngine {
     /// Returns the player ID (1-based u8).
     pub fn add_remote_player(&mut self) -> u8 {
         self.spawn_counter += 1;
-        let idx = self.player_entities.len();
-        let id = (idx + 1) as u8;
+        let id = self.next_player_id();
         let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
         let player_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
 
@@ -344,6 +341,16 @@ impl GameEngine {
     }
 
     /// Find the index in player_entities for a player ID.
+    /// Lowest unused player ID. Positions shift when a player leaves, so the
+    /// ID cannot come from the roster length: in multiplayer that hands a
+    /// joiner an ID somebody else still holds, and the two share a colour and
+    /// fight over the same grid ownership. Returns 0 when all 255 are taken.
+    fn next_player_id(&self) -> u8 {
+        (1..=u8::MAX)
+            .find(|&candidate| self.player_index_by_id(candidate).is_none())
+            .unwrap_or(0)
+    }
+
     fn player_index_by_id(&self, id: u8) -> Option<usize> {
         for (idx, &entity) in self.player_entities.iter().enumerate() {
             if let Ok(state) = self.world.get::<&PlayerState>(entity) {
@@ -1971,6 +1978,29 @@ mod share_tests {
         engine.kill_entity(h, 0);
         engine.tick(1.0 / 60.0);
         assert_eq!(human(&engine, ZONE_SHARE), 0.0);
+    }
+
+    /// A player who leaves frees their ID, but everyone still in the match
+    /// keeps theirs: the next join must not be handed an ID already in use.
+    #[test]
+    fn a_join_after_a_leave_gets_an_unused_id() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let first = engine.add_remote_player();
+        let second = engine.add_remote_player();
+        assert_ne!(first, second);
+
+        engine.remove_player(first);
+        let third = engine.add_remote_player();
+        assert_ne!(third, second, "the ID of a player still in the match was reused");
+        assert_eq!(third, first, "the departed player's ID should be free again");
+
+        let ids: Vec<u8> = engine
+            .player_entities
+            .iter()
+            .map(|&e| engine.world.get::<&PlayerState>(e).unwrap().id)
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
     }
 }
 
