@@ -39,7 +39,7 @@ paper-io/
 ├── server/                    # Multiplayer server (Phase 2)
 ├── docs/
 │   ├── ARCHITECTURE.md        # Detailed system design
-│   ├── DECISIONS.md           # Append-only decision log ← READ THIS
+│   ├── adr/                   # Architecture Decision Records ← READ THIS
 │   └── STATUS.md              # Current progress, next tasks
 └── CLAUDE.md                  # You are here
 ```
@@ -75,7 +75,7 @@ cd web && npx vite build
 ### General
 - Mobile-first. Test on phone early.
 - Target: 60fps on budget Android, <500KB WASM + <200KB JS
-- Every decision goes in `docs/DECISIONS.md` with date and rationale
+- Every decision gets an ADR in `docs/adr/` — see "Decision Records" below
 
 ## Key Algorithms (Reference)
 
@@ -109,13 +109,22 @@ Key files to reference when porting logic:
 - `source/src/utils/Geometry.ts` — all math functions
 - `source/src/game/character/components/movement/ai/` — bot AI
 
-## Decision Log Pointer
-See `docs/DECISIONS.md` for all architectural choices. **Always append** when making a significant decision.
+## Decision Records
+Architectural choices are ADRs in `docs/adr/`, Nygard format (Date, Status, Context, Decision, Consequences), managed with adr-tools; `docs/adr/README.md` is the index. **Record a new ADR** whenever you make a significant decision:
+
+```bash
+adr new "Title"                                  # a new decision
+adr new -s 0015-hold "Title"                     # replaces an earlier one
+adr new -l "0016-hold:Amends:Amended by" "Title" # refines an earlier one
+adr generate toc > docs/adr/README.md            # refresh the index
+```
+
+Pass targets as a filename prefix, never a bare number: adr-tools resolves `-s 15` by grepping file names, and `15` matches `0014-wasm-pack-pinned-to-0-15-0-in-ci.md` first. Records are never edited after the fact except through these status links.
 
 ## Communication
 This project has a knowledge bridge:
 - **This file (CLAUDE.md):** Your primary context. Keep it updated.
-- **docs/DECISIONS.md:** Append-only. Write here when you make choices.
+- **docs/adr/:** One ADR per decision. Write one when you make choices.
 - **docs/STATUS.md:** Update when completing tasks or hitting blockers.
 - An external agent (Bunny) reads these files and syncs to Notion for the human.
 

@@ -109,7 +109,7 @@ impl BotAI {
         lerp(TURN_RATE_TIMID, TURN_RATE_BOLD, self.boldness)
     }
 
-    /// Nothing hunts any more — see docs/DECISIONS.md. Kept because the render
+    /// Nothing hunts any more — see docs/adr/0036. Kept because the render
     /// buffer carries the flag; it is simply always false.
     pub fn is_hunting(&self) -> bool {
         false

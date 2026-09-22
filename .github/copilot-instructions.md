@@ -50,7 +50,7 @@
   - Trail waypoints are collinear-optimized (`trail.rs`).
   - Capture unions trail + zone polygon, then cuts overlapping enemy zones (`engine.rs` + `zone.rs` + `geometry.rs`).
 - Project knowledge flow is documented:
-  - Append significant architectural decisions to `docs/DECISIONS.md`.
+  - Record significant architectural decisions as ADRs in `docs/adr/` (`adr new "Title"`, Nygard template).
   - Keep progress/blockers in `docs/STATUS.md`.
   - Use `CLAUDE.md` as the primary project-specific assistant context.
 - For algorithm parity, reference the legacy implementation in `../paper-io-legacy/` (extract algorithms, not framework patterns).

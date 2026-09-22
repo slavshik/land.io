@@ -217,7 +217,7 @@ capturer now also owns.
 The fix is to cut victims against the capturer's **new zone polygon**, not just
 its trail, which means a real polygon-difference operation in `geometry.rs`.
 That is a change to territory capture — game logic with 233 tests and explicit
-legacy-parity behaviour around it (`docs/DECISIONS.md`, 2026-03-11) — not a
+legacy-parity behaviour around it ([ADR 13](adr/0013-zone-cuts-use-legacy-parity-grid-transfer.md)) — not a
 rendering fix, and it is the user's call whether to open it.
 
 It is left measured rather than half-done: the two probes above reproduce it in

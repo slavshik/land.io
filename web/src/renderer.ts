@@ -79,8 +79,8 @@ export class Renderer {
         // one cell wide — so the only thing the wireframe ever added to the
         // grid already drawn was the diagonal. And it sits at
         // `ZONE_HEIGHT + 0.01` for every cell the *grid* calls owned, which
-        // outlives the polygon that stamped it (see the open zone-cut row in
-        // docs/DECISIONS.md) — hence diagonals hanging in the air over ground
+        // outlives the polygon that stamped it (see the open zone-cut record,
+        // docs/adr/0022) — hence diagonals hanging in the air over ground
         // with no zone under it at all.
         //
         // Kept as a diagnostic, because that divergence between grid ownership
