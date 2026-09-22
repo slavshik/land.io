@@ -89,6 +89,8 @@ pub struct GameEngine {
     pub zone_dirty_flags: Vec<bool>,
     /// Round-robin cursor for the zone re-offer. See `update_render_buffer`.
     zone_resync_cursor: usize,
+    /// Reused by `resolve_body_collisions`: (entity, x, y, pushed).
+    body_scratch: Vec<(Entity, f32, f32, bool)>,
 }
 
 impl GameEngine {
@@ -123,6 +125,7 @@ impl GameEngine {
             grid_dirty: true,
             zone_dirty_flags: vec![true],
             zone_resync_cursor: 0,
+            body_scratch: Vec::new(),
         }
     }
 
@@ -245,6 +248,7 @@ impl GameEngine {
             let entity = self.player_entities[idx];
             self.integrate_motion(entity, dt);
         }
+        self.resolve_body_collisions();
         for idx in 0..count {
             let entity = self.player_entities[idx];
             self.update_trail_and_zone(entity, idx);
@@ -429,6 +433,15 @@ impl GameEngine {
     /// Turn toward the target heading and step forward, staying inside the
     /// field. `prev_x/prev_y` is where the step started.
     fn integrate_motion(&mut self, entity: Entity, dt: f32) {
+        // Every step starts where the player stands, moving or not. A player
+        // standing still can still be shoved (`resolve_body_collisions`), and
+        // `prev → cur` is what the trail checks read as this tick's movement;
+        // a stale `prev` from ticks ago made one short shove sweep across
+        // everything between, killing whoever's trail lay there.
+        if let Ok(mut t) = self.world.get::<&mut Transform>(entity) {
+            t.prev_x = t.x;
+            t.prev_y = t.y;
+        }
         if !self.is_moving(entity) {
             return;
         }
@@ -466,6 +479,76 @@ impl GameEngine {
         );
         transform.x = x;
         transform.y = y;
+    }
+
+    /// Players are solid discs of equal mass: where two overlap after
+    /// moving, each is pushed back half the overlap along the line between
+    /// them, then held inside the field again.
+    ///
+    /// Equal mass is the whole rule. A player driving into one standing still
+    /// shoves it at half speed; two driving head-on stall against each other
+    /// until one turns away; a glancing hit deflects both. The push lands in
+    /// `Transform.x/y` after `prev` was set, so it is part of this tick's step
+    /// and the trail rules see it: shoved across someone's trail kills that
+    /// trail's owner, shoved into your own kills you. See docs/adr/0048.
+    ///
+    /// Pairwise over the living players: at ~20 players that is ~190
+    /// distance checks, cheaper than keeping a spatial index for it. A few
+    /// relaxation passes settle a player caught between two others.
+    fn resolve_body_collisions(&mut self) {
+        let mut bodies = std::mem::take(&mut self.body_scratch);
+        bodies.clear();
+        for &entity in &self.player_entities {
+            if !self.world.get::<&PlayerState>(entity).is_ok_and(|s| s.alive) {
+                continue;
+            }
+            if let Ok(t) = self.world.get::<&Transform>(entity) {
+                bodies.push((entity, t.x, t.y, false));
+            }
+        }
+
+        let reach = 2.0 * PLAYER_RADIUS;
+        for _ in 0..3 {
+            let mut any = false;
+            for i in 0..bodies.len() {
+                for j in (i + 1)..bodies.len() {
+                    let dx = bodies[j].1 - bodies[i].1;
+                    let dy = bodies[j].2 - bodies[i].2;
+                    let d2 = dx * dx + dy * dy;
+                    if d2 >= reach * reach {
+                        continue;
+                    }
+                    let d = d2.sqrt();
+                    // Exactly on top of each other: any axis will do, but it
+                    // must be the same one every time.
+                    let (nx, ny) = if d > 1e-6 { (dx / d, dy / d) } else { (1.0, 0.0) };
+                    let push = (reach - d) * 0.5;
+                    bodies[i].1 -= nx * push;
+                    bodies[i].2 -= ny * push;
+                    bodies[j].1 += nx * push;
+                    bodies[j].2 += ny * push;
+                    bodies[i].3 = true;
+                    bodies[j].3 = true;
+                    any = true;
+                }
+            }
+            if !any {
+                break;
+            }
+            for b in bodies.iter_mut().filter(|b| b.3) {
+                (b.1, b.2) = self.field.clamp(b.1, b.2, EDGE_MARGIN);
+            }
+        }
+
+        for &(entity, x, y, pushed) in &bodies {
+            if pushed {
+                if let Ok(mut t) = self.world.get::<&mut Transform>(entity) {
+                    t.x = x;
+                    t.y = y;
+                }
+            }
+        }
+        self.body_scratch = bodies;
     }
 
     /// React to this tick's step: self-intersection, leaving or re-entering
@@ -1737,6 +1820,189 @@ mod field_tests {
         for &e in &engine.player_entities {
             let tr = engine.world.get::<&Transform>(e).unwrap();
             assert!(engine.field.contains(tr.x, tr.y, 0.0), "spawned outside at ({}, {})", tr.x, tr.y);
+        }
+    }
+}
+
+#[cfg(test)]
+mod body_tests {
+    use super::*;
+    use std::f32::consts::PI;
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// A player the test steers by hand: a bot with its AI taken away, so
+    /// `tick_bots` leaves it alone.
+    fn puppet(engine: &mut GameEngine) -> Entity {
+        engine.add_bot();
+        let e = *engine.player_entities.last().unwrap();
+        engine.world.remove_one::<BotPlayer>(e).unwrap();
+        engine.world.remove_one::<BotAI>(e).unwrap();
+        e
+    }
+
+    fn place(engine: &mut GameEngine, e: Entity, x: f32, y: f32, angle: f32, speed: f32) {
+        {
+            let mut t = engine.world.get::<&mut Transform>(e).unwrap();
+            *t = Transform::new(x, y);
+            t.angle = angle;
+        }
+        let mut s = engine.world.get::<&mut Steering>(e).unwrap();
+        s.target_angle = angle;
+        s.speed = speed;
+        s.moving = speed > 0.0;
+    }
+
+    fn pos(engine: &GameEngine, e: Entity) -> (f32, f32) {
+        let t = engine.world.get::<&Transform>(e).unwrap();
+        (t.x, t.y)
+    }
+
+    fn gap(engine: &GameEngine, a: Entity, b: Entity) -> f32 {
+        let (ax, ay) = pos(engine, a);
+        let (bx, by) = pos(engine, b);
+        ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt()
+    }
+
+    /// Two puppets side by side on open ground, 4 units apart on x.
+    fn pair() -> (GameEngine, Entity, Entity) {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let a = puppet(&mut engine);
+        let b = puppet(&mut engine);
+        (engine, a, b)
+    }
+
+    #[test]
+    fn head_on_bodies_never_overlap() {
+        let (mut engine, a, b) = pair();
+        place(&mut engine, a, -2.0, 0.0, 0.0, 8.0);
+        place(&mut engine, b, 2.0, 0.0, PI, 8.0);
+        for _ in 0..120 {
+            engine.tick(DT);
+            assert!(
+                gap(&engine, a, b) >= 2.0 * PLAYER_RADIUS - 1e-3,
+                "bodies overlap: gap {}",
+                gap(&engine, a, b)
+            );
+        }
+    }
+
+    /// Dead on is an unstable balance: the float residue in `sin(PI)` grows
+    /// until the two slide off each other sideways. So they stall, then go
+    /// round each other — never through.
+    #[test]
+    fn head_on_players_stall_then_slide_round_not_through() {
+        let (mut engine, a, b) = pair();
+        place(&mut engine, a, -2.0, 0.0, 0.0, 8.0);
+        place(&mut engine, b, 2.0, 0.0, PI, 8.0);
+        let mut stalled_ticks = 0;
+        let mut swapped = false;
+        for _ in 0..180 {
+            let (ax0, _) = pos(&engine, a);
+            engine.tick(DT);
+            let (ax, ay) = pos(&engine, a);
+            let (bx, by) = pos(&engine, b);
+            if (ax - ax0).abs() < 0.01 {
+                stalled_ticks += 1;
+            }
+            if !swapped && ax >= bx {
+                swapped = true;
+                assert!(
+                    (ay - by).abs() >= 2.0 * PLAYER_RADIUS - 1e-3,
+                    "crossed with only {} between them in y",
+                    (ay - by).abs()
+                );
+            }
+        }
+        assert!(stalled_ticks > 20, "barely stalled: {stalled_ticks} ticks");
+        assert!(swapped, "never got past each other");
+    }
+
+    #[test]
+    fn a_moving_player_shoves_a_standing_one_at_half_speed() {
+        let (mut engine, a, b) = pair();
+        place(&mut engine, a, -2.0, 0.0, 0.0, 8.0);
+        place(&mut engine, b, 0.0, 0.0, 0.0, 0.0);
+        for _ in 0..60 {
+            engine.tick(DT);
+        }
+        for e in [a, b] {
+            let s = engine.world.get::<&PlayerState>(e).unwrap();
+            assert!(s.alive && !s.is_dying(), "a shove alone must not kill anyone");
+        }
+        let (bx, by) = pos(&engine, b);
+        // One second: 8 units of drive, one of which closes the gap, the rest
+        // shared equally between the two.
+        assert!(bx > 2.5 && bx < 4.5, "b was shoved to x={bx}");
+        assert!(by.abs() < 1e-3, "a straight shove moves b straight: y={by}");
+        assert!(gap(&engine, a, b) >= 2.0 * PLAYER_RADIUS - 1e-3);
+    }
+
+    #[test]
+    fn a_glancing_hit_deflects_both() {
+        let (mut engine, a, b) = pair();
+        // b crosses a's path from below, a little ahead of a.
+        place(&mut engine, a, -3.0, 0.0, 0.0, 8.0);
+        place(&mut engine, b, 0.0, -3.3, PI / 2.0, 8.0);
+        let mut min_gap = f32::MAX;
+        for _ in 0..60 {
+            engine.tick(DT);
+            min_gap = min_gap.min(gap(&engine, a, b));
+        }
+        assert!(min_gap >= 2.0 * PLAYER_RADIUS - 1e-3, "overlapped: {min_gap}");
+        let (_, ay) = pos(&engine, a);
+        let (bx, _) = pos(&engine, b);
+        assert!(ay.abs() > 0.05, "a was not deflected: y={ay}");
+        assert!(bx.abs() > 0.05, "b was not deflected: x={bx}");
+    }
+
+    #[test]
+    fn a_player_shoved_back_across_its_own_trail_starts_dying() {
+        let (mut engine, pusher, victim) = pair();
+        // The victim's zone is far away, so everything here is trail. It drives
+        // up, then turns right: a vertical trail at x≈0 with the victim to its
+        // right.
+        place(&mut engine, victim, 0.0, 0.0, PI / 2.0, 8.0);
+        for _ in 0..30 {
+            engine.tick(DT);
+        }
+        engine.world.get::<&mut Steering>(victim).unwrap().target_angle = 0.0;
+        for _ in 0..20 {
+            engine.tick(DT);
+        }
+        let (vx, vy) = pos(&engine, victim);
+        assert!(vx > 1.0, "the victim should be right of its trail: x={vx}");
+        {
+            let s = engine.world.get::<&PlayerState>(victim).unwrap();
+            assert!(s.alive && !s.is_dying() && s.outside_zone, "set-up went wrong");
+        }
+
+        // Now crawl right while a fast player rams it head-on from the right.
+        engine.world.get::<&mut Steering>(victim).unwrap().speed = 1.0;
+        place(&mut engine, pusher, vx + 1.2, vy, PI, 8.0);
+        for _ in 0..60 {
+            engine.tick(DT);
+            let s = engine.world.get::<&PlayerState>(victim).unwrap();
+            if s.is_dying() || !s.alive {
+                return;
+            }
+        }
+        panic!("shoved back across its own trail without consequence, now at {:?}", pos(&engine, victim));
+    }
+
+    #[test]
+    fn a_shove_never_pushes_anyone_out_of_the_field() {
+        let (mut engine, a, b) = pair();
+        let half = engine.grid.world_extent() * 0.5;
+        // b stands against the right wall, a rams it into the wall.
+        place(&mut engine, b, half - EDGE_MARGIN, 0.0, 0.0, 0.0);
+        place(&mut engine, a, half - 4.0, 0.0, 0.0, 8.0);
+        for _ in 0..90 {
+            engine.tick(DT);
+            for e in [a, b] {
+                let (x, y) = pos(&engine, e);
+                assert!(engine.field.depth(x, y) >= EDGE_MARGIN - 1e-3, "pushed out: ({x}, {y})");
+            }
         }
     }
 }

@@ -49,6 +49,10 @@ impl Steering {
     }
 }
 
+/// A player's body is a disc this wide in radius: half the unit cube the
+/// renderer draws. Bodies do not overlap (docs/adr/0048).
+pub const PLAYER_RADIUS: f32 = 0.5;
+
 /// Duration of the dying grace period (seconds).
 pub const DYING_DURATION: f32 = 0.3;
 

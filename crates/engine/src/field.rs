@@ -11,9 +11,9 @@
 
 use crate::geometry;
 
-/// How far inside the edge a player's centre stays: half the cube, so the cube
-/// touches the wall rather than overhanging it.
-pub const EDGE_MARGIN: f32 = 0.5;
+/// How far inside the edge a player's centre stays: its body radius, so the
+/// cube touches the wall rather than overhanging it.
+pub const EDGE_MARGIN: f32 = crate::components::PLAYER_RADIUS;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Field {
