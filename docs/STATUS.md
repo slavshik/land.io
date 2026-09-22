@@ -1,5 +1,19 @@
 # Project Status
 
+## 2026-09-22 — Agent-agnostic repository guidance
+
+- [x] Established `AGENTS.md` as the shared project guide; Claude Code and Copilot
+  entry points now refer to it instead of maintaining separate instructions.
+- [x] Documented setup, current architecture, and validation commands from the
+  tracked source and CI configuration; agent-specific local tooling is optional.
+- [x] Ignored local Claude Flow state without removing existing local tools.
+- [x] Added limits on commit scope, message length, and commit reporting.
+- Decision: [ADR 49](adr/0049-use-agents-md-as-the-shared-agent-guide.md).
+
+The Phase 1 checklist below is historical and has not been reconciled with later
+implementation work. Use the source and [ADR index](adr/README.md) for current
+behavior.
+
 ## Current Phase: 1 — Zones (Polygon Boundaries)
 
 ### Done

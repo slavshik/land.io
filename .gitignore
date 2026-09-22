@@ -9,4 +9,5 @@ package-lock.json
 .idea/
 ./web/.idea/
 .claude/
+.claude-flow/
 /web/test-results/

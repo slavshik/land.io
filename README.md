@@ -14,18 +14,38 @@
 ```
 WASM Game Core (Rust)
 ├── Client: Three.js 3D renderer + Web Worker
-└── Server: Nakama (Go runtime + match handler)
+└── Server: Nakama (TypeScript match-handler scaffold)
 ```
 
 ## Dev
 
-```bash
-# Client
-cd web && npm install && npm run dev
+Prerequisites: rustup (uses `rust-toolchain.toml`), wasm-pack 0.15.0, Bun, and
+Node.js/npm. Build the WASM package before installing the web dependencies.
 
-# Server (Docker)
-cd server && docker compose up
+```bash
+# Client, from the repository root
+rustup toolchain install
+cargo install wasm-pack --locked --version 0.15.0
+make wasm
+(cd web && bun install)
+make dev
+
+# Optional server scaffold (requires Docker Compose)
+(cd server && bun install && bun run build && docker compose up)
 ```
+
+## Working with coding agents
+
+[AGENTS.md](AGENTS.md) is the shared guide for all coding agents. It contains
+setup and validation commands, architecture, coding conventions, and the ADR
+workflow. Start an agent in the repository root and have it read that file if
+its tool does not discover it automatically.
+
+`CLAUDE.md` and `.github/copilot-instructions.md` point to the same guide for
+existing integrations. Keep project instructions in `AGENTS.md` so they stay
+consistent across tools. Claude Code, Claude Flow, MCP servers, and external
+knowledge-sync agents are optional; local agent state is not required to work
+on the project.
 
 ## Tailscale development
 

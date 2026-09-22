@@ -48,3 +48,4 @@
 * [46. The captured share is computed in the engine and shown as a one-shot popup over the human](0046-the-captured-share-is-computed-in-the-engine-and-shown-as-a-one-shot-popup-over-the-human.md)
 * [47. The field is a convex polygon and its edge is a wall you slide along](0047-the-field-is-a-convex-polygon-and-its-edge-is-a-wall-you-slide-along.md)
 * [48. Players are solid discs of equal mass; contact pushes, trails still kill](0048-players-are-solid-discs-of-equal-mass-contact-pushes-trails-still-kill.md)
+* [49. Use AGENTS.md as the shared agent guide](0049-use-agents-md-as-the-shared-agent-guide.md)

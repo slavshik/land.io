@@ -5,7 +5,7 @@ Append-only log for the test-coverage loop. **One target per iteration.**
 ## Loop protocol
 1. Pick the highest-risk **Not covered** target below (top of the list wins ties).
 2. Read the legacy reference (`../paper-io-legacy/source/src/utils/Geometry.ts` and friends
-   per the table in CLAUDE.md) for edge cases discovered in production.
+   per the table in [AGENTS.md](../AGENTS.md)) for edge cases discovered in production.
 3. Write focused unit tests in a `#[cfg(test)] mod tests` block at the bottom of that module.
 4. Run `cargo test -p paper-io-engine`. Everything must be green before the iteration ends.
 5. If a test exposes a real bug: fix it, and record the bug in the log below.
