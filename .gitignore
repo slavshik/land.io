@@ -1,4 +1,5 @@
 /target
+/.worktrees/
 /crates/engine/pkg
 /web/node_modules
 /web/dist

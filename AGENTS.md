@@ -8,6 +8,10 @@ framework is required to build, test, or contribute.
 ## Start here
 
 - Inspect the working tree and preserve unrelated local changes.
+- Create task worktrees only in `<primary-checkout>/.worktrees/<task-name>/`.
+  Use `git worktree list` to identify the primary checkout; never create sibling
+  checkouts or nest `.worktrees` inside a linked worktree. Give every assigned
+  agent the exact absolute worktree path and require it to work there.
 - Read [Architecture](docs/ARCHITECTURE.md), the relevant
   [ADRs](docs/adr/README.md), and [Status](docs/STATUS.md) for context.
 - Treat old reports and milestone checklists as historical evidence. Check the

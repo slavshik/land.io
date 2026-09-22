@@ -83,7 +83,8 @@ set `VITE` to override the runner. It explicitly disables strict port handling
 for these interactive commands, even if the Vite config enables it. Automated
 tests should retain a known URL rather than silently attach to a different port.
 
-For parallel branches, see [Working in Git worktrees](docs/WORKTREES.md) for
+Create parallel task worktrees in `.worktrees/<task-name>/` under the primary
+checkout. See [Working in Git worktrees](docs/WORKTREES.md) for
 dependency installation, separate build outputs, and dev/preview/test ports.
 
 ## Target Platforms

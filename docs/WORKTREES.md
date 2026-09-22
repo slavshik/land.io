@@ -5,15 +5,23 @@ history between worktrees; build outputs remain in each checkout.
 
 ## Create and initialize
 
-From an existing checkout, create sibling worktrees so Vite does not watch a
-nested copy of the project:
+Create all task worktrees under the primary checkout's ignored `.worktrees/`
+directory. Run these commands from the primary checkout:
 
 ```sh
-git worktree add -b feat/task-a ../paper-io-a HEAD
-git worktree add -b feat/task-b ../paper-io-b HEAD
-make -C ../paper-io-a setup
-make -C ../paper-io-b setup
+mkdir -p .worktrees
+git worktree add -b feat/task-a .worktrees/task-a HEAD
+git worktree add -b feat/task-b .worktrees/task-b HEAD
+make -C .worktrees/task-a setup
+make -C .worktrees/task-b setup
 ```
+
+If already inside a linked worktree, use `git worktree list` to locate the
+primary checkout and create worktrees there, not inside the current worktree.
+Every agent assignment must name the exact absolute path, for example
+`/path/to/paper-io/.worktrees/task-a`, and direct the agent to run edits, builds,
+tests, and commits from that checkout. All `make -C` examples below run from the
+primary checkout.
 
 `make setup` builds `crates/engine/pkg` first, then runs
 `bun install --frozen-lockfile` in `web/`. The generated package is a local
@@ -46,8 +54,8 @@ The same relative paths in different worktrees are different files:
 | `web/test-results/`, `web/playwright-report/` | Browser test artifacts |
 | `.cf-assets/` | Deployment staging, when explicitly built |
 
-There is no need for `dist-a` and `dist-b`: use `paper-io-a/web/dist` and
-`paper-io-b/web/dist`. `make build` rebuilds both WASM and the frontend in the
+There is no need for `dist-a` and `dist-b`: use `.worktrees/task-a/web/dist` and
+`.worktrees/task-b/web/dist`. `make build` rebuilds both WASM and the frontend in the
 current checkout. Builds in separate worktrees can run concurrently; avoid two
 build/test jobs writing the same output directory within one worktree.
 
@@ -57,10 +65,10 @@ Start each server in its own terminal:
 
 ```sh
 # Terminal A
-make -C ../paper-io-a dev PORT=5173
+make -C .worktrees/task-a dev PORT=5173
 
 # Terminal B
-make -C ../paper-io-b dev PORT=5273
+make -C .worktrees/task-b dev PORT=5273
 ```
 
 Each process watches its own source tree, uses its local engine alias/cache,
@@ -83,8 +91,8 @@ Use a free, distinct port for each concurrent suite, separate from interactive
 dev and preview servers:
 
 ```sh
-make -C ../paper-io-a test PW_PORT=6173
-make -C ../paper-io-b test PW_PORT=6273
+make -C .worktrees/task-a test PW_PORT=6173
+make -C .worktrees/task-b test PW_PORT=6273
 ```
 
 `make test` rebuilds WASM and the frontend, then runs the Chromium regression
