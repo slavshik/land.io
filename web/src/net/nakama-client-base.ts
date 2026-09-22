@@ -48,7 +48,7 @@ export abstract class NakamaClientBase {
     async authenticate(deviceId?: string): Promise<string> {
         const id = deviceId
             ?? sessionStorage.getItem("paperio_device_id")
-            ?? crypto.randomUUID();
+            ?? randomDeviceId();
         sessionStorage.setItem("paperio_device_id", id);
         const proto = this.config.ssl ? "https" : "http";
         const url = `${proto}://${this.config.host}:${this.config.port}/v2/account/authenticate/device?create=true`;
@@ -158,4 +158,14 @@ export function base64ToArrayBuffer(b64: string): ArrayBuffer {
         view[i] = binary.charCodeAt(i);
     }
     return buf;
+}
+
+/**
+ * Anonymous device ID. `crypto.randomUUID` exists only in secure contexts
+ * (HTTPS or localhost), so plain-HTTP LAN/Tailscale URLs need the fallback.
+ */
+function randomDeviceId(): string {
+    if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
