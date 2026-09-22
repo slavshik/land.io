@@ -6,6 +6,8 @@ Date: 2026-09-22
 
 Accepted
 
+Amended by [45. The shipped WASM is optimized for size](0045-the-shipped-wasm-is-optimized-for-size.md)
+
 ## Context
 
 The engine built with warnings — 3 in the library, 6 more in the tests, about 20

@@ -1,3 +1,12 @@
 [workspace]
 members = ["crates/engine"]
 resolver = "2"
+
+# Size over speed for the shipped WASM: 187 KB -> 146 KB (gzip 81 -> 60 KB) on
+# Rust 1.98.1, against a tick measured in-browser at 40 bots going 0.31 ->
+# 0.35 ms (on 1.94.1), i.e. +0.04 ms of a 16.7 ms frame. `lto` alone saves nothing (187 047 vs 187 078 bytes); the
+# win is all `opt-level = "s"`. It must live here: cargo ignores profiles in
+# member crates, which is where this sat, unapplied, until docs/adr/0045.
+[profile.release]
+opt-level = "s"
+lto = true
