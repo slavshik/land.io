@@ -35,8 +35,7 @@ import { gamePaused } from "../game-pause";
 import type { FpsMeter as FpsMeterType } from "../debug/fps-meter";
 import { NakamaClient } from "./nakama-client";
 import { NetGameLoop } from "./net-game-loop";
-
-const PLAYER_HEADER = 13;
+import { P, PLAYER_HEADER } from "../frame-layout";
 
 export async function startMultiplayerMode(
     canvas: HTMLCanvasElement,
@@ -138,11 +137,11 @@ export async function startMultiplayerMode(
             for (let i = 0; i < frame.pCount; i++) {
                 const h = i * PLAYER_HEADER;
                 result.push({
-                    id: frame.headers[h],
-                    x: frame.headers[h + 1],
-                    y: frame.headers[h + 2],
-                    angle: frame.headers[h + 3],
-                    alive: frame.headers[h + 4],
+                    id: frame.headers[h + P.id],
+                    x: frame.headers[h + P.x],
+                    y: frame.headers[h + P.y],
+                    angle: frame.headers[h + P.angle],
+                    alive: frame.headers[h + P.alive],
                 });
             }
             return result;
