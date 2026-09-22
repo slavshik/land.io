@@ -80,7 +80,16 @@ function encodeInputsBroadcast(
     return buf;
 }
 
-/** Validate angle is in [-PI, PI] range. */
+/** Validate angle is in [-PI, PI] range.
+ *  The wire format is float32, and float32(PI) = 3.14159274 overshoots the
+ *  double Math.PI, so an exact bound would drop every input pointing at PI.
+ */
+var ANGLE_EPSILON = 1e-4;
+
 function isValidAngle(angle: number): boolean {
-    return Number.isFinite(angle) && angle >= -Math.PI && angle <= Math.PI;
+    return (
+        Number.isFinite(angle) &&
+        angle >= -Math.PI - ANGLE_EPSILON &&
+        angle <= Math.PI + ANGLE_EPSILON
+    );
 }
