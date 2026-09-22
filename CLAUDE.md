@@ -1,6 +1,8 @@
 # Claude Code entry point
 
-Read and follow [AGENTS.md](AGENTS.md) before working in this repository.
+@AGENTS.md
+
+The import above loads [AGENTS.md](AGENTS.md) into every Claude Code session.
 It is the canonical project guide for all coding agents, including Claude Code.
 
 Keep shared instructions in `AGENTS.md`, not in this compatibility file.

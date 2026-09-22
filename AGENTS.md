@@ -190,9 +190,12 @@ same format and update the index and any relationship links manually.
 
 ## Agent-specific integration
 
-`CLAUDE.md` and `.github/copilot-instructions.md` are entry points to this guide.
-For an agent that does not discover `AGENTS.md`, explicitly tell it to read this
-file or configure its local instruction entry point to reference it. Shared
+Codex, Cursor, Copilot's coding agent, Jules, opencode, Zed and Amp read
+`AGENTS.md` natively. The rest are wired to it: `CLAUDE.md` imports it
+(`@AGENTS.md`), `.gemini/settings.json` makes Gemini CLI load it,
+`.aider.conf.yml` makes Aider read it, and `.github/copilot-instructions.md`
+points Copilot Chat at it. For any other agent, tell it to read this file or
+configure its instruction entry point to reference it. Shared
 rules and review guidance belong in version control; local permissions, session
 history, memory databases, and orchestration state do not. The existing ignored
 `.claude/` and `.claude-flow/` directories are optional local tooling.
