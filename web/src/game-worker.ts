@@ -102,6 +102,9 @@ async function initialize(params: GameParams & { multiplayer?: boolean; botMode?
         // Tell main thread which ID to follow with the camera
         self.postMessage({ type: "botPlayer", id: localEngineId });
     } else if (isMultiplayer) {
+        // The engine starts empty, so the local player must be spawned here.
+        // It gets no BotAI: its input arrives from the net loop via apply_input.
+        localEngineId = game.add_remote_player();
         // Network→engine mapping is deferred until join_ack via netSetLocalPlayerId.
     }
 
@@ -343,9 +346,9 @@ self.addEventListener("message", (e: MessageEvent) => {
 
         case "netSetLocalPlayerId": {
             const networkId: number = msg.networkId;
-            // Bot mode: localBotEngineId is set during init.
-            // Human mode: default player created by Game() constructor is always engine ID 1.
-            const engineId = localBotEngineId ?? 1;
+            // Both modes spawn the local player during init; reuse that ID
+            // instead of assuming the engine numbered it 1.
+            const engineId = localBotEngineId ?? localEngineId;
             networkToEnginePlayerId.set(networkId, engineId);
             localEngineId = engineId;
             console.log("[MP] netSetLocalPlayerId", { networkId, engineId });
