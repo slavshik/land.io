@@ -46,3 +46,4 @@
 * [44. Rust builds are warning-free, enforced by clippy on a pinned toolchain](0044-rust-builds-are-warning-free-enforced-by-clippy-on-a-pinned-toolchain.md)
 * [45. The shipped WASM is optimized for size](0045-the-shipped-wasm-is-optimized-for-size.md)
 * [46. The captured share is computed in the engine and shown as a one-shot popup over the human](0046-the-captured-share-is-computed-in-the-engine-and-shown-as-a-one-shot-popup-over-the-human.md)
+* [47. The field is a convex polygon and its edge is a wall you slide along](0047-the-field-is-a-convex-polygon-and-its-edge-is-a-wall-you-slide-along.md)

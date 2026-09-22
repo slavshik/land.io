@@ -57,14 +57,15 @@ async function start() {
 
     attachWorkerHandlers(worker, frame);
 
-    const { gridSize, cellSize } = await waitForReady(worker, gameParams);
+    const { gridSize, cellSize, field } = await waitForReady(worker, gameParams);
 
     const renderer = new Renderer(
         canvas,
         gridSize,
         cellSize,
         gameParams.preserveBuffer,
-        !!gameParams.cells
+        !!gameParams.cells,
+        field
     );
     const scene = renderer.scene;
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
@@ -305,7 +306,8 @@ async function startSnapshotMode(
                 gridSize,
                 cellSize,
                 gameParams.preserveBuffer,
-                !!gameParams.cells
+                !!gameParams.cells,
+                snapshot.field?.points.flat()
             );
             followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
             renderer.setMinimapVisible(true);

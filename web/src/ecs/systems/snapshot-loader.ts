@@ -11,6 +11,8 @@ export interface GameSnapshot {
     };
     spawn_counter: number;
     players: PlayerSnapshot[];
+    /** Absent in snapshots older than the field, which were all square. */
+    field?: { points: [number, number][]; area: number } | null;
 }
 
 interface PlayerSnapshot {

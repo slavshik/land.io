@@ -291,9 +291,11 @@ fn world_to_cell_and_in_bounds_disagree_on_the_far_edge() {
     // HAZARD, asserted as observed behaviour. `in_bounds` accepts the upper
     // edge (`x <= half`), while `world_to_cell` floors it to `col == size` and
     // rejects it. A position of exactly +half is therefore "on the map" but
-    // has no cell. engine.rs:419 uses in_bounds to KILL out-of-bounds players
-    // rather than to clamp, so such a player stays alive while cell lookups
-    // for them return None. See Leads in docs/TEST-LEDGER.md.
+    // has no cell. The engine used in_bounds to kill players; now the field
+    // (`field.rs`) holds every player EDGE_MARGIN inside the edge, so no
+    // player can stand on it and in_bounds is test-only. The disagreement is
+    // kept pinned for anything that queries the edge itself. See Leads in
+    // docs/TEST-LEDGER.md.
     let g = test_grid();
     let half = g.world_extent() * 0.5;
 

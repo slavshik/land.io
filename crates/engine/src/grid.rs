@@ -68,6 +68,9 @@ impl Grid {
         self.size as f32 * self.cell_size
     }
 
+    /// Test-only since the field edge became a wall (`field.rs`): nothing in
+    /// the game asks the grid whether a point is on the map any more.
+    #[cfg(test)]
     pub fn in_bounds(&self, x: f32, y: f32) -> bool {
         let half = self.world_extent() * 0.5;
         x >= -half && x <= half && y >= -half && y <= half

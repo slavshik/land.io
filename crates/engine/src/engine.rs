@@ -3,6 +3,7 @@ use serde::{Serialize, Deserialize};
 
 use crate::bot::{self, BotAI};
 use crate::components::*;
+use crate::field::{Field, EDGE_MARGIN};
 use crate::geometry;
 use crate::grid::Grid;
 use crate::render_buffer::RenderBuffer;
@@ -15,6 +16,10 @@ pub struct GameSnapshot {
     pub grid: Grid,
     pub spawn_counter: u32,
     pub players: Vec<PlayerSnapshot>,
+    /// The field outline. Absent in snapshots older than the field, which
+    /// were all the square world.
+    #[serde(default)]
+    pub field: Option<Field>,
 }
 
 /// Serializable snapshot of a single player entity.
@@ -27,6 +32,25 @@ pub struct PlayerSnapshot {
     pub zone: Zone,
     pub bot_ai: Option<BotAI>,
     pub is_human: bool,
+}
+
+/// Where to put a new player: somewhere the grid says is clear of zones and
+/// trails, with the whole starting circle inside the field.
+///
+/// The grid's own scan already keeps clear of the grid's edge, which is all a
+/// square field needs, so the first candidate is taken there and spawns are
+/// unchanged. A smaller field (a circle inside the square) rejects the corners,
+/// and further seeds are tried; the field's centre is the last resort.
+fn spawn_point(grid: &Grid, field: &Field, seed: u32) -> (f32, f32) {
+    let need = zone::INITIAL_ZONE_RADIUS + EDGE_MARGIN;
+    for k in 0..64u32 {
+        let (x, y) = grid.spawn_position(seed.wrapping_add(k.wrapping_mul(0x9E37_79B9)));
+        if field.contains(x, y, need) {
+            return (x, y);
+        }
+    }
+    let c = field.centroid();
+    (c[0], c[1])
 }
 
 pub const DEFAULT_GRID_SIZE: u32 = 30;
@@ -55,6 +79,8 @@ pub struct GameEngine {
     pub(crate) phase: PhaseTimes,
     pub world: World,
     pub grid: Grid,
+    /// The playing field; its edge is a wall. See `field.rs`.
+    pub field: Field,
     pub render_buf: RenderBuffer,
     /// Ordered list of player entities (for stable index-based buffer API)
     pub player_entities: Vec<Entity>,
@@ -69,7 +95,8 @@ impl GameEngine {
     pub fn new(grid_size: u32, cell_size: f32) -> Self {
         let mut world = World::new();
         let mut grid = Grid::new(grid_size, cell_size);
-        let (sx, sy) = grid.spawn_position(0);
+        let field = Field::square(grid.world_extent() * 0.5);
+        let (sx, sy) = spawn_point(&grid, &field, 0);
 
         let player_zone = zone::create_initial_zone(&mut grid, sx, sy, 1);
         let entity = world.spawn((
@@ -89,6 +116,7 @@ impl GameEngine {
             phase: PhaseTimes::default(),
             world,
             grid,
+            field,
             render_buf,
             player_entities: vec![entity],
             spawn_counter: 0,
@@ -130,7 +158,7 @@ impl GameEngine {
         self.spawn_counter += 1;
         let idx = self.player_entities.len();
         let id = (idx + 1) as u8;
-        let (sx, sy) = self.grid.spawn_position(self.spawn_counter);
+        let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
         let bot_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
 
         let entity = self.world.spawn((
@@ -207,10 +235,19 @@ impl GameEngine {
         // Dying timer system: countdown and kill when expired
         self.tick_dying(dt);
 
+        // Everyone moves first, then everyone's trail and zone react to where
+        // they ended up. Movement reads nothing another player's zone logic
+        // writes, so this is the same game as moving-and-reacting one player
+        // at a time; the split is the seam where the field edge (and anything
+        // else that adjusts positions) goes. See docs/adr/0047.
         let count = self.player_entities.len();
         for idx in 0..count {
             let entity = self.player_entities[idx];
-            self.tick_entity(entity, idx, dt);
+            self.integrate_motion(entity, dt);
+        }
+        for idx in 0..count {
+            let entity = self.player_entities[idx];
+            self.update_trail_and_zone(entity, idx);
         }
         phase!(entities);
 
@@ -247,7 +284,6 @@ impl GameEngine {
     }
 
     fn tick_bots(&mut self, dt: f32) {
-        let world_half = self.grid.world_extent() * 0.5;
 
         // Collect trail snapshots for all alive, outside-zone players (for ray hunting).
         // Done once before the bot loop so each bot can check all other trails.
@@ -322,10 +358,10 @@ impl GameEngine {
                     zone_cx,
                     zone_cy,
                     is_dying,
-                    world_half,
+                    &self.field,
                 )
             } else {
-                ai.steer_inside(x, y, angle, world_half)
+                ai.steer_inside(x, y, angle, &self.field)
             };
             drop(ai);
 
@@ -348,7 +384,7 @@ impl GameEngine {
     /// Used by bot ray checks to detect other players' trails.
     fn respawn_bot(&mut self, entity: Entity, idx: usize) {
         self.spawn_counter += 1;
-        let (sx, sy) = self.grid.spawn_position(self.spawn_counter);
+        let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
         let id = self.world.get::<&PlayerState>(entity).unwrap().id;
 
         {
@@ -379,18 +415,22 @@ impl GameEngine {
         self.set_zone_dirty(idx);
     }
 
-    fn tick_entity(&mut self, entity: Entity, idx: usize, dt: f32) {
-        // Check alive + moving
-        {
-            let Ok(state) = self.world.get::<&PlayerState>(entity) else {
-                return;
-            };
-            let Ok(steering) = self.world.get::<&Steering>(entity) else {
-                return;
-            };
-            if !state.alive || !steering.moving {
-                return;
-            }
+    /// Is this player alive and under way? Nothing else moves or leaves a trail.
+    fn is_moving(&self, entity: Entity) -> bool {
+        let Ok(state) = self.world.get::<&PlayerState>(entity) else {
+            return false;
+        };
+        let Ok(steering) = self.world.get::<&Steering>(entity) else {
+            return false;
+        };
+        state.alive && steering.moving
+    }
+
+    /// Turn toward the target heading and step forward, staying inside the
+    /// field. `prev_x/prev_y` is where the step started.
+    fn integrate_motion(&mut self, entity: Entity, dt: f32) {
+        if !self.is_moving(entity) {
+            return;
         }
 
         // Smooth rotation toward target
@@ -411,26 +451,33 @@ impl GameEngine {
             transform.angle += diff * t;
         }
 
-        // Move forward
-        let (new_x, new_y, prev_x, prev_y) = {
-            let mut transform = self.world.get::<&mut Transform>(entity).unwrap();
-            let (fx, fy) = transform.forward();
-            let steering = self.world.get::<&Steering>(entity).unwrap();
-            let speed = steering.speed;
-            drop(steering);
+        // Move forward. The edge of the field is a wall: a step into it is
+        // projected back onto it, which keeps the part of the step along the
+        // wall, so holding into the edge slides along it.
+        let mut transform = self.world.get::<&mut Transform>(entity).unwrap();
+        let (fx, fy) = transform.forward();
+        let speed = self.world.get::<&Steering>(entity).unwrap().speed;
+        transform.prev_x = transform.x;
+        transform.prev_y = transform.y;
+        let (x, y) = self.field.clamp(
+            transform.x + fx * speed * dt,
+            transform.y + fy * speed * dt,
+            EDGE_MARGIN,
+        );
+        transform.x = x;
+        transform.y = y;
+    }
 
-            transform.prev_x = transform.x;
-            transform.prev_y = transform.y;
-            transform.x += fx * speed * dt;
-            transform.y += fy * speed * dt;
-            (transform.x, transform.y, transform.prev_x, transform.prev_y)
-        };
-
-        // Boundary check
-        if !self.grid.in_bounds(new_x, new_y) {
-            self.kill_entity(entity, idx);
+    /// React to this tick's step: self-intersection, leaving or re-entering
+    /// the zone, capture, trail growth and the trail-length limit.
+    fn update_trail_and_zone(&mut self, entity: Entity, idx: usize) {
+        if !self.is_moving(entity) {
             return;
         }
+        let (new_x, new_y, prev_x, prev_y) = {
+            let t = self.world.get::<&Transform>(entity).unwrap();
+            (t.x, t.y, t.prev_x, t.prev_y)
+        };
 
         // Self-intersection check — same as enemy trail crossing: start dying grace period
         {
@@ -897,7 +944,7 @@ impl GameEngine {
         }
         let entity = self.player_entities[0];
         self.spawn_counter += 1;
-        let (sx, sy) = self.grid.spawn_position(self.spawn_counter);
+        let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
 
         let id = self.world.get::<&PlayerState>(entity).unwrap().id;
 
@@ -931,11 +978,54 @@ impl GameEngine {
         self.update_render_buffer();
     }
 
+    /// Replace the field with a convex outline (flat `x, y` pairs) that fits
+    /// inside the grid's world, and start everyone over inside it. Returns
+    /// false, changing nothing, if the outline is not convex or does not fit.
+    pub fn set_field(&mut self, flat: &[f32]) -> bool {
+        let half = self.grid.world_extent() * 0.5;
+        let points: Vec<[f32; 2]> = flat.as_chunks::<2>().0.to_vec();
+        if points.iter().any(|p| p[0].abs() > half || p[1].abs() > half) {
+            return false;
+        }
+        let Some(field) = Field::convex(points) else {
+            return false;
+        };
+        self.field = field;
+
+        // Every zone may now hang over the edge, so everyone starts again.
+        for &entity in &self.player_entities {
+            if let Ok(state) = self.world.get::<&PlayerState>(entity) {
+                self.grid.clear_owner(state.id);
+                self.grid.clear_player_trail(state.id);
+            }
+        }
+        for idx in 0..self.player_entities.len() {
+            let entity = self.player_entities[idx];
+            if idx == 0 && self.world.get::<&HumanPlayer>(entity).is_ok() {
+                self.respawn();
+            } else {
+                self.respawn_bot(entity, idx);
+            }
+        }
+        self.grid_dirty = true;
+        true
+    }
+
+    /// A circular field filling the world, as a `segments`-gon.
+    pub fn set_field_circle(&mut self, segments: u32) -> bool {
+        let r = self.grid.world_extent() * 0.5;
+        let flat: Vec<f32> = Field::circle(r, segments as usize)
+            .points
+            .iter()
+            .flat_map(|p| [p[0], p[1]])
+            .collect();
+        self.set_field(&flat)
+    }
+
     /// Area of the playing field, the denominator of every "share of the
     /// map" figure.
     pub fn field_area(&self) -> f32 {
-        let extent = self.grid.world_extent();
-        (extent * extent).max(f32::EPSILON)
+        self.field.area.max(f32::EPSILON)
     }
 
     fn set_zone_dirty(&mut self, idx: usize) {
@@ -1351,6 +1441,7 @@ impl GameEngine {
             grid: self.grid.snapshot_clone(),
             spawn_counter: self.spawn_counter,
             players,
+            field: Some(self.field.clone()),
         }
     }
 
@@ -1548,5 +1639,104 @@ mod share_tests {
         engine.kill_entity(h, 0);
         engine.tick(1.0 / 60.0);
         assert_eq!(human(&engine, ZONE_SHARE), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use super::*;
+
+    fn human_pos(engine: &GameEngine) -> (f32, f32) {
+        let t = engine.world.get::<&Transform>(engine.player_entities[0]).unwrap();
+        (t.x, t.y)
+    }
+
+    fn human_alive(engine: &GameEngine) -> bool {
+        engine.world.get::<&PlayerState>(engine.player_entities[0]).unwrap().alive
+    }
+
+    #[test]
+    fn driving_into_the_edge_slides_along_it_instead_of_dying() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let half = engine.grid.world_extent() * 0.5;
+
+        // Mostly right, a little up: into the right wall at a shallow angle.
+        // Long enough to reach the wall from anywhere, not long enough for the
+        // trail-length limit.
+        let heading = 0.3f32;
+        let mut at_wall = None;
+        for _ in 0..(60 * 25) {
+            engine.set_target_angle(heading);
+            engine.tick(1.0 / 60.0);
+            assert!(human_alive(&engine), "the edge must not kill");
+            let (x, y) = human_pos(&engine);
+            assert!(x <= half - EDGE_MARGIN + 1e-4, "went through the wall: x={x}");
+            if at_wall.is_none() && x >= half - EDGE_MARGIN - 1e-4 {
+                at_wall = Some(y);
+            }
+            if let Some(y0) = at_wall {
+                if y - y0 > 3.0 {
+                    return; // pinned to the wall and still moving along it
+                }
+            }
+        }
+        panic!("never slid along the wall (reached it at y={at_wall:?})");
+    }
+
+    #[test]
+    fn a_circular_field_holds_every_player_and_zone_inside_it() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        for _ in 0..10 {
+            engine.add_bot();
+        }
+        assert!(engine.set_field_circle(64));
+        let circle_area = std::f32::consts::PI * (engine.grid.world_extent() * 0.5).powi(2);
+        assert!((engine.field_area() / circle_area - 1.0).abs() < 0.01);
+
+        for t in 0..3000 {
+            // The human spins so it hits the edge from every direction.
+            engine.set_target_angle((t / 90) as f32 * 1.1);
+            engine.tick(1.0 / 60.0);
+            if !human_alive(&engine) {
+                engine.respawn();
+            }
+            for &e in &engine.player_entities {
+                if !engine.world.get::<&PlayerState>(e).unwrap().alive {
+                    continue;
+                }
+                let tr = engine.world.get::<&Transform>(e).unwrap();
+                let d = engine.field.depth(tr.x, tr.y);
+                assert!(d >= EDGE_MARGIN - 1e-3, "tick {t}: player outside the field, depth {d}");
+                for p in &engine.world.get::<&Zone>(e).unwrap().points {
+                    let d = engine.field.depth(p[0], p[1]);
+                    assert!(d >= -1e-2, "tick {t}: zone point outside the field, depth {d}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn set_field_refuses_a_concave_or_oversized_outline_and_changes_nothing() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let before = engine.field.points.clone();
+        let notch = [-50.0, -50.0, 50.0, -50.0, 50.0, 50.0, 0.0, 0.0, -50.0, 50.0];
+        assert!(!engine.set_field(&notch));
+        let huge = [-500.0, -500.0, 500.0, -500.0, 0.0, 500.0];
+        assert!(!engine.set_field(&huge));
+        assert_eq!(engine.field.points, before);
+    }
+
+    #[test]
+    fn set_field_respawns_everyone_inside_the_new_field() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        for _ in 0..8 {
+            engine.add_bot();
+        }
+        // A small triangle in one corner of the world.
+        assert!(engine.set_field(&[0.0, 0.0, 70.0, 0.0, 0.0, 70.0]));
+        for &e in &engine.player_entities {
+            let tr = engine.world.get::<&Transform>(e).unwrap();
+            assert!(engine.field.contains(tr.x, tr.y, 0.0), "spawned outside at ({}, {})", tr.x, tr.y);
+        }
     }
 }

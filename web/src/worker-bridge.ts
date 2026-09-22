@@ -141,12 +141,13 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
 }
 
 /**
- * Wait for worker "ready" message and return grid params.
+ * Wait for worker "ready" message and return grid params and the field
+ * outline (flat x, y pairs).
  */
 export function waitForReady(
     worker: Worker,
     gameParams: GameParams
-): Promise<{ gridSize: number; cellSize: number }> {
+): Promise<{ gridSize: number; cellSize: number; field: number[] }> {
     return new Promise(resolve => {
         worker.addEventListener("message", function handler(e) {
             if (e.data.type === "ready") {

@@ -7,8 +7,8 @@
 //! home. There is no pathfinding and no hunting — see docs/adr/0035, 0036,
 //! 0037 and 0038.
 
+use crate::field::Field;
 use crate::geometry;
-
 
 // -- Enclosure: how a bot actually carves territory --
 //
@@ -142,7 +142,7 @@ impl BotAI {
         zone_cx: f32,
         zone_cy: f32,
         is_dying: bool,
-        world_half: f32,
+        field: &Field,
     ) -> f32 {
         // 1. Dying — run for the nearest piece of home.
         if is_dying {
@@ -197,11 +197,11 @@ impl BotAI {
 
         // 3. Straight until the trail is long enough to be worth closing.
         if extent < self.enclose_at {
-            return self.avoid_walls(x, y, angle, world_half);
+            return self.avoid_walls(x, y, angle, field);
         }
 
         self.loop_angle += self.loop_turn * self.turn_rate() * dt;
-        self.avoid_walls(x, y, self.loop_angle, world_half)
+        self.avoid_walls(x, y, self.loop_angle, field)
     }
 
     /// Steering for a bot inside its own zone: keep going and leave again.
@@ -210,27 +210,25 @@ impl BotAI {
     /// works because the bot arrives curving, so it crosses its territory and
     /// leaves somewhere new each time, which is what spreads captures around
     /// the zone instead of repeatedly re-cutting the same lobe.
-    pub fn steer_inside(&mut self, x: f32, y: f32, angle: f32, world_half: f32) -> f32 {
+    pub fn steer_inside(&mut self, x: f32, y: f32, angle: f32, field: &Field) -> f32 {
         self.loop_armed = false;
         self.escaping = false;
-        self.avoid_walls(x, y, angle, world_half)
+        self.avoid_walls(x, y, angle, field)
     }
 
-    fn avoid_walls(&self, x: f32, y: f32, angle: f32, world_half: f32) -> f32 {
-        let margin = world_half * 0.15;
-        let mut a = angle;
-
-        if x > world_half - margin {
-            a = std::f32::consts::PI;
-        } else if x < -world_half + margin {
-            a = 0.0;
+    /// Near the edge, head straight away from it. The edge no longer kills,
+    /// but a bot pinned against it slides along the wall instead of closing
+    /// its loop, so it still turns back well before reaching it.
+    ///
+    /// The margin is 15% of the field's inradius, which for the square world
+    /// is the 15% of its half-width this always used. In a corner the two
+    /// walls' normals add up, so the bot leaves diagonally.
+    fn avoid_walls(&self, x: f32, y: f32, angle: f32, field: &Field) -> f32 {
+        let margin = field.inradius() * 0.15;
+        match field.away_from_edge(x, y, margin) {
+            Some(v) => v[1].atan2(v[0]),
+            None => angle,
         }
-        if y > world_half - margin {
-            a = -std::f32::consts::FRAC_PI_2;
-        } else if y < -world_half + margin {
-            a = std::f32::consts::FRAC_PI_2;
-        }
-        a
     }
 }
 

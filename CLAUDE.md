@@ -94,7 +94,8 @@ When a player's trail reconnects with their zone:
 4. Cut: subtract captured area from other players' zones
 
 ### Collision Priority
-Per tick, in order:
+The field edge is a wall, not a hazard: a player is held inside it and slides
+along it (`field.rs`, docs/adr/0047). Then, per tick, in order:
 1. Head-on collisions (both die if both have trails)
 2. Trail collisions (crosser kills trail owner)
 3. Self-intersection (player dies)

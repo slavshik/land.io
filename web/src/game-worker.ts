@@ -51,10 +51,12 @@ let maxPlayers = 16;
 let prevTrailLens: number[] = [];
 let lastSentGridDirty = false;
 
-async function initialize({ bots, gridSize, cellSize }: GameParams) {
+async function initialize({ bots, gridSize, cellSize, field }: GameParams) {
     const wasm = await init();
     memory = wasm.memory;
     game = new Game(gridSize, cellSize);
+    // Before the bots, so they spawn inside it.
+    if (field === "circle") game.set_field_circle(64);
 
     for (let i = 0; i < bots; i++) {
         game.add_bot();
@@ -74,7 +76,8 @@ async function initialize({ bots, gridSize, cellSize }: GameParams) {
     self.postMessage({
         type: "ready",
         gridSize: game.grid_size(),
-        cellSize: game.cell_size()
+        cellSize: game.cell_size(),
+        field: Array.from(game.field_points())
     });
 }
 

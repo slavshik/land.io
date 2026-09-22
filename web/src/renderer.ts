@@ -1,7 +1,47 @@
 import * as THREE from "three";
 
 const FIELD_COLOR = 0x2a2a4a;
+const BACKGROUND_COLOR = 0x1a1a2e;
+const WALL_COLOR = 0x6a6a9e;
+/** Tall enough to read as a wall over a zone's edge, low enough not to hide a cube behind it. */
+const WALL_HEIGHT = 1.0;
 const ZONE_HEIGHT = 0.75;
+
+/** A THREE.Shape from game-space (x, y) pairs, for a mesh laid flat with rotateX(-PI/2). */
+function shapeFromGamePoints(flat: ArrayLike<number>): THREE.Shape {
+    // rotateX(-PI/2) takes shape (x, sy) to world (x, 0, -sy), and game y is
+    // world z, so the shape takes -y.
+    const shape = new THREE.Shape();
+    for (let i = 0; i < flat.length; i += 2) {
+        if (i === 0) shape.moveTo(flat[i], -flat[i + 1]);
+        else shape.lineTo(flat[i], -flat[i + 1]);
+    }
+    shape.closePath();
+    return shape;
+}
+
+/** Vertical quads along a closed game-space outline, from the ground to `height`. */
+function wallGeometry(flat: ArrayLike<number>, height: number): THREE.BufferGeometry {
+    const n = flat.length / 2;
+    const pos = new Float32Array(n * 6 * 3);
+    let o = 0;
+    const put = (x: number, y: number, z: number) => {
+        pos[o++] = x;
+        pos[o++] = y;
+        pos[o++] = z;
+    };
+    for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const ax = flat[2 * i], az = flat[2 * i + 1];
+        const bx = flat[2 * j], bz = flat[2 * j + 1];
+        put(ax, 0, az); put(bx, 0, bz); put(bx, height, bz);
+        put(ax, 0, az); put(bx, height, bz); put(ax, height, az);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    return geo;
+}
 
 export class Renderer {
     readonly scene: THREE.Scene;
@@ -24,13 +64,15 @@ export class Renderer {
         gridSize: number,
         cellSize: number = 1.0,
         preserveDrawingBuffer: boolean = false,
-        showCellGrid: boolean = false
+        showCellGrid: boolean = false,
+        /** Field outline, flat game-space x, y pairs. Absent = the square world. */
+        field?: ArrayLike<number>
     ) {
         this.gridSize = gridSize;
         this.cellSize = cellSize;
 
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x1a1a2e);
+        this.scene.background = new THREE.Color(BACKGROUND_COLOR);
 
         this.renderer = new THREE.WebGLRenderer({
             canvas,
@@ -50,13 +92,41 @@ export class Renderer {
         dirLight.position.set(10, 20, 10);
         this.scene.add(dirLight);
 
-        // Field (ground plane)
+        // Field (ground), shaped like the engine's field polygon.
         const worldSize = gridSize * cellSize;
-        const fieldGeo = new THREE.PlaneGeometry(worldSize, worldSize);
-        const fieldMat = new THREE.MeshLambertMaterial({ color: FIELD_COLOR });
-        const field = new THREE.Mesh(fieldGeo, fieldMat);
-        field.rotation.x = -Math.PI / 2;
-        this.scene.add(field);
+        const half = worldSize * 0.5;
+        const outline = field && field.length >= 6
+            ? field
+            : [-half, -half, half, -half, half, half, -half, half];
+        const fieldGeo = new THREE.ShapeGeometry(shapeFromGamePoints(outline));
+        fieldGeo.rotateX(-Math.PI / 2);
+        this.scene.add(new THREE.Mesh(fieldGeo, new THREE.MeshLambertMaterial({ color: FIELD_COLOR })));
+
+        // The grid lines below span the whole square world. Where the field is
+        // smaller (a circle), cover the rest in background colour so the grid
+        // stops at the edge. Well above the lines, not just above: at 0.005
+        // over them the far side z-fought and the lines showed through. It can
+        // sit this high because nothing is ever drawn out there — the engine
+        // keeps every player and zone inside the field.
+        const worldSquare = new THREE.Shape();
+        worldSquare.moveTo(-half, -half);
+        worldSquare.lineTo(half, -half);
+        worldSquare.lineTo(half, half);
+        worldSquare.lineTo(-half, half);
+        worldSquare.closePath();
+        worldSquare.holes.push(shapeFromGamePoints(outline) as unknown as THREE.Path);
+        const maskGeo = new THREE.ShapeGeometry(worldSquare);
+        maskGeo.rotateX(-Math.PI / 2);
+        const mask = new THREE.Mesh(maskGeo, new THREE.MeshBasicMaterial({ color: BACKGROUND_COLOR }));
+        mask.position.y = 0.3;
+        this.scene.add(mask);
+
+        // A low wall along the edge: it no longer kills, it stops you.
+        const wall = new THREE.Mesh(
+            wallGeometry(outline, WALL_HEIGHT),
+            new THREE.MeshLambertMaterial({ color: WALL_COLOR, side: THREE.DoubleSide })
+        );
+        this.scene.add(wall);
 
         // Grid lines — half-cell subdivisions
         const GRID_FINE = 0x2a2a3e;

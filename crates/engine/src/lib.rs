@@ -1,6 +1,7 @@
 mod bot;
 mod components;
 mod engine;
+mod field;
 #[cfg(test)]
 mod perf_probe;
 mod geometry;
@@ -49,6 +50,23 @@ impl Game {
     /// Advance simulation by dt seconds
     pub fn tick(&mut self, dt: f32) {
         self.engine.tick(dt);
+    }
+
+    /// Replace the square field with a convex outline, as flat `x, y` pairs
+    /// inside the world. Everyone respawns inside it. False if refused.
+    pub fn set_field(&mut self, points: &[f32]) -> bool {
+        self.engine.set_field(points)
+    }
+
+    /// A circular field filling the world. Everyone respawns inside it.
+    pub fn set_field_circle(&mut self, segments: u32) -> bool {
+        self.engine.set_field_circle(segments)
+    }
+
+    /// The field outline, flat `x, y` pairs, counter-clockwise. A copy: it is
+    /// read once, at start-up.
+    pub fn field_points(&self) -> Vec<f32> {
+        self.engine.field.points.iter().flat_map(|p| [p[0], p[1]]).collect()
     }
 
     /// Respawn the human player after death

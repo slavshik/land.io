@@ -4,7 +4,7 @@ use crate::grid::Grid;
 #[cfg(test)]
 mod tests;
 
-const INITIAL_ZONE_RADIUS: f32 = 6.0;
+pub(crate) const INITIAL_ZONE_RADIUS: f32 = 6.0;
 const ZONE_TESSELLATION: usize = 16;
 
 /// A player's territory zone: polygon boundary + grid cells.

@@ -9,6 +9,8 @@ export interface GameParams {
     weave?: boolean;
     /** Debug: mark every grid cell the grid says is owned. Shows grid/polygon divergence. */
     cells?: boolean;
+    /** Field shape. Absent = the square world; "circle" = a disc filling it. */
+    field?: "circle";
 }
 
 const DEFAULTS: GameParams = {
@@ -26,7 +28,8 @@ export function parseGameParams(): GameParams {
         preserveBuffer: search.has("preserveBuffer"),
         snapshotMode: search.has("snapshot"),
         weave: search.has("weave"),
-        cells: search.has("cells")
+        cells: search.has("cells"),
+        field: search.get("field") === "circle" ? "circle" : undefined
     };
 }
 
