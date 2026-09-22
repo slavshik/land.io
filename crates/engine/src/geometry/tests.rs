@@ -1434,7 +1434,7 @@ fn point_in_polygon_handles_rays_that_graze_vertices() {
 // =====================================================================
 
 /// Flatten PTIs to `(trail_index, poly_index, intersection)` for assertions.
-fn pti_tuples(ptis: &[PTI]) -> Vec<(usize, usize, [f32; 2])> {
+fn pti_tuples(ptis: &[Pti]) -> Vec<(usize, usize, [f32; 2])> {
     ptis.iter()
         .map(|p| (p.trail_index, p.poly_index, p.intersection))
         .collect()

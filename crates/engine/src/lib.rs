@@ -62,7 +62,7 @@ impl Game {
             .player_entities
             .first()
             .and_then(|&e| self.engine.world.get::<&crate::components::PlayerState>(e).ok())
-            .map_or(false, |s| s.alive)
+            .is_some_and(|s| s.alive)
     }
 
     /// Add a bot player. Returns the player ID (1-based).

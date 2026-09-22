@@ -43,3 +43,4 @@
 * [41. Captured ground rises into place, and the piece comes free from the union that already ran](0041-captured-ground-rises-into-place-and-the-piece-comes-free-from-the-union-that-already-ran.md)
 * [42. A zone is re-offered on a rotation, because `zone_dirty` is an edge and a lost update was permanent](0042-a-zone-is-re-offered-on-a-rotation-because-zone-dirty-is-an-edge-and-a-lost-update-was-permanent.md)
 * [43. The simulation keeps running while the human is dead](0043-the-simulation-keeps-running-while-the-human-is-dead.md)
+* [44. Rust builds are warning-free, enforced by clippy on a pinned toolchain](0044-rust-builds-are-warning-free-enforced-by-clippy-on-a-pinned-toolchain.md)

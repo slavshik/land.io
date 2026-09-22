@@ -25,7 +25,6 @@ fn env_usize(key: &str, default: usize) -> usize {
 struct Sample {
     tick: usize,
     max_zone: usize,
-    total_zone: usize,
     max_trail: usize,
     trail_index_entries: usize,
     /// Worst single cell. H-A predicts this climbs to ~16 per straight pass
@@ -44,11 +43,9 @@ struct Sample {
 fn tick_probe() {
     let ticks = env_usize("PROBE_TICKS", 30_000);
     let bots = env_usize("PROBE_BOTS", 5);
-    // Shadow the consts the report/loop below refer to.
-    let (TICKS, BOTS) = (ticks, bots);
 
     let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
-    for _ in 0..BOTS {
+    for _ in 0..bots {
         engine.add_bot();
     }
 
@@ -58,17 +55,17 @@ fn tick_probe() {
     // feedback loop: late frame -> larger dt -> longer movement step -> more
     // cells rasterised and collision-checked -> later frame.
     let dt = env_usize("PROBE_DT_MS", 17) as f32 / 1000.0;
-    let mut durations_us: Vec<u128> = Vec::with_capacity(TICKS);
+    let mut durations_us: Vec<u128> = Vec::with_capacity(ticks);
     let mut respawn_us: Vec<u128> = Vec::new();
     let mut samples: Vec<Sample> = Vec::new();
 
     println!(
-        "\nrunning {TICKS} ticks with {BOTS} bots at dt={:.1}ms ({:.0}s of game time)\n",
+        "\nrunning {ticks} ticks with {bots} bots at dt={:.1}ms ({:.0}s of game time)\n",
         dt * 1000.0,
-        TICKS as f32 * dt
+        ticks as f32 * dt
     );
 
-    for t in 0..TICKS {
+    for t in 0..ticks {
         // Long straight runs with occasional right-angle turns — a human
         // driving out from their zone. A sine wave (the previous driver) turns
         // constantly, which forces a new waypoint every sample and therefore
@@ -136,8 +133,8 @@ fn tick_probe() {
     let ph = &engine.phase;
     let total = (ph.bots + ph.entities + ph.collisions + ph.render).max(1);
     let pct = |v: u128| (v as f64) * 100.0 / (total as f64);
-    let per = |v: u128| (v as f64) / (TICKS as f64) / 1000.0;
-    println!("\nphase split over {TICKS} ticks (us/tick, share of tick):");
+    let per = |v: u128| (v as f64) / (ticks as f64) / 1000.0;
+    println!("\nphase split over {ticks} ticks (us/tick, share of tick):");
     println!("  tick_bots            {:8.1}us  {:5.1}%", per(ph.bots), pct(ph.bots));
     println!("  tick_entity loop     {:8.1}us  {:5.1}%", per(ph.entities), pct(ph.entities));
     println!("  check_trail_collisions{:7.1}us  {:5.1}%", per(ph.collisions), pct(ph.collisions));
@@ -146,10 +143,8 @@ fn tick_probe() {
 
 fn observe(tick: usize, engine: &GameEngine) -> Sample {
     let mut max_zone = 0usize;
-    let mut total_zone = 0usize;
     for zone in engine.world.query::<&Zone>().iter() {
         max_zone = max_zone.max(zone.points.len());
-        total_zone += zone.points.len();
     }
 
     let mut max_trail = 0usize;
@@ -170,7 +165,6 @@ fn observe(tick: usize, engine: &GameEngine) -> Sample {
     Sample {
         tick,
         max_zone,
-        total_zone,
         max_trail,
         trail_index_entries,
         max_cell_entries,
@@ -200,7 +194,7 @@ fn report(durations_us: &[u128], samples: &[Sample]) {
     println!("  ticks over 66.7ms (visibly stalled): {stalled}");
 
     let mut worst: Vec<(usize, u128)> = durations_us.iter().copied().enumerate().collect();
-    worst.sort_by(|a, b| b.1.cmp(&a.1));
+    worst.sort_by_key(|&(_, d)| std::cmp::Reverse(d));
     println!("\n  worst ticks (index: us):");
     for (i, d) in worst.iter().take(10) {
         println!("    {i:>7}: {d}");
@@ -244,7 +238,7 @@ fn render_buffer_checksum() {
     // FNV-1a over the raw bits of every float, so NaN placement and ordering
     // both count. Sensitive to any difference at all.
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut feed = |v: f32, h: &mut u64| {
+    let feed = |v: f32, h: &mut u64| {
         for b in v.to_bits().to_le_bytes() {
             *h ^= b as u64;
             *h = h.wrapping_mul(0x100_0000_01b3);

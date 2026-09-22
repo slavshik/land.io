@@ -188,7 +188,10 @@ impl GameEngine {
         let mut mark = std::time::Instant::now();
         macro_rules! phase {
             ($field:ident) => {
+                // Every phase restarts the clock for the next one, so the last
+                // phase's restart is never read. Uniform on purpose.
                 #[cfg(not(target_arch = "wasm32"))]
+                #[allow(unused_assignments)]
                 {
                     self.phase.$field += mark.elapsed().as_nanos();
                     mark = std::time::Instant::now();
@@ -543,7 +546,9 @@ impl GameEngine {
     /// the attacker's movement, instead of iterating all trail points.
     fn check_trail_collisions(&mut self) {
         // Gather data for all alive players
-        let mut player_data: Vec<(Entity, f32, f32, f32, f32, u8, bool, bool)> = Vec::new();
+        /// (entity, prev_x, prev_y, x, y, id, outside_zone, already_dying)
+        type Mover = (Entity, f32, f32, f32, f32, u8, bool, bool);
+        let mut player_data: Vec<Mover> = Vec::new();
         for &entity in &self.player_entities {
             let Ok(state) = self.world.get::<&PlayerState>(entity) else {
                 continue;
@@ -985,7 +990,7 @@ impl GameEngine {
 
             // Hunting flag (1.0 if bot is in hunting mode, 0.0 otherwise)
             let hunting = self.world.get::<&BotAI>(entity)
-                .map_or(false, |ai| ai.is_hunting());
+                .is_ok_and(|ai| ai.is_hunting());
             self.render_buf.players.push(if hunting { 1.0 } else { 0.0 });
         }
 
@@ -1396,9 +1401,9 @@ mod resync_tests {
         let mut offered = vec![false; players];
         for _ in 0..players {
             engine.tick(0.016);
-            for i in 0..players {
+            for (i, seen) in offered.iter_mut().enumerate() {
                 if engine.consume_zone_dirty(i) {
-                    offered[i] = true;
+                    *seen = true;
                 }
             }
         }

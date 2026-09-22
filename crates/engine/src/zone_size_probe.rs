@@ -69,7 +69,7 @@ fn zone_size_probe() {
             let alive = engine
                 .world
                 .get::<&PlayerState>(entity)
-                .map_or(false, |s| s.alive);
+                .is_ok_and(|s| s.alive);
             if alive && n >= 3 {
                 // `zone.head` is written once, at spawn, and every cut decides
                 // which piece the victim keeps by asking which one contains it.
@@ -89,7 +89,7 @@ fn zone_size_probe() {
                 let has_trail = engine
                     .world
                     .get::<&Trail>(entity)
-                    .map_or(false, |t| t.points.len() >= 2);
+                    .is_ok_and(|t| t.points.len() >= 2);
                 if has_trail {
                     zoneless_alive_with_trail += 1;
                 }

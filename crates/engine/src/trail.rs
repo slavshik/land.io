@@ -223,6 +223,9 @@ fn dist(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
 }
 
 /// Test if two line segments (a-b) and (c-d) intersect (proper intersection).
+// Scalar coordinates on purpose: every caller has the components loose, and
+// this runs per trail segment in the collision pass.
+#[allow(clippy::too_many_arguments)]
 fn segments_intersect(
     ax: f32, ay: f32, bx: f32, by: f32,
     cx: f32, cy: f32, dx: f32, dy: f32,

@@ -1,4 +1,4 @@
-/// Core 2D geometry utilities for polygon operations.
+//! Core 2D geometry utilities for polygon operations.
 
 #[cfg(test)]
 mod tests;
@@ -7,6 +7,9 @@ const EPS: f32 = 1e-6;
 
 /// Segment-segment intersection returning t along the first segment (AB).
 /// Returns None if segments don't intersect (both t and u must be in (EPS, 1-EPS)).
+// Scalar coordinates on purpose: this runs per polygon edge in the hit scan,
+// and the caller has the components loose already.
+#[allow(clippy::too_many_arguments)]
 pub fn seg_seg_t(ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, dx: f32, dy: f32) -> Option<f32> {
     let abx = bx - ax;
     let aby = by - ay;
@@ -51,10 +54,10 @@ pub fn point_in_polygon(px: f32, py: f32, poly: &[[f32; 2]]) -> bool {
     let mut inside = false;
     let mut prev = poly[poly.len() - 1];
     for &next in poly {
-        if (next[1] > py) != (prev[1] > py) {
-            if (px - next[0]) < (py - next[1]) * (prev[0] - next[0]) / (prev[1] - next[1]) {
-                inside = !inside;
-            }
+        if (next[1] > py) != (prev[1] > py)
+            && (px - next[0]) < (py - next[1]) * (prev[0] - next[0]) / (prev[1] - next[1])
+        {
+            inside = !inside;
         }
         prev = next;
     }
@@ -160,13 +163,13 @@ pub fn line_intersection(
 
     let t = ((x3 - x1) * dy2 - (y3 - y1) * dx2) / denom;
     // Reject intersections outside segment p1-q1
-    if t < -EPS || t > 1.0 + EPS {
+    if !(-EPS..=1.0 + EPS).contains(&t) {
         return None;
     }
 
     let u = ((x3 - x1) * dy1 - (y3 - y1) * dx1) / denom;
     // Reject intersections outside segment p2-q2
-    if u < -EPS || u > 1.0 + EPS {
+    if !(-EPS..=1.0 + EPS).contains(&u) {
         return None;
     }
 
@@ -289,17 +292,11 @@ fn get_poly(
 
     if start > end || (start == end && iter == 0) {
         // Wrap around: start+1..n then 0..end+1
-        for i in (start + 1)..n {
-            result.push(polygon[i]);
-        }
-        for i in 0..=end {
-            result.push(polygon[i]);
-        }
+        result.extend_from_slice(&polygon[start + 1..n]);
+        result.extend_from_slice(&polygon[..=end]);
     } else {
         // Direct: start+1..end+1
-        for i in (start + 1)..=end {
-            result.push(polygon[i]);
-        }
+        result.extend_from_slice(&polygon[start + 1..=end]);
     }
     result
 }
@@ -318,6 +315,11 @@ pub struct TrailUnion {
 /// `head` is the player position — used to pick which side of the polygon to keep.
 ///
 /// Ported from legacy Geometry.unionPolygonAndTrail.
+///
+/// The engine calls `union_polygon_and_trail_parts`, which also returns the
+/// captured piece; this zone-only form is what the geometry tests are written
+/// against.
+#[cfg(test)]
 pub fn union_polygon_and_trail(
     polygon: &[[f32; 2]],
     trail: &[[f32; 2]],
@@ -457,7 +459,7 @@ pub fn cut_trail_from_polygon(
 
     // Legacy parity: if trail start/end is inside victim polygon, synthesize
     // an intersection at the closest boundary edge.
-    fn add_if_needed(index: usize, trail: &[[f32; 2]], polygon: &[[f32; 2]], ptis: &mut Vec<PTI>) {
+    fn add_if_needed(index: usize, trail: &[[f32; 2]], polygon: &[[f32; 2]], ptis: &mut Vec<Pti>) {
         let point = trail[index];
         let check_idx = if index > 1 { index - 1 } else { index };
         if ptis.iter().any(|pti| pti.trail_index == check_idx) {
@@ -465,7 +467,7 @@ pub fn cut_trail_from_polygon(
         }
         if point_in_polygon(point[0], point[1], polygon) {
             let (poly_index, projected) = closest_edge_projection(point, polygon);
-            let pti = PTI {
+            let pti = Pti {
                 poly_index,
                 trail_index: check_idx,
                 intersection: projected,
@@ -491,7 +493,7 @@ pub fn cut_trail_from_polygon(
             ad.partial_cmp(&bd).unwrap_or(std::cmp::Ordering::Equal)
         })
     });
-    let mut deduped_ptis: Vec<PTI> = Vec::with_capacity(ptis.len());
+    let mut deduped_ptis: Vec<Pti> = Vec::with_capacity(ptis.len());
     for pti in ptis {
         let is_duplicate = deduped_ptis.last().is_some_and(|prev| {
             prev.trail_index == pti.trail_index
@@ -518,7 +520,7 @@ pub fn cut_trail_from_polygon(
         let out_pti = &ptis[i + 1];
 
         // Build trail segment between these two intersections
-        // A PTI at trail_index `t` lies on segment trail[t]..trail[t+1], so the
+        // A Pti at trail_index `t` lies on segment trail[t]..trail[t+1], so the
         // vertices strictly between the two intersections are
         // in.trail_index+1 ..= out.trail_index — inclusive of the last one,
         // which is the final vertex before the trail exits the polygon.
@@ -586,14 +588,14 @@ pub fn cut_trail_from_polygon(
     Some(result)
 }
 
-struct PTI {
+struct Pti {
     poly_index: usize,
     trail_index: usize,
     intersection: [f32; 2],
 }
 
 /// Find all intersection points between a trail (polyline) and a polygon.
-fn find_all_pti(trail: &[[f32; 2]], polygon: &[[f32; 2]]) -> Vec<PTI> {
+fn find_all_pti(trail: &[[f32; 2]], polygon: &[[f32; 2]]) -> Vec<Pti> {
     let mut ptis = Vec::new();
     if trail.len() < 2 || polygon.len() < 3 {
         return ptis;
@@ -609,7 +611,7 @@ fn find_all_pti(trail: &[[f32; 2]], polygon: &[[f32; 2]]) -> Vec<PTI> {
 
             if segments_intersect(t_start, t_end, p_start, p_end) {
                 if let Some(intersection) = line_intersection(t_start, t_end, p_start, p_end) {
-                    ptis.push(PTI {
+                    ptis.push(Pti {
                         poly_index: p,
                         trail_index: t,
                         intersection,

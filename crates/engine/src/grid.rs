@@ -150,6 +150,7 @@ impl Grid {
     }
 
     /// World position → grid cell (col, row). Returns None if out of bounds.
+    #[cfg(test)]
     pub fn world_to_cell(&self, x: f32, y: f32) -> Option<(u32, u32)> {
         let half = self.world_extent() * 0.5;
         let col = ((x + half) / self.cell_size).floor() as i32;
@@ -282,10 +283,8 @@ impl Grid {
                         if ni >= 0 && ni < s && j >= 0 && j < s {
                             cells.push((ni as u32, j as u32));
                         }
-                    } else if cj != j {
-                        if i >= 0 && i < s && cj >= 0 && cj < s {
-                            cells.push((i as u32, cj as u32));
-                        }
+                    } else if cj != j && i >= 0 && i < s && cj >= 0 && cj < s {
+                        cells.push((i as u32, cj as u32));
                     }
                 }
 
@@ -351,6 +350,7 @@ impl Grid {
     }
 
     /// Check if a cell contains trail segments belonging to a specific player.
+    #[cfg(test)]
     pub fn has_player_trail(&self, col: u32, row: u32, player_id: u8) -> bool {
         let key = (row * self.size + col) as usize;
         if key >= self.trail_index.len() {
@@ -361,13 +361,9 @@ impl Grid {
             .any(|&(pid, _)| pid == player_id)
     }
 
-    /// Check if a cell is owned by a specific player (zone cell).
-    pub fn cell_owner(&self, col: u32, row: u32) -> u8 {
-        self.cells[self.idx(col, row)]
-    }
-
     /// Total number of cell keys retained for cleanup across all players.
     /// Diagnostic only — see docs/PERF-WORKER.md.
+    #[cfg(test)]
     pub(crate) fn trail_cleanup_key_count(&self) -> usize {
         self.player_trail_cells.values().map(|v| v.len()).sum()
     }

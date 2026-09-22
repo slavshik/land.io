@@ -1,21 +1,11 @@
-/// Bot AI: 4-waypoint territorial expansion cycle with A* pathfinding,
-/// hunting (chase other players' trails), and evasion (escape to own zone).
-///
-/// Expansion cycle (when bot enters own zone):
-///   1. Exit point (random zone boundary vertex)
-///   2. Outside point 1 (wander distance away, NOT in own zone)
-///   3. Outside point 2 (wander distance from point 1, NOT in own zone)
-///   4. Re-enter point (random zone boundary vertex)
-///   A* path computed between each pair of keypoints, avoiding own trail cells.
-///
-/// Hunting (while outside zone, following path):
-///   Cast 3 rays: forward, left, right.
-///   If a ray intersects another player's trail → pathfind to intersection + offset.
-///   If a ray intersects own trail → recompute path to avoid it.
-///
-/// Evasion (when dying):
-///   Cast extended left/right rays against own zone boundary.
-///   Pathfind to nearest zone boundary intersection.
+//! Bot AI.
+//!
+//! Inside its zone a bot keeps going and leaves again (`steer_inside`).
+//! Outside it (`steer_outside`) it runs for the nearest point of home when
+//! clipped, dives in when a forward ray finds its own boundary, and otherwise
+//! drives straight and then turns at a constant rate until the arc carries it
+//! home. There is no pathfinding and no hunting — see docs/adr/0035, 0036,
+//! 0037 and 0038.
 
 use crate::geometry;
 
@@ -137,6 +127,10 @@ impl BotAI {
     ///    and take the capture rather than keep drawing.
     /// 3. **Otherwise** — straight until the trail is `ENCLOSE_AFTER` long,
     ///    then a constant-rate turn toward home until the arc closes.
+    // Eleven arguments is a real smell — the bot's view of the world wants to
+    // be one context struct. That is a change to the bot's interface, left for
+    // its own piece of work rather than folded into the warning cleanup.
+    #[allow(clippy::too_many_arguments)]
     pub fn steer_outside(
         &mut self,
         dt: f32,

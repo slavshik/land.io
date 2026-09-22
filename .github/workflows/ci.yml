@@ -10,6 +10,31 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
+  rust-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v6.0.2
+
+      - name: Install Rust (pinned by rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - name: Cache Rust artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-lint-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: rust-lint-${{ runner.os }}-
+
+      # Same command as the pre-commit hook: clippy with -D warnings, native
+      # (lib, tests, probes) and wasm32 (what ships).
+      - name: Clippy, warnings as errors
+        run: make lint-rust
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -19,10 +44,8 @@ jobs:
         with:
           lfs: true
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
+      - name: Install Rust (pinned by rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Cache Rust artifacts
         uses: actions/cache@v4

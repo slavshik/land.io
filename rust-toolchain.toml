@@ -1,0 +1,9 @@
+# Pinned so the warnings gate (`make lint-rust`, CI's rust-lint job and the
+# pre-commit hook) runs the same clippy everywhere. On a floating `stable`,
+# every Rust release can add lints and fail CI on a commit that changed
+# nothing. Bump deliberately, and fix whatever new lints the bump brings.
+[toolchain]
+channel = "1.98.1"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

@@ -1,6 +1,6 @@
-/// ECS Components for the game engine.
-/// Each component is a small, focused data struct.
-/// Entities are composed by attaching combinations of these components.
+//! ECS Components for the game engine.
+//! Each component is a small, focused data struct.
+//! Entities are composed by attaching combinations of these components.
 
 use serde::{Serialize, Deserialize};
 

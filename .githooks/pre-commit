@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Refuse a commit that would add Rust warnings. Enabled per clone by `make hooks`.
+#
+# Only runs when the commit touches Rust. It checks the working tree rather
+# than the staged snapshot, so with a partially staged file it can pass or fail
+# on changes that are not part of the commit; CI checks the real thing.
+set -euo pipefail
+
+if ! git diff --cached --name-only | grep -qE '^(crates/|Cargo\.(toml|lock)$)'; then
+    exit 0
+fi
+
+echo "pre-commit: checking Rust for warnings (make lint-rust)..."
+if ! make --no-print-directory lint-rust; then
+    echo
+    echo "pre-commit: Rust has warnings or errors — fix them before committing."
+    exit 1
+fi

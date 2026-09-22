@@ -18,7 +18,7 @@ fn env_usize(key: &str, default: usize) -> usize {
     std::env::var(key).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
-fn median(v: &mut Vec<f32>) -> f32 {
+fn median(v: &mut [f32]) -> f32 {
     if v.is_empty() {
         return 0.0;
     }

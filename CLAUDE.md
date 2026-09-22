@@ -54,11 +54,18 @@ cd web && npx vite
 
 # Build for production
 cd web && npx vite build
+
+# Rust lint gate: clippy, warnings are errors, native + wasm32
+make lint-rust
+
+# Once per clone: enable the pre-commit hook that runs the gate on Rust changes
+make hooks
 ```
 
 ## Conventions
 
 ### Rust
+- Zero warnings. `make lint-rust` (clippy, `-D warnings`) must pass; CI and the pre-commit hook enforce it. Fix warnings, don't `#[allow]` them — an allow needs a reason next to it. Toolchain is pinned in `rust-toolchain.toml`; bump it deliberately (see docs/adr/0044)
 - No `unwrap()` in game loop — use `Option`/`Result` properly
 - All public API via `wasm-bindgen` in `lib.rs` only (single entry point)
 - Internal modules use plain Rust (no wasm-bindgen annotations)
