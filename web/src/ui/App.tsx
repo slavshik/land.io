@@ -1,5 +1,6 @@
 import {Joystick} from "./joystick";
 import {DeathSkulls} from "./death-skulls";
+import {CapturePopups} from "./capture-popups";
 import {BugReportButton} from "./bug-report-button";
 
 export function App() {
@@ -7,6 +8,7 @@ export function App() {
         <>
             <Joystick />
             <DeathSkulls />
+            <CapturePopups />
             <BugReportButton />
         </>
     );

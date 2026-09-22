@@ -37,7 +37,8 @@ const TRAIL_SAMPLE_DIST: f32 = 0.3;
 const ROTATE_SPEED: f32 = 8.0;
 
 /// Per-player floats in the render buffer
-const PLAYER_STRIDE: usize = 7; // x, y, angle, alive, id, dying_progress, hunting
+/// x, y, angle, alive, id, dying_progress, hunting, zone_share, capture_share
+const PLAYER_STRIDE: usize = 9;
 
 /// Nanoseconds accumulated per tick phase. Native builds only.
 #[cfg(not(target_arch = "wasm32"))]
@@ -930,6 +931,13 @@ impl GameEngine {
         self.update_render_buffer();
     }
 
+    /// Area of the playing field, the denominator of every "share of the
+    /// map" figure.
+    pub fn field_area(&self) -> f32 {
+        let extent = self.grid.world_extent();
+        (extent * extent).max(f32::EPSILON)
+    }
+
     fn set_zone_dirty(&mut self, idx: usize) {
         if idx < self.zone_dirty_flags.len() {
             self.zone_dirty_flags[idx] = true;
@@ -973,7 +981,9 @@ impl GameEngine {
             self.set_zone_dirty(cursor);
         }
 
-        // Player data: [x, y, angle, alive, id, dying_progress, hunting]
+        // Player data: [x, y, angle, alive, id, dying_progress, hunting,
+        //               zone_share, capture_share]
+        let field_area = self.field_area();
         self.render_buf.players.clear();
         for &entity in &self.player_entities {
             let transform = self.world.get::<&Transform>(entity).unwrap();
@@ -992,6 +1002,16 @@ impl GameEngine {
             let hunting = self.world.get::<&BotAI>(entity)
                 .is_ok_and(|ai| ai.is_hunting());
             self.render_buf.players.push(if hunting { 1.0 } else { 0.0 });
+
+            // Share of the field this player holds, and what the capture on
+            // this tick added to it (0 on every other tick). The gain is
+            // cleared below, with the capture piece it belongs to.
+            let (share, gain) = self
+                .world
+                .get::<&Zone>(entity)
+                .map_or((0.0, 0.0), |z| (z.area / field_area, z.last_capture_gain / field_area));
+            self.render_buf.players.push(share);
+            self.render_buf.players.push(gain);
         }
 
         // Zone polygons for the groove pass, collected ONCE per tick.
@@ -1227,6 +1247,7 @@ impl GameEngine {
                     }
                     zone.last_capture.clear();
                 }
+                zone.last_capture_gain = 0.0;
             }
 
             if idx < self.zone_dirty_flags.len() && self.zone_dirty_flags[idx] {
@@ -1467,5 +1488,65 @@ mod dead_human_tests {
         assert!(zone.points.is_empty(), "a dead human must not regain a zone");
         let t = engine.world.get::<&Transform>(human).unwrap();
         assert_eq!((t.x, t.y), human_pos, "a dead human must not move");
+    }
+}
+
+#[cfg(test)]
+mod share_tests {
+    use super::*;
+
+    const ZONE_SHARE: usize = 7;
+    const CAPTURE_SHARE: usize = 8;
+
+    fn human(engine: &GameEngine, field: usize) -> f32 {
+        engine.render_buf.players[field]
+    }
+
+    /// Drive the human out of its spawn circle and around back into it, a
+    /// square loop that closes on its own zone.
+    fn drive_a_loop(engine: &mut GameEngine) -> Option<(f32, f32, f32)> {
+        let legs = [0.0, std::f32::consts::FRAC_PI_2, std::f32::consts::PI, -std::f32::consts::FRAC_PI_2];
+        engine.tick(1.0 / 60.0);
+        let mut before = human(engine, ZONE_SHARE);
+        for t in 0..600 {
+            let leg = (t / 60).min(legs.len() - 1);
+            engine.set_target_angle(legs[leg]);
+            engine.tick(1.0 / 60.0);
+            let gain = human(engine, CAPTURE_SHARE);
+            if gain > 0.0 {
+                return Some((before, gain, human(engine, ZONE_SHARE)));
+            }
+            before = human(engine, ZONE_SHARE);
+        }
+        None
+    }
+
+    #[test]
+    fn a_capture_reports_its_gain_for_one_tick_and_the_new_share() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let (before, gain, after) = drive_a_loop(&mut engine).expect("the loop never captured");
+
+        assert!(after > before, "a capture must grow the share: {before} -> {after}");
+        assert!(
+            (after - before - gain).abs() < 1e-4,
+            "the reported gain must be what the share grew by: {before} + {gain} != {after}"
+        );
+
+        let zone_area = engine.world.get::<&Zone>(engine.player_entities[0]).unwrap().area;
+        assert!((after - zone_area / engine.field_area()).abs() < 1e-6);
+
+        engine.tick(1.0 / 60.0);
+        assert_eq!(human(&engine, CAPTURE_SHARE), 0.0, "the gain is a one-tick signal");
+    }
+
+    #[test]
+    fn a_dead_player_holds_no_share() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.tick(1.0 / 60.0);
+        assert!(human(&engine, ZONE_SHARE) > 0.0);
+        let h = engine.player_entities[0];
+        engine.kill_entity(h, 0);
+        engine.tick(1.0 / 60.0);
+        assert_eq!(human(&engine, ZONE_SHARE), 0.0);
     }
 }

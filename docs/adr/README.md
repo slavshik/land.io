@@ -45,3 +45,4 @@
 * [43. The simulation keeps running while the human is dead](0043-the-simulation-keeps-running-while-the-human-is-dead.md)
 * [44. Rust builds are warning-free, enforced by clippy on a pinned toolchain](0044-rust-builds-are-warning-free-enforced-by-clippy-on-a-pinned-toolchain.md)
 * [45. The shipped WASM is optimized for size](0045-the-shipped-wasm-is-optimized-for-size.md)
+* [46. The captured share is computed in the engine and shown as a one-shot popup over the human](0046-the-captured-share-is-computed-in-the-engine-and-shown-as-a-one-shot-popup-over-the-human.md)

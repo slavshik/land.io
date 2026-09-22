@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { PLAYER_HEADER } from "../../src/frame-layout";
 
 /**
  * The worker used to skip `game.tick()` entirely while the human was dead, so
@@ -6,7 +7,7 @@ import { test, expect } from "@playwright/test";
  * wrapping `Worker` from the test side, so the game needs no hook for this.
  */
 
-const STRIDE = 15; // PLAYER_HEADER in src/frame-layout.ts
+const STRIDE = PLAYER_HEADER;
 const X = 1, Y = 2;
 
 test("bots keep moving while the human is dead", async ({ page }) => {

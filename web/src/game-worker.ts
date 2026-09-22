@@ -188,6 +188,8 @@ function doTick(dt: number) {
         headerBuf[h + P.hunting] = pData[off + 6];
         headerBuf[h + P.captureOffset] = captureOffset;
         headerBuf[h + P.captureLen] = captureLen;
+        headerBuf[h + P.zoneShare] = pData[off + 7];
+        headerBuf[h + P.captureShare] = pData[off + 8];
 
         if (tLen >= 4) trailOffset += tLen;
         if (zoneDirty && zLen >= 6) zoneOffset += zLen;

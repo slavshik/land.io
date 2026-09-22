@@ -1,5 +1,6 @@
 import type { GameParams } from "./url-params";
 import { P, PLAYER_HEADER } from "./frame-layout";
+import { emitCapture } from "./capture-events";
 
 export interface FrameState {
     ready: boolean;
@@ -109,6 +110,18 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                     if (cLen > 0 && msg.captures) {
                         const cOff = msg.headers[h + P.captureOffset];
                         frame.pendingCaptures.set(id, msg.captures.subarray(cOff, cOff + cLen));
+                    }
+
+                    // The human is always player 0. Its captures get a popup;
+                    // a bot's would only be noise.
+                    const gain = msg.headers[h + P.captureShare];
+                    if (i === 0 && gain > 0) {
+                        emitCapture(
+                            msg.headers[h + P.x],
+                            msg.headers[h + P.y],
+                            gain,
+                            msg.headers[h + P.zoneShare]
+                        );
                     }
                 }
             }

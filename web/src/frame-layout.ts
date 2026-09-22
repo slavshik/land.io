@@ -30,8 +30,12 @@ export const enum P {
     captureOffset = 13,
     /** Floats of capture-piece polygon: the ground a capture just won, sent on
      *  the one frame it happened and 0 otherwise. See `RenderBuffer`. */
-    captureLen = 14
+    captureLen = 14,
+    /** Fraction (0..1) of the field this player's zone covers. */
+    zoneShare = 15,
+    /** Fraction of the field the capture on this frame added; 0 otherwise. */
+    captureShare = 16
 }
 
 /** Floats per player in the header buffer. */
-export const PLAYER_HEADER = 15;
+export const PLAYER_HEADER = 17;

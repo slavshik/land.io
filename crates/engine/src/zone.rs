@@ -29,6 +29,10 @@ pub struct Zone {
     /// description of the board, not of what just happened on it.
     #[serde(skip)]
     pub last_capture: Vec<[f32; 2]>,
+    /// Area the last capture added, in world units². One-tick, like
+    /// `last_capture`, and read alongside it by the render buffer.
+    #[serde(skip)]
+    pub last_capture_gain: f32,
 }
 
 impl Zone {
@@ -39,6 +43,7 @@ impl Zone {
             owner,
             head: [0.0, 0.0],
             last_capture: Vec::new(),
+            last_capture_gain: 0.0,
         }
     }
 
@@ -74,9 +79,11 @@ impl Zone {
         if let Some(union) = geometry::union_polygon_and_trail_parts(&self.points, &trail_arr, head)
         {
             if union.zone.len() >= 3 {
+                let before = self.area;
                 self.points = union.zone;
                 self.area = geometry::polygon_area(&self.points);
                 self.last_capture = union.piece;
+                self.last_capture_gain = (self.area - before).max(0.0);
             }
         }
     }
