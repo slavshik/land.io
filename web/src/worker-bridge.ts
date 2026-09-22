@@ -118,10 +118,11 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                         frame.pendingCaptures.set(id, msg.captures.subarray(cOff, cOff + cLen));
                     }
 
-                    // The human is always player 0. Its captures get a popup;
-                    // a bot's would only be noise.
+                    // Only the local player's captures get a popup; anyone
+                    // else's would only be noise. Matched by id, not index: in
+                    // multiplayer the local player need not be player 0.
                     const gain = msg.headers[h + P.captureShare];
-                    if (i === 0 && gain > 0) {
+                    if (id === frame.localPlayerId && gain > 0) {
                         emitCapture(
                             msg.headers[h + P.x],
                             msg.headers[h + P.y],

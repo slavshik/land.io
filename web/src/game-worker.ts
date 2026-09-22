@@ -74,6 +74,10 @@ async function initialize(params: GameParams & { multiplayer?: boolean; botMode?
     if (params.field === "circle") game.set_field_circle(64);
 
     if (!isMultiplayer) {
+        // The engine starts empty (`GameEngine::new`); single-player is the
+        // human at index 0 plus bots, which is what `set_target_angle`,
+        // `is_alive` and `respawn` all address.
+        game.add_human_player();
         for (let i = 0; i < params.bots; i++) {
             game.add_bot();
         }

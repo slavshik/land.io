@@ -16,6 +16,9 @@ import {
     trailSyncSystem,
     zoneSyncSystem,
     deathDetectionSystem,
+    deathEffectsSystem,
+    deathFadeSystem,
+    zoneGrowthSystem,
     cubeRenderSystem,
     trailRenderSystem,
     zoneRenderSystem,
@@ -157,9 +160,14 @@ export async function startMultiplayerMode(
     // --- Render loop ---
     const timer = new THREE.Timer();
 
+    let lastTimestamp = 0;
     function loop(timestamp: number = 0) {
         requestAnimationFrame(loop);
         timer.update(timestamp);
+        // This frame's own elapsed time, for the visual animations that do not
+        // wait on a tick. Capped so a backgrounded tab cannot fling a burst.
+        const renderDt = lastTimestamp ? Math.min((timestamp - lastTimestamp) / 1000, 0.05) : 0;
+        lastTimestamp = timestamp;
 
         if (gamePaused.value) return;
 
@@ -186,12 +194,17 @@ export async function startMultiplayerMode(
         const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount, frame.localPlayerId, scene);
         wasmSyncSystem(frame.headers, frame.pCount, eidByIndex);
         trailSyncSystem(world, frame.headers, frame.pCount, eidByIndex, frame.trails, frame.grooves);
-        zoneSyncSystem(world, eidByIndex, frame.pendingZones, frame.headers, frame.pCount);
-        deathDetectionSystem(world);
+        zoneSyncSystem(world, eidByIndex, frame.pendingZones, frame.headers, frame.pCount, frame.pendingCaptures);
+        deathDetectionSystem(world, scene);
 
         cubeRenderSystem(world, scene);
         trailRenderSystem(world, scene);
         zoneRenderSystem(world, scene);
+        // Same order as single-player (main.ts): effects after the renderers
+        // have read this frame's state.
+        deathEffectsSystem(scene, renderDt);
+        deathFadeSystem(world, renderDt);
+        zoneGrowthSystem(world, renderDt);
 
         if (import.meta.env.DEV) fpsMeter?.measure("update");
 

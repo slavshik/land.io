@@ -241,6 +241,11 @@ impl GameEngine {
     }
 
     /// Clear the input buffer slot for a specific tick.
+    // Nothing calls this yet: the worker applies inputs JS-side and bypasses
+    // the ring buffer. Kept because the buffer is modulo INPUT_BUFFER_SIZE and
+    // never cleared otherwise, so replaying through it would read inputs from
+    // 128 ticks earlier; this is the half that stops that.
+    #[allow(dead_code)]
     pub fn clear_input_slot(&mut self, tick: u32) {
         let slot = (tick as usize) % INPUT_BUFFER_SIZE;
         self.input_buffer[slot].clear();
@@ -264,7 +269,7 @@ impl GameEngine {
         self.spawn_counter += 1;
         let idx = self.player_entities.len();
         let id = (idx + 1) as u8;
-        let (sx, sy) = self.grid.spawn_position(self.spawn_counter);
+        let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
         let player_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
 
         let entity = self.world.spawn((
@@ -1864,6 +1869,7 @@ mod dead_human_tests {
     #[test]
     fn bots_keep_playing_while_the_human_is_dead() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_human_player();
         for _ in 0..5 {
             engine.add_bot();
         }
@@ -1939,6 +1945,7 @@ mod share_tests {
     #[test]
     fn a_capture_reports_its_gain_for_one_tick_and_the_new_share() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_human_player();
         let (before, gain, after) = drive_a_loop(&mut engine).expect("the loop never captured");
 
         assert!(after > before, "a capture must grow the share: {before} -> {after}");
@@ -1957,6 +1964,7 @@ mod share_tests {
     #[test]
     fn a_dead_player_holds_no_share() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_human_player();
         engine.tick(1.0 / 60.0);
         assert!(human(&engine, ZONE_SHARE) > 0.0);
         let h = engine.player_entities[0];
@@ -1982,6 +1990,7 @@ mod field_tests {
     #[test]
     fn driving_into_the_edge_slides_along_it_instead_of_dying() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_human_player();
         let half = engine.grid.world_extent() * 0.5;
 
         // Mostly right, a little up: into the right wall at a shallow angle.
@@ -2010,6 +2019,7 @@ mod field_tests {
     #[test]
     fn a_circular_field_holds_every_player_and_zone_inside_it() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_human_player();
         for _ in 0..10 {
             engine.add_bot();
         }
@@ -2042,6 +2052,7 @@ mod field_tests {
     #[test]
     fn set_field_refuses_a_concave_or_oversized_outline_and_changes_nothing() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_human_player();
         let before = engine.field.points.clone();
         let notch = [-50.0, -50.0, 50.0, -50.0, 50.0, 50.0, 0.0, 0.0, -50.0, 50.0];
         assert!(!engine.set_field(&notch));
@@ -2053,6 +2064,7 @@ mod field_tests {
     #[test]
     fn set_field_respawns_everyone_inside_the_new_field() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_human_player();
         for _ in 0..8 {
             engine.add_bot();
         }

@@ -1,7 +1,7 @@
-/// Binary protocol for multiplayer message encoding/decoding.
-///
-/// Hot-path messages use compact binary format for minimal bandwidth.
-/// Control messages (join, leave) use JSON separately.
+//! Binary protocol for multiplayer message encoding/decoding.
+//!
+//! Hot-path messages use compact binary format for minimal bandwidth.
+//! Control messages (join, leave) use JSON separately.
 
 /// Opcodes for binary messages.
 pub const OP_INPUT: u8 = 0x01;
@@ -90,7 +90,7 @@ mod tests {
         let inputs = vec![
             PlayerInput { player_id: 1, angle: 0.5 },
             PlayerInput { player_id: 2, angle: -1.2 },
-            PlayerInput { player_id: 3, angle: 3.14 },
+            PlayerInput { player_id: 3, angle: 2.5 },
         ];
         let encoded = encode_inputs_broadcast(100, &inputs);
         let (tick, decoded) = decode_inputs_broadcast(&encoded).unwrap();
