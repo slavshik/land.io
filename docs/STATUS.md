@@ -1,5 +1,10 @@
 # Project Status
 
+## 2026-09-22 — Parallel worktrees
+
+- [x] Added setup/build/test targets, isolated browser test servers, and documented
+  per-worktree dependencies, outputs, and ports ([ADR 50](adr/0050-isolate-worktree-builds-and-test-servers.md)).
+
 ## 2026-09-22 — Agent-agnostic repository guidance
 
 - [x] Established `AGENTS.md` as the shared project guide; Claude Code and Copilot

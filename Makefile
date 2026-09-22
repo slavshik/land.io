@@ -2,13 +2,26 @@
 VITE_DIR := web
 include make/vite.mk
 
-.PHONY: wasm lint-rust hooks
+PW_PORT ?= 4173
+
+.PHONY: setup build test wasm lint-rust hooks
+
+# The local file: dependency must exist before Bun installs it.
+setup: wasm
+	cd web && bun install --frozen-lockfile
+
+build: wasm
+	cd web && bun run build
+
+test: build
+	cd web && PW_PORT="$(PW_PORT)" bun run test --project=chromium
 
 wasm:
 	cd crates/engine && PATH="$(HOME)/.cargo/bin:$(PATH)" wasm-pack build --target web --out-dir pkg
 
 # Project-specific prerequisites stay outside the portable Vite targets.
 dev tailscale: wasm
+preview: build
 
 # Rust must build without warnings. Both targets, because part of the engine is
 # `cfg(target_arch = "wasm32")`-specific: native covers the lib, tests and

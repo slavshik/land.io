@@ -11,3 +11,4 @@ package-lock.json
 .claude/
 .claude-flow/
 /web/test-results/
+/web/playwright-report/

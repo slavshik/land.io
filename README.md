@@ -26,8 +26,7 @@ Node.js/npm. Build the WASM package before installing the web dependencies.
 # Client, from the repository root
 rustup toolchain install
 cargo install wasm-pack --locked --version 0.15.0
-make wasm
-(cd web && bun install)
+make setup
 make dev
 
 # Optional server scaffold (requires Docker Compose)
@@ -64,7 +63,7 @@ port is only a starting point. Existing servers are left running.
 
 - Development: `make dev PORT=9000` (default 5173).
 - Tailscale: `make tailscale PORT=9000` (same fallback behavior).
-- Preview: build with `cd web && bun run build`, then `make preview`
+- Preview: `make preview` rebuilds WASM and the web bundle before serving it
   (default 4173, override with `PREVIEW_PORT=9000`).
 
 To reuse this in another project, copy `make/vite.mk`, remove the overlapping
@@ -83,6 +82,9 @@ The fragment requires an installed local Vite and uses `npx --no-install vite`;
 set `VITE` to override the runner. It explicitly disables strict port handling
 for these interactive commands, even if the Vite config enables it. Automated
 tests should retain a known URL rather than silently attach to a different port.
+
+For parallel branches, see [Working in Git worktrees](docs/WORKTREES.md) for
+dependency installation, separate build outputs, and dev/preview/test ports.
 
 ## Target Platforms
 

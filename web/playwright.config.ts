@@ -1,12 +1,14 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 
 const isCI = !!process.env.CI;
 
-// `reuseExistingServer` will happily adopt whatever is already listening on
-// this port — including a `vite dev` started from a different checkout or
-// worktree, in which case the suite silently tests someone else's code and
-// reports it as yours. Override the port to get an isolated server.
-const PORT = Number(process.env.PW_PORT ?? 5173);
+// Each run owns its preview server. A busy port must fail instead of testing
+// another worktree. Choose a distinct PW_PORT for concurrent runs.
+const PORT = Number(process.env.PW_PORT ?? 4173);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error("PW_PORT must be an integer between 1 and 65535");
+}
+const baseURL = `http://127.0.0.1:${PORT}`;
 
 // macOS uses Metal, Linux CI uses SwiftShader
 const glArgs =
@@ -21,9 +23,9 @@ export default defineConfig({
     workers: isCI ? 1 : undefined,
     reporter: isCI ? [["html", { open: "never" }], ["github"]] : "list",
     webServer: {
-        command: `npx vite preview --port ${PORT}`,
-        port: PORT,
-        reuseExistingServer: !isCI
+        command: `npx --no-install vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
+        url: baseURL,
+        reuseExistingServer: false
     },
     snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
     expect: {
@@ -32,7 +34,7 @@ export default defineConfig({
         }
     },
     use: {
-        baseURL: `http://localhost:${PORT}`,
+        baseURL,
         viewport: { width: 390, height: 844 }, // iPhone 14 Pro
         launchOptions: {
             args: [

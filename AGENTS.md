@@ -71,7 +71,7 @@ Docker Compose is only needed for server work. Put `~/.cargo/bin` on `PATH`.
 rustup toolchain install
 cargo install wasm-pack --locked --version 0.15.0
 make wasm
-(cd web && bun install)
+(cd web && bun install --frozen-lockfile)
 
 # Local development; make dev rebuilds WASM before starting Vite.
 make dev
@@ -96,12 +96,17 @@ make hooks
 | Server setup/build | `(cd server && bun install && bun run build)` |
 | Start local server services after building | `(cd server && docker compose up)` |
 
-Playwright serves `web/dist` through Vite preview: rebuild WASM for engine changes
-and build the web app before running browser tests. Local tests can reuse a
-server on the configured port; use an unused `PW_PORT`, e.g.
-`(cd web && PW_PORT=5187 bun run test --project=chromium)`, so another checkout's
-server is not tested by accident. Interactive Make targets may choose the next
-free port; use the URL Vite prints.
+`make setup` builds WASM and installs locked web dependencies. `make build`
+rebuilds WASM and the web bundle; `make preview` builds before serving it.
+`make test PW_PORT=5187` builds and runs the Chromium regressions. Direct
+Playwright commands require an up-to-date `web/dist`; they own a strict-port
+preview server and never reuse an existing one. Interactive Make targets may
+choose the next free port; use the URL Vite prints.
+
+For parallel work, follow [the worktree workflow](docs/WORKTREES.md). Keep
+dependencies, build outputs, and running servers local to each worktree. Never
+symlink another worktree's `node_modules` or WASM package, share a Cargo target
+directory, or stop another session's server to free a port.
 
 Run checks appropriate to the change: engine tests and `make lint-rust` for Rust;
 lint, build, and relevant Playwright regressions for web changes. For documentation
