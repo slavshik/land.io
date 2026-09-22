@@ -8,6 +8,7 @@
   tracked source and CI configuration; agent-specific local tooling is optional.
 - [x] Ignored local Claude Flow state without removing existing local tools.
 - [x] Added limits on commit scope, message length, and commit reporting.
+- [x] Agents now commit completed, validated tasks locally by default.
 - Decision: [ADR 49](adr/0049-use-agents-md-as-the-shared-agent-guide.md).
 
 The Phase 1 checklist below is historical and has not been reconciled with later

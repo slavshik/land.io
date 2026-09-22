@@ -19,6 +19,12 @@ framework is required to build, test, or contribute.
 
 ## Commit discipline
 
+- After completing a task and passing its relevant checks, create a local Git
+  commit before the final response unless the user asks to leave it uncommitted.
+  This is standing authorization; do not ask for commit confirmation each time.
+- Review the diff and stage only that task's changes. Preserve unrelated edits
+  and staged work; do not create empty commits or bypass failing checks/hooks.
+- Automatic commits do not authorize pushing or rewriting existing commits.
 - Keep each commit focused on one requested change. Avoid unrelated cleanup,
   broad documentation rewrites, and duplicate explanations across files.
 - Limit the subject to 50 characters, including any prefix. Use an imperative
