@@ -31,8 +31,16 @@ framework is required to build, test, or contribute.
 - Automatic commits do not authorize pushing or rewriting existing commits.
 - Keep each commit focused on one requested change. Avoid unrelated cleanup,
   broad documentation rewrites, and duplicate explanations across files.
-- Limit the subject to 50 characters, including any prefix. Use an imperative
-  verb, describe the concrete change, and omit the trailing period.
+- Use Conventional Commits with one gitmoji in the subject:
+  `type(scope): <gitmoji> <imperative summary>`. Omit `(scope)` when it adds no
+  useful context. Keep the type first and use an actual emoji, not a shortcode.
+- Choose a lowercase type: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`,
+  `build`, `ci`, `chore`, `style`, or `revert`. Match the gitmoji to the change,
+  for example `feat: ✨ add bot hunting`, `fix(web): 🐛 show autoplay rays`,
+  or `docs: 📝 clarify commit rules`. Add `!` before `:` for breaking changes.
+- Limit the entire subject to 50 characters, including type, scope, and emoji.
+  Start the summary with a lowercase imperative verb, describe the concrete
+  change, and omit the trailing period.
 - Use a subject only by default. Add a body only for non-obvious rationale,
   breaking changes, or required migration steps; limit it to three short lines,
   each at most 72 characters.

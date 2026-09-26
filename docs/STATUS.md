@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-27 — Commit format
+
+- [x] Required brief Conventional Commits with gitmoji in `AGENTS.md`, preserving the 50-character subject limit.
+
 ## 2026-09-27 — Autoplay debug rays
 
 - [x] R now includes player 1's rays in autoplay; verified mobile on/off visibility and manual-player exclusion, the web build, and four autoplay regressions. Web lint retains its five pre-existing errors.
