@@ -4,7 +4,7 @@ Date: 2026-09-14
 
 ## Status
 
-Accepted
+Superseded by [52. Restore territory-bound bot hunting](0052-restore-territory-bound-bot-hunting.md)
 
 ## Context
 

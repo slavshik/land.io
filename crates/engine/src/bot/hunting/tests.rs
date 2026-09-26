@@ -1,0 +1,307 @@
+use super::*;
+use crate::bot::BotAI;
+use crate::components::Steering;
+use crate::engine::GameEngine;
+use crate::zone::Zone;
+use std::f32::consts::FRAC_PI_2;
+
+const HOME: [[f32; 2]; 4] = [[-10.0, -10.0], [10.0, -10.0], [10.0, 10.0], [-10.0, 10.0]];
+
+fn fixture(live: bool) -> (GameEngine, Entity, Entity) {
+    let mut engine = GameEngine::new(30, 5.0);
+    let victim = engine.player_entities[0];
+    let id = engine.add_bot();
+    let hunter = engine.player_entities[1];
+    *engine.world.get::<&mut Transform>(hunter).unwrap() = Transform::new(0.0, 0.0);
+    *engine.world.get::<&mut Transform>(victim).unwrap() = Transform::new(4.0, 8.0);
+    engine
+        .world
+        .get::<&mut PlayerState>(victim)
+        .unwrap()
+        .outside_zone = true;
+    {
+        let mut home = engine.world.get::<&mut Zone>(hunter).unwrap();
+        home.points = HOME.to_vec();
+        home.head = [0.0, 0.0];
+        home.area = 400.0;
+        engine.grid.clear_owner(id);
+        home.update_grid_cells(&mut engine.grid);
+    }
+    {
+        let mut trail = engine.world.get::<&mut Trail>(victim).unwrap();
+        trail.start(4.0, -8.0);
+        if !live {
+            trail.add_point(4.0, 8.0);
+            engine
+                .grid
+                .register_trail_segment(1, 0, (4.0, -8.0), (4.0, 8.0));
+        }
+    }
+    (engine, hunter, victim)
+}
+
+fn steer(hunt: &mut Hunting, engine: &GameEngine, hunter: Entity, angle: f32) -> Option<f32> {
+    hunt.steer(
+        HuntView {
+            origin: [0.0, 0.0],
+            angle,
+            zone: &HOME,
+            field: &engine.field,
+        },
+        &engine.world,
+        hunter,
+        &engine.player_entities,
+    )
+}
+
+#[test]
+fn hunts_cross_committed_and_live_trails_and_credit_the_kill() {
+    for live in [false, true] {
+        let (mut engine, hunter, victim) = fixture(live);
+        let mut saw_hunt = false;
+        for _ in 0..70 {
+            engine.tick(1.0 / 60.0);
+            saw_hunt |= engine.world.get::<&BotAI>(hunter).unwrap().is_hunting();
+            assert!(engine.world.get::<&PlayerState>(hunter).unwrap().alive);
+            assert!(
+                !engine
+                    .world
+                    .get::<&PlayerState>(hunter)
+                    .unwrap()
+                    .outside_zone
+            );
+        }
+        assert!(saw_hunt);
+        assert!(
+            !engine.world.get::<&PlayerState>(victim).unwrap().alive,
+            "live={live}"
+        );
+        assert_eq!(
+            engine.world.get::<&PlayerState>(hunter).unwrap().kills,
+            vec![1]
+        );
+        assert!(!engine.world.get::<&BotAI>(hunter).unwrap().is_hunting());
+    }
+}
+
+#[test]
+fn moving_bots_turn_into_side_targets_and_resume_expansion() {
+    for angle in [-FRAC_PI_2, FRAC_PI_2] {
+        let (mut engine, hunter, victim) = fixture(false);
+        engine.world.get::<&mut Transform>(hunter).unwrap().angle = angle;
+        engine.world.get::<&mut Steering>(hunter).unwrap().moving = true;
+        let mut saw_hunt = false;
+        let mut resumed_expansion = false;
+        for _ in 0..300 {
+            engine.tick(1.0 / 60.0);
+            saw_hunt |= engine.world.get::<&BotAI>(hunter).unwrap().is_hunting();
+            resumed_expansion |= engine
+                .world
+                .get::<&PlayerState>(hunter)
+                .unwrap()
+                .outside_zone;
+            assert!(engine.world.get::<&PlayerState>(hunter).unwrap().alive);
+        }
+        assert!(saw_hunt && resumed_expansion);
+        assert!(!engine.world.get::<&PlayerState>(victim).unwrap().alive);
+        assert_eq!(
+            engine.world.get::<&PlayerState>(hunter).unwrap().kills,
+            vec![1]
+        );
+    }
+}
+
+#[test]
+fn thick_rays_detect_parallel_segments_caps_and_reject_distant_trails() {
+    let attack = |a, b| attack_point([0.0, 0.0], [1.0, 0.0], 5.0, a, b);
+    assert!(
+        attack([2.0, 0.4], [4.0, 0.4]).is_some(),
+        "parallel visible ribbon"
+    );
+    assert!(
+        attack([4.0, 0.3], [4.0, 2.0]).is_some(),
+        "rounded cap touches ray"
+    );
+    assert!(attack([2.0, 0.6], [4.0, 0.6]).is_none());
+    assert!(attack([5.6, -2.0], [5.6, 2.0]).is_none());
+    assert!(attack([-4.0, -2.0], [-4.0, 2.0]).is_none());
+    assert!(attack([2.0, 0.0], [2.0, 0.0]).is_none());
+    let (_, target) = attack([4.0, -2.0], [4.0, 2.0]).unwrap();
+    assert!(target[0] > 4.5, "aim through the trail, not at its edge");
+}
+
+#[test]
+fn hunts_cancel_on_capture_death_new_excursion_timeout_and_respawn() {
+    for reason in 0..5 {
+        let (engine, hunter, victim) = fixture(false);
+        let mut hunt = Hunting::default();
+        assert!(steer(&mut hunt, &engine, hunter, 0.0).is_some());
+        match reason {
+            0 => {
+                engine
+                    .world
+                    .get::<&mut PlayerState>(victim)
+                    .unwrap()
+                    .outside_zone = false
+            }
+            1 => engine.world.get::<&mut PlayerState>(victim).unwrap().alive = false,
+            2 => {
+                engine
+                    .world
+                    .get::<&mut PlayerState>(victim)
+                    .unwrap()
+                    .dying_timer = 0.3
+            }
+            3 => engine
+                .world
+                .get::<&mut Trail>(victim)
+                .unwrap()
+                .start(3.0, 0.0),
+            _ => hunt.tick(HUNT_SECONDS + 0.01),
+        }
+        assert!(steer(&mut hunt, &engine, hunter, 0.0).is_none());
+        assert!(!hunt.active());
+        assert!(hunt.cooldown > 0.0);
+        assert!(steer(&mut hunt, &engine, hunter, 0.0).is_none());
+    }
+    let (engine, hunter, _) = fixture(false);
+    let mut ai = BotAI::new(5);
+    steer(&mut ai.hunt, &engine, hunter, 0.0);
+    ai.reset_for_respawn();
+    assert!(!ai.is_hunting());
+}
+
+#[test]
+fn hunts_preserve_escape_enclosure_and_wall_priority() {
+    let (engine, hunter, _) = fixture(false);
+    let mut ai = BotAI::new(5);
+    steer(&mut ai.hunt, &engine, hunter, 0.0);
+    ai.steer_outside(
+        0.017,
+        12.0,
+        0.0,
+        0.0,
+        Some((10.0, 0.0)),
+        &HOME,
+        0.0,
+        0.0,
+        false,
+        &engine.field,
+    );
+    assert!(!ai.is_hunting());
+    ai.hunt.cooldown = 0.0;
+    steer(&mut ai.hunt, &engine, hunter, 0.0);
+    let heading = ai.steer_outside(
+        0.017,
+        12.0,
+        0.0,
+        0.0,
+        Some((10.0, 0.0)),
+        &HOME,
+        0.0,
+        0.0,
+        true,
+        &engine.field,
+    );
+    assert!(!ai.is_hunting());
+    assert!(ai.escaping);
+    assert!(heading.cos() < -0.99);
+    let small_field = Field::square(10.0);
+    assert!(ai
+        .hunt
+        .steer(
+            HuntView {
+                origin: [9.0, 0.0],
+                angle: 0.0,
+                zone: &HOME,
+                field: &small_field
+            },
+            &engine.world,
+            hunter,
+            &engine.player_entities
+        )
+        .is_none());
+}
+
+#[test]
+fn routes_stay_inside_home_including_concave_notches() {
+    assert!(!path_inside([0.0, 0.0], [11.0, 0.0], &HOME));
+    let notch = [
+        [0.0, 0.0],
+        [6.0, 0.0],
+        [6.0, 6.0],
+        [4.0, 6.0],
+        [4.0, 2.0],
+        [2.0, 2.0],
+        [2.0, 6.0],
+        [0.0, 6.0],
+    ];
+    assert!(geometry::point_in_polygon(5.0, 4.0, &notch));
+    assert!(!path_inside([1.0, 4.0], [5.0, 4.0], &notch));
+    assert!(path_inside([1.0, 1.0], [5.0, 1.0], &notch));
+}
+
+#[test]
+fn side_detection_ignores_own_trail_and_uses_cube_scale_at_any_grid_size() {
+    for cell_size in [2.5, 5.0, 10.0] {
+        let (mut engine, hunter, victim) = fixture(false);
+        engine.grid.cell_size = cell_size;
+        let mut hunt = Hunting::default();
+        assert!(steer(&mut hunt, &engine, hunter, FRAC_PI_2).is_some());
+        assert_eq!(hunt.target.as_ref().unwrap().owner, 1);
+        engine
+            .world
+            .get::<&mut PlayerState>(victim)
+            .unwrap()
+            .outside_zone = false;
+        engine
+            .world
+            .get::<&mut Trail>(hunter)
+            .unwrap()
+            .start(2.0, -2.0);
+        engine
+            .world
+            .get::<&mut Trail>(hunter)
+            .unwrap()
+            .add_point(2.0, 2.0);
+        engine
+            .world
+            .get::<&mut PlayerState>(hunter)
+            .unwrap()
+            .outside_zone = true;
+        let mut hunt = Hunting::default();
+        assert!(steer(&mut hunt, &engine, hunter, 0.0).is_none());
+    }
+}
+
+#[test]
+fn active_hunt_snapshot_replays_and_render_flag_is_live() {
+    let (mut engine, hunter, _) = fixture(false);
+    engine.tick(0.017);
+    let ai = engine.world.get::<&BotAI>(hunter).unwrap();
+    assert!(ai.is_hunting());
+    assert_eq!(engine.render_buf.players[engine.player_stride() + 6], 1.0);
+    let mut restored: BotAI = serde_json::from_str(&serde_json::to_string(&*ai).unwrap()).unwrap();
+    let mut original = (*ai).clone();
+    drop(ai);
+    for _ in 0..80 {
+        original.hunt.tick(0.017);
+        restored.hunt.tick(0.017);
+        assert_eq!(
+            steer(&mut original.hunt, &engine, hunter, 0.0),
+            steer(&mut restored.hunt, &engine, hunter, 0.0)
+        );
+    }
+    assert!(engine.world.get::<&Steering>(hunter).unwrap().moving);
+}
+
+#[test]
+fn snapshots_with_the_legacy_hunting_boolean_still_load() {
+    let ai: BotAI =
+        serde_json::from_str(r#"{"seed":17,"respawn_timer":-1.0,"escaping":false,"hunting":true}"#)
+            .unwrap();
+    assert!(
+        !ai.is_hunting(),
+        "obsolete hunts must not revive without a valid target"
+    );
+}

@@ -1,5 +1,10 @@
 # Project Status
 
+## 2026-09-27 — Bot hunting
+
+- [x] Restored short-range hunting inside the bot's own territory, with thick-trail detection, bounded pursuit, cancellation/cooldown, and legacy snapshot compatibility ([ADR 52](adr/0052-restore-territory-bound-bot-hunting.md)).
+- [x] Passed 282 Rust tests, native/WASM Clippy, WASM/web builds, and 30 Chromium regressions. The 510-second quality probe recorded 200 hunts; a separate 20-bot timing probe averaged 89 µs per tick.
+
 ## 2026-09-27 — Debug ray scale
 
 - [x] Sized debug rays at 5 cube widths forward and 6 sideways using the rendered cube size; verified mobile ray geometry, the web build, and five Chromium regressions. Web lint retains its five pre-existing errors.

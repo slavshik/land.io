@@ -6,6 +6,8 @@ Date: 2026-09-26
 
 Accepted
 
+Amended by [52. Restore territory-bound bot hunting](0052-restore-territory-bound-bot-hunting.md).
+
 Amends [35. Bots close loops by turning at a constant rate](0035-bots-close-loops-by-turning-at-a-constant-rate-not-by-following-a-waypoints.md)
 and [38. Each bot gets a boldness trait](0038-each-bot-gets-a-boldness-trait-because-one-set-of-constants-makes-one-bot.md).
 

@@ -2,6 +2,8 @@
 //! different reach and curvature each excursion. Safety decisions (banking a
 //! visible capture and escaping a clipped trail) still take priority.
 
+pub(crate) mod hunting;
+
 use crate::field::Field;
 use crate::geometry;
 use std::f32::consts::{PI, TAU};
@@ -52,6 +54,9 @@ pub struct BotAI {
     /// Currently running for home because its trail was clipped.
     pub escaping: bool,
 
+    #[serde(default)]
+    pub(crate) hunt: hunting::Hunting,
+
     // -- Enclosure --
     /// Which way this loop curls: +1 or -1. Random when home is behind us,
     /// otherwise biased by geometry toward the nearby side of home.
@@ -88,6 +93,7 @@ impl BotAI {
             respawn_timer: -1.0,
             boldness,
             escaping: false,
+            hunt: hunting::Hunting::default(),
             loop_turn: 1.0,
             loop_angle: 0.0,
             loop_armed: false,
@@ -106,15 +112,15 @@ impl BotAI {
         cheap_random(self.seed ^ channel.wrapping_mul(0x9E37_79B9), sequence)
     }
 
-    /// Nothing hunts any more — see docs/adr/0036. Kept because the render
-    /// buffer carries the flag; it is simply always false.
+    /// An active, bounded attack on a trail inside our own territory.
     pub fn is_hunting(&self) -> bool {
-        false
+        self.hunt.active()
     }
 
     /// Forget the current excursion — on respawn, or on re-entering the zone.
     pub fn reset_navigation(&mut self) {
         self.escaping = false;
+        self.hunt.cancel();
         self.loop_armed = false;
         self.inside_heading = None;
     }
@@ -126,6 +132,7 @@ impl BotAI {
     pub fn reset_for_respawn(&mut self) {
         self.reset_navigation();
         self.fresh_spawn = true;
+        self.hunt = hunting::Hunting::default();
     }
 
     // -----------------------------------------------------------------------
@@ -161,6 +168,7 @@ impl BotAI {
         is_dying: bool,
         field: &Field,
     ) -> f32 {
+        self.hunt.cancel();
         // 1. Dying — run for the nearest piece of home.
         if is_dying {
             self.escaping = true;

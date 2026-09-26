@@ -304,10 +304,6 @@ impl GameEngine {
     }
 
     fn tick_bots(&mut self, dt: f32) {
-
-        // Collect trail snapshots for all alive, outside-zone players (for ray hunting).
-        // Done once before the bot loop so each bot can check all other trails.
-
         // Collect bots that need respawning
         let mut to_respawn: Vec<(Entity, usize)> = Vec::new();
 
@@ -341,16 +337,18 @@ impl GameEngine {
             let is_dying = state.is_dying();
             drop(state);
 
-            let transform = self.world.get::<&Transform>(entity).unwrap();
+            let Ok(transform) = self.world.get::<&Transform>(entity) else {
+                continue;
+            };
             let x = transform.x;
             let y = transform.y;
             let angle = transform.angle;
             drop(transform);
 
-            let zone = self.world.get::<&Zone>(entity).unwrap();
+            let Ok(zone) = self.world.get::<&Zone>(entity) else {
+                continue;
+            };
             let (zone_cx, zone_cy) = bot::zone_centroid(&zone.points);
-            let zone_points = zone.points.clone();
-            drop(zone);
 
             // Where this excursion started, for deciding when the loop is
             // long enough to be worth closing.
@@ -364,8 +362,8 @@ impl GameEngine {
                 continue;
             };
 
-            // Seeded departures and varying enclosure curves; safety steering
-            // still takes priority. See `BotAI::steer_outside`.
+            ai.hunt.tick(dt);
+            // Finish exposed loops first. Only hunt while safely at home.
             let target_angle = if outside_zone {
                 ai.steer_outside(
                     dt,
@@ -373,23 +371,43 @@ impl GameEngine {
                     y,
                     angle,
                     trail_start,
-                    &zone_points,
+                    &zone.points,
                     zone_cx,
                     zone_cy,
                     is_dying,
                     &self.field,
                 )
             } else {
-                ai.steer_inside(x, y, angle, &self.field)
+                let departure = ai.steer_inside(x, y, angle, &self.field);
+                if is_dying {
+                    ai.hunt.cancel();
+                    departure
+                } else {
+                    ai.hunt.steer(
+                        bot::hunting::HuntView {
+                            origin: [x, y],
+                            angle,
+                            zone: &zone.points,
+                            field: &self.field,
+                        },
+                        &self.world,
+                        entity,
+                        &self.player_entities,
+                    ).unwrap_or(departure)
+                }
             };
             drop(ai);
+            drop(zone);
 
-            let mut steering = self.world.get::<&mut Steering>(entity).unwrap();
+            let Ok(mut steering) = self.world.get::<&mut Steering>(entity) else {
+                continue;
+            };
             steering.target_angle = target_angle;
             if !steering.moving {
                 steering.moving = true;
-                let mut transform = self.world.get::<&mut Transform>(entity).unwrap();
-                transform.angle = target_angle;
+                if let Ok(mut transform) = self.world.get::<&mut Transform>(entity) {
+                    transform.angle = target_angle;
+                }
             }
         }
 
@@ -399,8 +417,7 @@ impl GameEngine {
         }
     }
 
-    /// Collect trail snapshots for all alive players that are outside their zone.
-    /// Used by bot ray checks to detect other players' trails.
+    /// Respawn a bot with a fresh zone and navigation state.
     fn respawn_bot(&mut self, entity: Entity, idx: usize) {
         self.spawn_counter += 1;
         let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
@@ -1045,6 +1062,9 @@ impl GameEngine {
     }
 
     fn kill_entity(&mut self, entity: Entity, idx: usize) {
+        if let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) {
+            ai.hunt.cancel();
+        }
         let id = {
             let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
             state.alive = false;

@@ -9,6 +9,7 @@
 //!     -- --ignored --nocapture bot_quality_probe
 //! ```
 
+use crate::bot::BotAI;
 use crate::components::PlayerState;
 use crate::engine::{GameEngine, DEFAULT_CELL_SIZE, DEFAULT_GRID_SIZE};
 use crate::trail::Trail;
@@ -44,6 +45,9 @@ fn bot_quality_probe() {
     // Per-player running state, indexed by player id.
     let mut was_alive = vec![true; 256];
     let mut was_dying = vec![false; 256];
+    let mut was_hunting = vec![false; 256];
+    let mut hunts = 0usize;
+    let mut hunting_ticks = 0usize;
     let mut dying_episodes = 0usize;
     let mut clip_home_dist: Vec<f32> = Vec::new();
     let mut last_area = vec![0.0f32; 256];
@@ -73,6 +77,10 @@ fn bot_quality_probe() {
             let alive = state.alive;
             let dying = state.is_dying();
             drop(state);
+            let hunting = engine.world.get::<&BotAI>(entity).is_ok_and(|ai| ai.is_hunting());
+            hunts += usize::from(hunting && !was_hunting[id]);
+            hunting_ticks += usize::from(hunting);
+            was_hunting[id] = hunting;
 
             // A bot enters "dying" when someone clips its trail; reaching its
             // own zone before the timer runs out cancels it. The share that
@@ -184,6 +192,7 @@ fn bot_quality_probe() {
     }
     println!();
     println!("outcomes");
+    println!("  hunts: {hunts} ({:.2}% of bot time)", 100.0 * hunting_ticks as f32 / (ticks * bots.max(1)) as f32);
     println!("  deaths:   {deaths} ({:.2} per bot per minute)", deaths as f32 / bots.max(1) as f32 / minutes);
     println!("  captures: {captures} ({:.2} per bot per minute)", captures as f32 / bots.max(1) as f32 / minutes);
     println!("  area gained per capture: {:.1}", area_gained / captures.max(1) as f32);
