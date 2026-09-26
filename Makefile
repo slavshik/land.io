@@ -28,9 +28,13 @@ preview: build
 
 # ── HELP ─────────────────────────────────────────────────────────────
 
+# -h matters: MAKEFILE_LIST holds more than one file once make/vite.mk is
+# included, and without it grep prefixes every match with the file name, which
+# the field split below would then report as the target.
 help: ## Show available targets
-	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
-	  | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) \
+	  | sort \
+	  | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 # ── WASM ─────────────────────────────────────────────────────────────
 

@@ -11,12 +11,12 @@ VITE ?= npx --no-install vite
 # Let Vite bind the next available port atomically. Its startup output is the
 # source of truth for URLs: never advertise the requested port before binding.
 # Explicit false also overrides strictPort: true in a project's Vite config.
-dev:
+dev: ## Start Vite on all interfaces (PORT, default 5173)
 	@cd "$(VITE_DIR)" && $(VITE) --host 0.0.0.0 --port "$(PORT)" --strictPort false
 
-lan: dev
+lan: dev ## Alias for dev; reachable from other devices on the LAN
 
-tailscale:
+tailscale: ## Serve on this machine's Tailscale IPv4 address
 	@command -v "$(TAILSCALE)" >/dev/null 2>&1 || { echo "Tailscale CLI not found; set TAILSCALE=/path/to/cli" >&2; exit 1; }
 	@set -eu; \
 		tailnet_ip=$$("$(TAILSCALE)" ip -4); \
@@ -26,5 +26,5 @@ tailscale:
 		cd "$(VITE_DIR)"; \
 		exec $(VITE) --host "$$tailnet_ip" --port "$(PORT)" --strictPort false
 
-preview:
+preview: ## Serve the production build (PREVIEW_PORT, default 4173)
 	@cd "$(VITE_DIR)" && $(VITE) preview --host 0.0.0.0 --port "$(PREVIEW_PORT)" --strictPort false
