@@ -28,7 +28,7 @@ export function bindKeyboard(actions: KeyboardActions) {
 }
 
 /**
- * Bind DEV-only keyboard shortcuts (ray debug toggle).
+ * Bind debug-only keyboard shortcuts (ray debug toggle). Call behind `__DEBUG__`.
  */
 export function bindDevKeyboard(actions: { toggleRays: () => void }) {
     window.addEventListener("keydown", e => {

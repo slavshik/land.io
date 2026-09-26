@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-27 — Debug stripping and URL help
+
+- [x] Web debug code (FPS meter, ray debug, `?cells`) sits behind a Vite-defined `__DEBUG__` and is absent from production bundles unless `DEBUG_BUILD=1`; `?` opens a list of every URL parameter. Passed the web build and 31 Chromium regressions; web lint keeps its five pre-existing errors.
+
 ## 2026-09-27 — Commit format
 
 - [x] Required brief Conventional Commits with gitmoji in `AGENTS.md`, preserving the 50-character subject limit.

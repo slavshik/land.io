@@ -100,6 +100,7 @@ make hooks
 | Rust lint, native and WASM, warnings as errors | `make lint-rust` |
 | Web lint | `(cd web && bun run lint)` |
 | Web production build | `(cd web && bun run build)` |
+| Production build that keeps debug code | `(cd web && DEBUG_BUILD=1 bun run build)` |
 | Install browser for tests | `(cd web && npx playwright install chromium)` |
 | Browser regression suite (CI project) | `(cd web && bun run test --project=chromium)` |
 | One browser spec | `(cd web && bun run test tests/e2e/<name>.spec.ts --project=chromium)` |
@@ -146,6 +147,9 @@ diagnostic harnesses, not part of the Chromium regression gate.
   next to it. Change the pinned toolchain deliberately (ADR 44).
 - Preact is an HTML overlay. Keep UI updates event-driven or throttled; do not
   read WASM memory during component render or rerender UI every simulation tick.
+- Guard debug-only web code with the compile-time `__DEBUG__` constant
+  (`web/src/debug-flag.d.ts`) so production builds drop it. Document new URL
+  parameters in `URL_PARAMS` (`web/src/url-params.ts`); `?` lists them in-game.
 - Mobile first: target 60 fps on budget Android and <500 KB WASM + <200 KB JS.
   Validate rendering changes at mobile viewport sizes.
 

@@ -51,7 +51,7 @@ export class Renderer {
 
     /**
      * Debug overlay marking which grid cells a player owns. Off unless
-     * `?cells` — see the note where it is built.
+     * `?cells` in a debug build — see the note where it is built.
      */
     private readonly zoneGridMesh: THREE.InstancedMesh | null;
     private zoneGridDummy = new THREE.Object3D();
@@ -157,7 +157,7 @@ export class Renderer {
         // and zone polygons is an open bug and this is what shows it. Filled
         // rather than wireframe now: "which cells are owned" is the question it
         // answers, and an outline flush with the grid lines could not answer it.
-        if (showCellGrid) {
+        if (__DEBUG__ && showCellGrid) {
             const maxZoneCells = gridSize * gridSize;
             const zoneGridGeo = new THREE.PlaneGeometry(cellSize, cellSize);
             zoneGridGeo.rotateX(-Math.PI / 2);

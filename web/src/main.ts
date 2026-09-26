@@ -100,11 +100,11 @@ async function start() {
         reportBug: triggerBugReport
     });
 
-    // --- DEV-only: fps meter + ray debug ---
+    // --- Debug-only (`__DEBUG__`): fps meter + ray debug ---
     let fpsMeter: FpsMeterType | null = null;
     let devRayDebugSystem: ((world: GameWorld) => void) | null = null;
 
-    if (import.meta.env.DEV) {
+    if (__DEBUG__) {
         const { FpsMeter } = await import("./fps-meter");
         fpsMeter = new FpsMeter();
 
@@ -182,11 +182,11 @@ async function start() {
         // Render latest frame
         if (!frame.ready || !frame.headers) {
             renderer.render(followCam.camera);
-            if (import.meta.env.DEV) fpsMeter?.tick();
+            if (__DEBUG__) fpsMeter?.tick();
             return;
         }
 
-        if (import.meta.env.DEV) fpsMeter?.mark("update");
+        if (__DEBUG__) fpsMeter?.mark("update");
 
         // ── ECS pipeline ──────────────────────────────────────
         // Sync only on a genuinely new simulation state. Re-running it on a
@@ -196,7 +196,7 @@ async function start() {
             appliedSeq = frame.seq;
             // Sampled here rather than every rAF: on a repeat frame the worker
             // did no new work, and counting it again would dilute the average.
-            if (import.meta.env.DEV) fpsMeter?.sampleWasm(frame.tickMs, frame.bytes);
+            if (__DEBUG__) fpsMeter?.sampleWasm(frame.tickMs, frame.bytes);
             const eidByIndex = entitySyncSystem(world, frame.headers, frame.pCount);
             wasmSyncSystem(frame.headers, frame.pCount, eidByIndex);
             trailSyncSystem(
@@ -238,11 +238,11 @@ async function start() {
         deathFadeSystem(world, renderDt);
         zoneGrowthSystem(world, renderDt);
 
-        if (import.meta.env.DEV && devRayDebugSystem) {
+        if (__DEBUG__ && devRayDebugSystem) {
             devRayDebugSystem(world);
         }
 
-        if (import.meta.env.DEV) fpsMeter?.measure("update");
+        if (__DEBUG__) fpsMeter?.measure("update");
 
         if (frame.pendingGridData) {
             renderer.updateZoneGrid(frame.pendingGridData);
@@ -255,10 +255,10 @@ async function start() {
             followCam.update(camVec);
         }
 
-        if (import.meta.env.DEV) fpsMeter?.mark("render");
+        if (__DEBUG__) fpsMeter?.mark("render");
         renderer.render(followCam.camera);
-        if (import.meta.env.DEV) fpsMeter?.measure("render");
-        if (import.meta.env.DEV) fpsMeter?.tick();
+        if (__DEBUG__) fpsMeter?.measure("render");
+        if (__DEBUG__) fpsMeter?.tick();
 
         // Lightweight FPS tracking for bug reports
         fpsFrames++;

@@ -15,6 +15,64 @@ export interface GameParams {
     field?: "circle";
 }
 
+export interface UrlParamDoc {
+    /** How to write it, e.g. `bots=N` or a bare flag. */
+    usage: string;
+    /** The query key, to tell whether the current URL sets it. */
+    key: string;
+    description: string;
+}
+
+/**
+ * Every URL parameter `parseGameParams` understands, for the `?` help popup.
+ * Keep in step with the parser below. Debug-only entries are listed only in
+ * debug builds, because a production build ignores them.
+ */
+export const URL_PARAMS: readonly UrlParamDoc[] = [
+    { usage: "bots=N", key: "bots", description: "Number of bots, 0–50. Default 10." },
+    {
+        usage: "gridSize=N",
+        key: "gridSize",
+        description: "World size in grid cells per side, 10–200. Default: the engine's."
+    },
+    {
+        usage: "cellSize=N",
+        key: "cellSize",
+        description: "Grid cell size in world units, 1–20. Default: the engine's."
+    },
+    { usage: "field=circle", key: "field", description: "Play on a round field instead of the square one." },
+    {
+        usage: "weave",
+        key: "weave",
+        description: "Weave overlapping trails into a two-colour checker instead of letting one win."
+    },
+    {
+        usage: "autoplay",
+        key: "autoplay",
+        description: "Bot AI steers and respawns your player; the joystick is hidden."
+    },
+    {
+        usage: "snapshot",
+        key: "snapshot",
+        description: "Skip the simulation and wait for a snapshot passed to window.__loadSnapshot(). Used by render tests."
+    },
+    {
+        usage: "preserveBuffer",
+        key: "preserveBuffer",
+        description: "Keep the WebGL drawing buffer so screenshots can read pixels. Used by tests."
+    },
+    ...(__DEBUG__
+        ? [
+              {
+                  usage: "cells",
+                  key: "cells",
+                  description:
+                      "Debug: shade every grid cell the grid says is owned, to show where it disagrees with the zone polygons."
+              }
+          ]
+        : [])
+];
+
 const DEFAULTS: GameParams = {
     bots: 10,
     gridSize: undefined,
@@ -31,7 +89,7 @@ export function parseGameParams(): GameParams {
         autoplay: search.has("autoplay"),
         snapshotMode: search.has("snapshot"),
         weave: search.has("weave"),
-        cells: search.has("cells"),
+        cells: __DEBUG__ && search.has("cells"),
         field: search.get("field") === "circle" ? "circle" : undefined
     };
 }

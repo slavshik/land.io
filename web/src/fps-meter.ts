@@ -1,7 +1,7 @@
 /**
  * Lightweight FPS meter for dev mode.
  * Shows FPS, frame time (ms), and a mini graph.
- * Auto-removed from prod builds via import.meta.env.DEV guard.
+ * Stripped from prod builds: only imported behind `__DEBUG__`.
  */
 export class FpsMeter {
     private el: HTMLDivElement;

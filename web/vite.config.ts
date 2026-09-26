@@ -26,11 +26,23 @@ import { coiHeaders } from "./scripts/coi.mjs";
  */
 const headers = coiHeaders(process.env.COI);
 
-export default defineConfig({
+/**
+ * Debug code switch — see `src/debug-flag.d.ts`. On in dev, off in a
+ * production build unless `DEBUG_BUILD=1`:
+ *
+ *     DEBUG_BUILD=1 bun run build    # production bundle that keeps debug tools
+ */
+const debug = (mode: string) => mode !== "production" || process.env.DEBUG_BUILD === "1";
+
+export default defineConfig(({ mode }) => ({
   // Relative, so the build works under any path. It is served from
   // slavshik.me/games/theiogame/, but `vite preview` (and the Playwright
   // suite that runs on it) still serves from the root.
   base: "./",
+  // Applies to the worker bundle too.
+  define: {
+    __DEBUG__: JSON.stringify(debug(mode)),
+  },
   plugins: [wasm(), topLevelAwait()],
   resolve: {
     alias: {
@@ -57,4 +69,4 @@ export default defineConfig({
     format: "es",
     plugins: () => [wasm(), topLevelAwait()],
   },
-});
+}));
