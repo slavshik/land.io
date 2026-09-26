@@ -18,7 +18,8 @@ framework is required to build, test, or contribute.
   implementation and accepted, non-superseded ADRs before relying on them.
 - Use the repository's CLI commands below, regardless of which agent runs them.
 - Update this guide when workflows change and `docs/STATUS.md` when completing
-  work or encountering blockers. Record significant decisions in an ADR.
+  work or encountering blockers. Record decisions in an ADR, not in STATUS
+  (see [Decision records](#decision-records)).
 - Report what changed, which checks ran, and any checks that could not run.
 
 ## Commit discipline
@@ -26,6 +27,9 @@ framework is required to build, test, or contribute.
 - After completing a task and passing its relevant checks, create a local Git
   commit before the final response unless the user asks to leave it uncommitted.
   This is standing authorization; do not ask for commit confirmation each time.
+- Before committing, check the diff against the ADR triggers in
+  [Decision records](#decision-records); if any applies, the ADR and its index
+  entry go in the same commit.
 - Review the diff and stage only that task's changes. Preserve unrelated edits
   and staged work; do not create empty commits or bypass failing checks/hooks.
 - Automatic commits do not authorize pushing or rewriting existing commits.
@@ -148,8 +152,8 @@ diagnostic harnesses, not part of the Chromium regression gate.
 - Preact is an HTML overlay. Keep UI updates event-driven or throttled; do not
   read WASM memory during component render or rerender UI every simulation tick.
 - Guard debug-only web code with the compile-time `__DEBUG__` constant
-  (`web/src/debug-flag.d.ts`) so production builds drop it. Document new URL
-  parameters in `URL_PARAMS` (`web/src/url-params.ts`); `?` lists them in-game.
+  (`web/src/debug-flag.d.ts`) so production builds drop it (ADR 53). Document
+  new URL parameters in `URL_PARAMS` (`web/src/url-params.ts`); `?` lists them.
 - Mobile first: target 60 fps on budget Android and <500 KB WASM + <200 KB JS.
   Validate rendering changes at mobile viewport sizes.
 
@@ -197,6 +201,22 @@ adr new -s 0015-hold "Title"
 adr new -l "0016-hold:Amends:Amended by" "Title"
 adr generate toc > docs/adr/README.md
 ```
+
+Write the ADR in the same commit as the change. An ADR is required, not
+optional, when a change does any of the following:
+
+- adds or changes a build flag, environment variable, or bundler/tool setting;
+- introduces a convention other agents must follow, including any new bullet
+  in Implementation conventions or Gameplay invariants;
+- changes what ships to production or how it is built, tested, or deployed;
+- changes gameplay rules, balance, bot behavior, or the sim/render contract;
+- reverses, amends, or works around an accepted ADR;
+- chooses between alternatives someone could reasonably revisit.
+
+STATUS is a log of what was done and which checks ran: one short entry per
+task that links the ADR. It never holds the rationale, alternatives, or
+trade-offs; those belong in the ADR. If a STATUS entry needs "because", the
+change needs an ADR. Only routine wording and agent-rule tweaks are exempt.
 
 Use filename prefixes, never bare numbers, for relationship targets: `-s 15`
 can match an unrelated filename containing `15`. Preserve accepted records;

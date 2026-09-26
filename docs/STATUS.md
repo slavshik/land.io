@@ -2,7 +2,7 @@
 
 ## 2026-09-27 — Debug stripping and URL help
 
-- [x] Web debug code (FPS meter, ray debug, `?cells`) sits behind a Vite-defined `__DEBUG__` and is absent from production bundles unless `DEBUG_BUILD=1`; `?` opens a list of every URL parameter. Passed the web build and 31 Chromium regressions; web lint keeps its five pre-existing errors.
+- [x] Stripped web debug code from production builds and added a `?` URL-parameter overlay ([ADR 53](adr/0053-strip-web-debug-code-with-a-compile-time-flag.md)); passed the web build and 31 Chromium regressions. Web lint keeps its five pre-existing errors.
 
 ## 2026-09-27 — Commit format
 

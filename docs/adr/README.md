@@ -52,3 +52,4 @@
 * [50. Isolate worktree builds and test servers](0050-isolate-worktree-builds-and-test-servers.md)
 * [51. Vary bot departures and enclosure curves](0051-vary-bot-departures-and-enclosure-curves.md)
 * [52. Restore territory-bound bot hunting](0052-restore-territory-bound-bot-hunting.md)
+* [53. Strip web debug code with a compile-time flag](0053-strip-web-debug-code-with-a-compile-time-flag.md)
