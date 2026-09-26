@@ -170,8 +170,9 @@ fn path_inside(a: [f32; 2], b: [f32; 2], zone: &[[f32; 2]]) -> bool {
             .any(|(&p, &q)| geometry::segments_intersect(a, b, p, q))
 }
 
-/// Ray against a round-ended trail of cube width. Aim beyond its centreline,
-/// not at the visible edge: steering must actually cross the owner's trail.
+/// Cast a finite ray against a trail segment in simulation x/y only. Rendering
+/// height and ribbon width do not participate. Continue past the intersection
+/// along the ray so the target lies beyond the trail crossing.
 fn attack_point(
     origin: [f32; 2],
     direction: [f32; 2],
@@ -179,69 +180,47 @@ fn attack_point(
     a: [f32; 2],
     b: [f32; 2],
 ) -> Option<(f32, [f32; 2])> {
-    // Most opponents are far away. Reject their segment before any square
-    // roots or capsule math, without allocating a grid traversal per ray.
-    let reach = range + PLAYER_RADIUS;
-    if origin[0] < a[0].min(b[0]) - reach
-        || origin[0] > a[0].max(b[0]) + reach
-        || origin[1] < a[1].min(b[1]) - reach
-        || origin[1] > a[1].max(b[1]) + reach
+    // Cheap rejection for distant segments; no per-ray grid allocations.
+    if origin[0] < a[0].min(b[0]) - range
+        || origin[0] > a[0].max(b[0]) + range
+        || origin[1] < a[1].min(b[1]) - range
+        || origin[1] > a[1].max(b[1]) + range
+        || distance_sq(a, b) < 1e-10
     {
         return None;
     }
-    let length = distance_sq(a, b).sqrt();
-    if length < 1e-5 {
+    let segment = [b[0] - a[0], b[1] - a[1]];
+    let offset = [a[0] - origin[0], a[1] - origin[1]];
+    let cross = |p: [f32; 2], q: [f32; 2]| p[0] * q[1] - p[1] * q[0];
+    let denominator = cross(direction, segment);
+    let distance = if denominator.abs() < 1e-6 {
+        // Parallel rays only hit when they lie on the trail. Select the
+        // nearest overlap, independent of the segment's waypoint order.
+        if cross(offset, direction).abs() > 1e-6 {
+            return None;
+        }
+        let first = offset[0] * direction[0] + offset[1] * direction[1];
+        let last = (b[0] - origin[0]) * direction[0] + (b[1] - origin[1]) * direction[1];
+        if first.max(last) < 0.0 {
+            return None;
+        }
+        first.min(last).max(0.0)
+    } else {
+        let along_trail = cross(offset, direction) / denominator;
+        if !(0.0..=1.0).contains(&along_trail) {
+            return None;
+        }
+        cross(offset, segment) / denominator
+    };
+    // A hit at our feet has already been reached; do not acquire it again.
+    if distance <= 1e-5 || distance > range {
         return None;
     }
-    let tangent = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    let normal = [-tangent[1], tangent[0]];
-    let relative = [origin[0] - a[0], origin[1] - a[1]];
-    let dot = |p: [f32; 2], q: [f32; 2]| p[0] * q[0] + p[1] * q[1];
-    let local = [dot(relative, tangent), dot(relative, normal)];
-    let velocity = [dot(direction, tangent), dot(direction, normal)];
-    let mut entry = 0.0f32;
-    let mut exit = range;
-    for (position, speed, low, high) in [
-        (local[0], velocity[0], 0.0, length),
-        (local[1], velocity[1], -PLAYER_RADIUS, PLAYER_RADIUS),
-    ] {
-        if speed.abs() < 1e-6 {
-            if position < low || position > high {
-                exit = -1.0;
-            }
-        } else {
-            let first = (low - position) / speed;
-            let last = (high - position) / speed;
-            entry = entry.max(first.min(last));
-            exit = exit.min(first.max(last));
-        }
-    }
-    let mut hit = if entry <= exit { Some(entry) } else { None };
-    for center in [a, b] {
-        let to = [center[0] - origin[0], center[1] - origin[1]];
-        let along = dot(to, direction);
-        let discriminant = PLAYER_RADIUS.powi(2) - (dot(to, to) - along * along);
-        if discriminant < 0.0 {
-            continue;
-        }
-        let root = discriminant.sqrt();
-        let near = (along - root).max(0.0);
-        if along + root >= 0.0 && near <= range && hit.is_none_or(|old| near < old) {
-            hit = Some(near);
-        }
-    }
-    let hit = hit?;
-    let along = (local[0] + velocity[0] * hit).clamp(0.0, length);
-    // Do not cross exactly at an endpoint, where a turn could miss. Choose an
-    // interior point and cross by one cube width, also for parallel ray hits.
-    let inset = PLAYER_RADIUS.min(length * 0.5);
-    let along = along.clamp(inset, length - inset);
-    let side = if local[1] >= 0.0 { -1.0 } else { 1.0 };
     Some((
-        hit,
+        distance,
         [
-            a[0] + tangent[0] * along + normal[0] * side * CUBE_SIZE,
-            a[1] + tangent[1] * along + normal[1] * side * CUBE_SIZE,
+            origin[0] + direction[0] * (distance + CUBE_SIZE),
+            origin[1] + direction[1] * (distance + CUBE_SIZE),
         ],
     ))
 }

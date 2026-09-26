@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-27 — 2D hunting raycasts
+
+- [x] Switched hunting to exact x/y ray–trail crossings ([ADR 54](adr/0054-use-2d-ray-trail-crossings-for-hunting.md)); passed 283 Rust tests, native/WASM Clippy, WASM/web builds, five Chromium regressions, and the 510-second bot quality probe.
+
 ## 2026-09-27 — Debug stripping and URL help
 
 - [x] Stripped web debug code from production builds and added a `?` URL-parameter overlay ([ADR 53](adr/0053-strip-web-debug-code-with-a-compile-time-flag.md)); passed the web build and 31 Chromium regressions. Web lint keeps its five pre-existing errors.

@@ -6,6 +6,8 @@ Date: 2026-09-27
 
 Accepted
 
+Amended by [54. Use 2D ray-trail crossings for hunting](0054-use-2d-ray-trail-crossings-for-hunting.md).
+
 Supersedes [36. Hunting is off](0036-hunting-is-off-because-it-was-the-single-biggest-thing-killing-bots.md).
 
 Amends [51. Vary bot departures and enclosure curves](0051-vary-bot-departures-and-enclosure-curves.md).

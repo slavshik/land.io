@@ -162,7 +162,8 @@ diagnostic harnesses, not part of the Chromium regression gate.
 - Territory is polygon-first: closing a trail unions it into the zone boundary,
   cuts affected enemy zones, and synchronizes grid ownership. Do not restore the
   superseded flood-fill capture model.
-- Trails have width; collisions and bot raycasts must account for thick segments.
+- Trails have width; collision checks must account for thick segments. Bot hunting
+  raycasts use exact 2D x/y ray–trail centreline intersections (ADR 54).
   Preserve collinear waypoint optimization and per-cell trail ranges.
 - Movement/body resolution precedes trail and zone checks. Players are equal-mass
   solid discs that push each other; the convex field boundary is a sliding wall.

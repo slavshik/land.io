@@ -112,22 +112,56 @@ fn moving_bots_turn_into_side_targets_and_resume_expansion() {
 }
 
 #[test]
-fn thick_rays_detect_parallel_segments_caps_and_reject_distant_trails() {
+fn rays_require_an_actual_xy_trail_intersection() {
     let attack = |a, b| attack_point([0.0, 0.0], [1.0, 0.0], 5.0, a, b);
     assert!(
-        attack([2.0, 0.4], [4.0, 0.4]).is_some(),
-        "parallel visible ribbon"
+        attack([2.0, 0.4], [4.0, 0.4]).is_none(),
+        "nearby parallel ribbon is not a crossing"
     );
     assert!(
-        attack([4.0, 0.3], [4.0, 2.0]).is_some(),
-        "rounded cap touches ray"
+        attack([4.0, 0.3], [4.0, 2.0]).is_none(),
+        "nearby cap is not a crossing"
     );
-    assert!(attack([2.0, 0.6], [4.0, 0.6]).is_none());
-    assert!(attack([5.6, -2.0], [5.6, 2.0]).is_none());
-    assert!(attack([-4.0, -2.0], [-4.0, 2.0]).is_none());
-    assert!(attack([2.0, 0.0], [2.0, 0.0]).is_none());
-    let (_, target) = attack([4.0, -2.0], [4.0, 2.0]).unwrap();
-    assert!(target[0] > 4.5, "aim through the trail, not at its edge");
+    assert!(
+        attack([5.1, -2.0], [5.1, 2.0]).is_none(),
+        "centreline is beyond the ray"
+    );
+    assert!(
+        attack([-4.0, -2.0], [-4.0, 2.0]).is_none(),
+        "behind the ray origin"
+    );
+    assert!(attack([2.0, 0.0], [2.0, 0.0]).is_none(), "no trail segment");
+    assert!(
+        attack([0.0, -2.0], [0.0, 2.0]).is_none(),
+        "do not reacquire a hit at our feet"
+    );
+    assert_eq!(attack([4.0, -2.0], [4.0, 2.0]), Some((4.0, [5.0, 0.0])));
+    assert_eq!(attack([4.0, 2.0], [4.0, -2.0]), Some((4.0, [5.0, 0.0])));
+    assert_eq!(
+        attack([5.0, 0.0], [5.0, 2.0]),
+        Some((5.0, [6.0, 0.0])),
+        "endpoint hit at maximum range"
+    );
+    assert_eq!(attack([2.0, 0.0], [8.0, 0.0]), Some((2.0, [3.0, 0.0])));
+    assert_eq!(attack([8.0, 0.0], [2.0, 0.0]), Some((2.0, [3.0, 0.0])));
+    let diagonal = attack_point([1.0, 2.0], [0.6, 0.8], 5.0, [1.0, 6.0], [7.0, 6.0]).unwrap();
+    assert!((diagonal.0 - 5.0).abs() < 1e-5);
+    assert!(distance_sq(diagonal.1, [4.6, 6.8]) < 1e-10);
+}
+
+#[test]
+fn nearest_ray_crossing_wins_regardless_of_trail_order() {
+    let (engine, hunter, victim) = fixture(false);
+    {
+        let mut trail = engine.world.get::<&mut Trail>(victim).unwrap();
+        trail.start(4.0, -8.0);
+        trail.add_point(4.0, 8.0);
+        trail.add_point(2.0, 8.0);
+        trail.add_point(2.0, -8.0);
+    }
+    let mut hunt = Hunting::default();
+    assert!(steer(&mut hunt, &engine, hunter, 0.0).is_some());
+    assert_eq!(hunt.target.unwrap().point, [3.0, 0.0]);
 }
 
 #[test]

@@ -53,3 +53,4 @@
 * [51. Vary bot departures and enclosure curves](0051-vary-bot-departures-and-enclosure-curves.md)
 * [52. Restore territory-bound bot hunting](0052-restore-territory-bound-bot-hunting.md)
 * [53. Strip web debug code with a compile-time flag](0053-strip-web-debug-code-with-a-compile-time-flag.md)
+* [54. Use 2D ray-trail crossings for hunting](0054-use-2d-ray-trail-crossings-for-hunting.md)
