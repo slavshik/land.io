@@ -1,5 +1,10 @@
 # Project Status
 
+## 2026-09-26 — Bot expansion variety
+
+- [x] Randomized departures, reach, handedness, evolving curvature, bounded return/wall anticipation, and respawn timing; reset stale navigation on respawn ([ADR 51](adr/0051-vary-bot-departures-and-enclosure-curves.md)).
+- [x] Validated 264 Rust tests, native/WASM Clippy, the optimized WASM build, and a before/after 510-second bot simulation; 32 isolated seeds all completed captures.
+
 ## 2026-09-22 — Parallel worktrees
 
 - [x] Standardized task worktrees on ignored `.worktrees/` paths with explicit agent assignments.

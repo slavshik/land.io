@@ -1,47 +1,42 @@
-//! Bot AI.
-//!
-//! Inside its zone a bot keeps going and leaves again (`steer_inside`).
-//! Outside it (`steer_outside`) it runs for the nearest point of home when
-//! clipped, dives in when a forward ray finds its own boundary, and otherwise
-//! drives straight and then turns at a constant rate until the arc carries it
-//! home. There is no pathfinding and no hunting — see docs/adr/0035, 0036,
-//! 0037 and 0038.
+//! Seeded bot steering: choose a departure, drive out, then curl home with a
+//! different reach and curvature each excursion. Safety decisions (banking a
+//! visible capture and escaping a clipped trail) still take priority.
 
 use crate::field::Field;
 use crate::geometry;
+use std::f32::consts::{PI, TAU};
 
-// -- Enclosure: how a bot actually carves territory --
-//
-// Ported from the legacy `LandioBotMovementComponent`, which is the bot whose
-// behaviour this game shipped with. It has no pathfinding at all. Outside its
-// zone it drives straight until its trail is longer than a zone radius, then
-// turns at a *constant rate* until the arc carries it back into its own
-// territory. That single rule is what produces compact petal-shaped captures
-// and short trails; the random-waypoint wander it replaced left bots outside
-// their zone 83.9% of the time, dying every nine seconds and holding exactly
-// their spawn circle after eight minutes of play.
-//
-// Every bot used to carve the identical loop, because both numbers below were
-// one global constant each — a field of bots drawing the same keyhole over and
-// over. They are now per-bot, spread across one `boldness` trait drawn from the
-// bot's seed, so a timid bot nibbles tight little bites close to home and a
-// bold one sweeps out wide. The midpoint of each range is the value the sweep
-// picked when there was only one, so the population still plays about as well
-// as the uniform one did; it just stops looking like a machine.
-//
-/// Trail length, in world units, before a bot starts curving home.
 const ENCLOSE_AFTER_TIMID: f32 = 4.0;
 const ENCLOSE_AFTER_BOLD: f32 = 9.0;
-/// Turn rate while closing a loop, radians per second — a timid bot snaps round
-/// tightly, a bold one sweeps. With PLAYER_SPEED 8 the arc radius is about
-/// `8 / rate` world units, so this spans roughly 2.5 to 4 units.
 const TURN_RATE_TIMID: f32 = 3.2;
 const TURN_RATE_BOLD: f32 = 2.0;
-/// How much a single excursion may stretch or shrink that bot's own reach, so
-/// its successive loops are not carbon copies either.
-const EXCURSION_JITTER: f32 = 0.3;
-/// How far ahead a bot looks for its own zone to dive into and bank a capture.
-const HOME_RAY_LENGTH: f32 = 14.0;
+const EXCURSION_JITTER: f32 = 0.4;
+
+/// A bounded, smoothly changing curve, sampled once per excursion. Keeping
+/// both rates positive preserves a single turn direction and compact loops.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(default)]
+struct LoopShape {
+    start_rate: f32,
+    end_rate: f32,
+    sweep: f32,
+    curling: bool,
+    home_ray: f32,
+    wall_margin: f32,
+}
+
+impl Default for LoopShape {
+    fn default() -> Self {
+        Self {
+            start_rate: 2.6,
+            end_rate: 2.6,
+            sweep: 0.0,
+            curling: false,
+            home_ray: 14.0,
+            wall_margin: 0.15,
+        }
+    }
+}
 
 /// Bot AI component — attached to bot entities.
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -50,7 +45,7 @@ pub struct BotAI {
     pub respawn_timer: f32,
 
     /// 0 = timid, 1 = bold. Fixed per bot, drawn from its seed. Sets how far it
-    /// ventures before turning back and how tightly it turns.
+    /// ventures before turning back. Curvature also has independent variation.
     #[serde(default)]
     pub boldness: f32,
 
@@ -58,13 +53,11 @@ pub struct BotAI {
     pub escaping: bool,
 
     // -- Enclosure --
-    /// Which way this loop curls: +1 or -1. Chosen on leaving the zone, so the
-    /// arc bends back toward home rather than away from it.
+    /// Which way this loop curls: +1 or -1. Random when home is behind us,
+    /// otherwise biased by geometry toward the nearby side of home.
     #[serde(default)]
     pub loop_turn: f32,
-    /// Heading the bot is steering to, advanced at a constant rate while
-    /// closing a loop. Held here rather than derived from the current angle so
-    /// the arc stays a true circle instead of drifting with the steering lag.
+    /// Heading advanced by the excursion curve, independent of steering lag.
     #[serde(default)]
     pub loop_angle: f32,
     /// Has `loop_turn`/`loop_angle` been set for the current excursion?
@@ -73,9 +66,18 @@ pub struct BotAI {
     /// Counts excursions, so each one can jitter its reach differently.
     #[serde(default)]
     pub loop_seq: u32,
-    /// This excursion's trail length before curling home.
+    /// This excursion's distance from departure before curling home.
     #[serde(default)]
     pub enclose_at: f32,
+    #[serde(default)]
+    shape: LoopShape,
+    /// Chosen once per crossing of home; never re-rolled every frame.
+    #[serde(default)]
+    inside_heading: Option<f32>,
+    #[serde(default)]
+    departure_seq: u32,
+    #[serde(default = "fresh_spawn")]
+    fresh_spawn: bool,
 }
 
 impl BotAI {
@@ -91,12 +93,17 @@ impl BotAI {
             loop_armed: false,
             loop_seq: 0,
             enclose_at: lerp(ENCLOSE_AFTER_TIMID, ENCLOSE_AFTER_BOLD, boldness),
+            shape: LoopShape::default(),
+            inside_heading: None,
+            departure_seq: 0,
+            fresh_spawn: true,
         }
     }
 
-    /// Radians per second this bot turns at while closing a loop.
-    fn turn_rate(&self) -> f32 {
-        lerp(TURN_RATE_TIMID, TURN_RATE_BOLD, self.boldness)
+    /// Separate channels avoid coupling reach, handedness and curvature to
+    /// the same random draw. Sampling depends on decisions, not tick count.
+    fn sample(&self, sequence: u32, channel: u32) -> f32 {
+        cheap_random(self.seed ^ channel.wrapping_mul(0x9E37_79B9), sequence)
     }
 
     /// Nothing hunts any more — see docs/adr/0036. Kept because the render
@@ -109,6 +116,16 @@ impl BotAI {
     pub fn reset_navigation(&mut self) {
         self.escaping = false;
         self.loop_armed = false;
+        self.inside_heading = None;
+    }
+
+    pub fn respawn_delay(&self) -> f32 {
+        lerp(1.5, 2.5, self.sample(self.departure_seq, 10))
+    }
+
+    pub fn reset_for_respawn(&mut self) {
+        self.reset_navigation();
+        self.fresh_spawn = true;
     }
 
     // -----------------------------------------------------------------------
@@ -125,8 +142,8 @@ impl BotAI {
     ///    the loop enclosed.
     /// 2. **Zone in sight** — a forward ray reaches its own boundary. Dive in
     ///    and take the capture rather than keep drawing.
-    /// 3. **Otherwise** — straight until the trail is `ENCLOSE_AFTER` long,
-    ///    then a constant-rate turn toward home until the arc closes.
+    /// 3. **Otherwise** — straight until reaching the sampled departure distance,
+    ///    then a smoothly varying turn toward home until the arc closes.
     // Eleven arguments is a real smell — the bot's view of the world wants to
     // be one context struct. That is a change to the bot's interface, left for
     // its own piece of work rather than folded into the warning cleanup.
@@ -163,31 +180,45 @@ impl BotAI {
             None => 0.0,
         };
 
-        // Arm the loop on the way out: curl toward home, not away from it.
+        // Sample a new plan once on leaving home. Independent draws allow
+        // long narrow loops, short broad loops, and asymmetric curves.
         if !self.loop_armed {
             self.loop_armed = true;
+            self.inside_heading = None;
             self.loop_seq = self.loop_seq.wrapping_add(1);
-            let jitter =
-                1.0 + (cheap_random(self.seed, self.loop_seq) * 2.0 - 1.0) * EXCURSION_JITTER;
-            self.enclose_at =
-                lerp(ENCLOSE_AFTER_TIMID, ENCLOSE_AFTER_BOLD, self.boldness) * jitter;
+            let jitter = 1.0 + (self.sample(self.loop_seq, 1) * 2.0 - 1.0) * EXCURSION_JITTER;
+            self.enclose_at = lerp(ENCLOSE_AFTER_TIMID, ENCLOSE_AFTER_BOLD, self.boldness) * jitter;
+            let tightness = 0.5 * self.boldness + 0.5 * self.sample(0, 2);
+            let rate = lerp(TURN_RATE_TIMID, TURN_RATE_BOLD, tightness);
+            self.shape = LoopShape {
+                start_rate: rate * lerp(0.75, 1.25, self.sample(self.loop_seq, 3)),
+                end_rate: rate * lerp(0.7, 1.35, self.sample(self.loop_seq, 4)),
+                sweep: 0.0,
+                curling: false,
+                home_ray: lerp(10.0, 18.0, self.sample(self.loop_seq, 5)),
+                wall_margin: lerp(0.12, 0.18, self.sample(self.loop_seq, 6)),
+            };
             self.loop_angle = angle;
             let to_home = (zone_cy - y).atan2(zone_cx - x);
-            let mut diff = to_home - angle;
-            while diff > std::f32::consts::PI {
-                diff -= std::f32::consts::TAU;
-            }
-            while diff < -std::f32::consts::PI {
-                diff += std::f32::consts::TAU;
-            }
-            self.loop_turn = if diff >= 0.0 { 1.0 } else { -1.0 };
+            let side = (to_home - angle).sin();
+            // Either turn is reasonable when heading directly away from home.
+            // Do not let tiny floating-point differences choose every loop's side.
+            self.loop_turn = if side.abs() < 0.35 {
+                if self.sample(self.loop_seq, 7) < 0.5 {
+                    -1.0
+                } else {
+                    1.0
+                }
+            } else {
+                side.signum()
+            };
         }
 
         // 2. Own zone straight ahead — go bank the capture.
         if zone_points.len() >= 3 {
             let end = [
-                x + angle.cos() * HOME_RAY_LENGTH,
-                y + angle.sin() * HOME_RAY_LENGTH,
+                x + angle.cos() * self.shape.home_ray,
+                y + angle.sin() * self.shape.home_ray,
             ];
             if let Some((hit, _)) = geometry::segment_polygon_intersection([x, y], end, zone_points)
             {
@@ -195,36 +226,53 @@ impl BotAI {
             }
         }
 
-        // 3. Straight until the trail is long enough to be worth closing.
-        if extent < self.enclose_at {
+        // Once curling starts, keep closing even when distance from the
+        // departure falls below the threshold again.
+        if !self.shape.curling && extent < self.enclose_at {
+            self.loop_angle = angle;
             return self.avoid_walls(x, y, angle, field);
         }
-
-        self.loop_angle += self.loop_turn * self.turn_rate() * dt;
+        self.shape.curling = true;
+        let progress = (self.shape.sweep / PI).clamp(0.0, 1.0);
+        let smooth = progress * progress * (3.0 - 2.0 * progress);
+        let turn = lerp(self.shape.start_rate, self.shape.end_rate, smooth) * dt;
+        self.shape.sweep += turn;
+        self.loop_angle += self.loop_turn * turn;
         self.avoid_walls(x, y, self.loop_angle, field)
     }
 
-    /// Steering for a bot inside its own zone: keep going and leave again.
-    ///
-    /// The legacy bot does exactly this — no planning, no choice of exit. It
-    /// works because the bot arrives curving, so it crosses its territory and
-    /// leaves somewhere new each time, which is what spreads captures around
-    /// the zone instead of repeatedly re-cutting the same lobe.
+    /// Choose a new exit heading once after capturing. Hold it while crossing
+    /// home so the bot travels purposefully instead of wobbling every tick.
     pub fn steer_inside(&mut self, x: f32, y: f32, angle: f32, field: &Field) -> f32 {
         self.loop_armed = false;
         self.escaping = false;
-        self.avoid_walls(x, y, angle, field)
+        let heading = match self.inside_heading {
+            Some(heading) => heading,
+            None => {
+                self.departure_seq = self.departure_seq.wrapping_add(1);
+                let choice = self.sample(self.departure_seq, 8);
+                let heading = if self.fresh_spawn {
+                    self.fresh_spawn = false;
+                    choice * TAU
+                } else {
+                    angle + lerp(-1.1, 1.1, choice)
+                };
+                self.inside_heading = Some(heading);
+                self.shape.wall_margin = lerp(0.12, 0.18, self.sample(self.departure_seq, 9));
+                heading
+            }
+        };
+        self.avoid_walls(x, y, heading, field)
     }
 
     /// Near the edge, head straight away from it. The edge no longer kills,
     /// but a bot pinned against it slides along the wall instead of closing
     /// its loop, so it still turns back well before reaching it.
     ///
-    /// The margin is 15% of the field's inradius, which for the square world
-    /// is the 15% of its half-width this always used. In a corner the two
-    /// walls' normals add up, so the bot leaves diagonally.
+    /// The margin varies from 12–18% of the field's inradius per plan.
+    /// Wall normals remain authoritative, including at corners.
     fn avoid_walls(&self, x: f32, y: f32, angle: f32, field: &Field) -> f32 {
-        let margin = field.inradius() * 0.15;
+        let margin = field.inradius() * self.shape.wall_margin;
         match field.away_from_edge(x, y, margin) {
             Some(v) => v[1].atan2(v[0]),
             None => angle,
@@ -251,11 +299,15 @@ pub fn zone_centroid(points: &[[f32; 2]]) -> (f32, f32) {
     (cx / n, cy / n)
 }
 
-/// Cheap deterministic pseudo-random in [0, 1).
+fn fresh_spawn() -> bool {
+    true
+}
+
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t.clamp(0.0, 1.0)
 }
 
+/// Cheap deterministic pseudo-random in [0, 1).
 fn cheap_random(seed: u32, salt: u32) -> f32 {
     let mut h = seed
         .wrapping_mul(2654435761)
@@ -266,3 +318,5 @@ fn cheap_random(seed: u32, salt: u32) -> f32 {
     (h & 0x00FF_FFFF) as f32 / 16777216.0
 }
 
+#[cfg(test)]
+mod tests;

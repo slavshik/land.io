@@ -8,6 +8,8 @@ Accepted
 
 Amends [35. Bots close loops by turning at a constant rate, not by following A* waypoints](0035-bots-close-loops-by-turning-at-a-constant-rate-not-by-following-a-waypoints.md)
 
+Amended by [51. Vary bot departures and enclosure curves](0051-vary-bot-departures-and-enclosure-curves.md)
+
 ## Context
 
 With `ENCLOSE_AFTER` and `ENCLOSE_TURN_RATE` global, every bot carved an identical loop — a field of them drawing the same keyhole, which reads as a machine rather than as opponents. Measured: per-bot mean trail length spanned 11.73 to 12.53, a spread of 0.80, and even that was circumstance rather than character.

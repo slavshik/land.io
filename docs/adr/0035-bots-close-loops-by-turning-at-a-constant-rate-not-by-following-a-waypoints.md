@@ -8,6 +8,8 @@ Accepted
 
 Amended by [38. Each bot gets a `boldness` trait, because one set of constants makes one bot](0038-each-bot-gets-a-boldness-trait-because-one-set-of-constants-makes-one-bot.md)
 
+Amended by [51. Vary bot departures and enclosure curves](0051-vary-bot-departures-and-enclosure-curves.md)
+
 ## Context
 
 The old AI planned four keypoints per excursion — a random zone vertex to leave by, two random wander points 3-8 units apart, and *another random zone vertex* to come back through — then A*'d between them. Measured over 20 bots and 8.5 minutes of game time it played terribly: bots were outside their zone **83.9%** of the time, died **6.55 times per bot per minute**, and their median zone was 110.2 against a spawn circle of ~111, i.e. eight minutes of play produced no net territory at all.

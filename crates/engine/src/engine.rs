@@ -311,7 +311,7 @@ impl GameEngine {
                     continue;
                 };
                 if ai.respawn_timer < 0.0 {
-                    ai.respawn_timer = 2.0; // 2 second respawn delay
+                    ai.respawn_timer = ai.respawn_delay();
                 }
                 ai.respawn_timer -= dt;
                 if ai.respawn_timer <= 0.0 {
@@ -348,9 +348,8 @@ impl GameEngine {
                 continue;
             };
 
-            // Enclosure steering, ported from the legacy bot: out in a straight
-            // line, then a constant-rate turn back into your own territory. See
-            // `BotAI::steer_outside`. No pathfinding — the arc is the plan.
+            // Seeded departures and varying enclosure curves; safety steering
+            // still takes priority. See `BotAI::steer_outside`.
             let target_angle = if outside_zone {
                 ai.steer_outside(
                     dt,
@@ -413,6 +412,10 @@ impl GameEngine {
         {
             let mut zone = self.world.get::<&mut Zone>(entity).unwrap();
             *zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
+        }
+
+        if let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) {
+            ai.reset_for_respawn();
         }
 
         self.grid_dirty = true;
