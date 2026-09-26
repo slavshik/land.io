@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { defineQuery } from "bitecs";
 import { Position, Steering, PlayerData } from "../components";
 import type { GameWorld } from "../world";
+import { CUBE_SIZE } from "./cube-render";
 
 const RAY_Y = 0.4;
-const RAY_FORWARD_CELLS = 5.0;
-const RAY_SIDE_CELLS = 6.0;
+const RAY_FORWARD_LENGTH = 5 * CUBE_SIZE;
+const RAY_SIDE_LENGTH = 6 * CUBE_SIZE;
 const RAY_FORWARD_COLOR = 0xff4444;
 const RAY_LEFT_COLOR = 0x44ff44;
 const RAY_RIGHT_COLOR = 0x4444ff;
@@ -56,7 +57,7 @@ export function isRaysVisible(): boolean {
  * Ray debug system: draw forward/left/right rays per bot.
  * Guarded by visibility flag — no-op when hidden.
  */
-export function rayDebugSystem(world: GameWorld, cellSize: number) {
+export function rayDebugSystem(world: GameWorld) {
     if (!rayGroup || !visible) return;
 
     const entities = playerQuery(world.ecs);
@@ -86,11 +87,11 @@ export function rayDebugSystem(world: GameWorld, cellSize: number) {
         const angle = Steering.angle[eid];
 
         // Forward ray
-        const fwdLen = RAY_FORWARD_CELLS * cellSize;
+        const fwdLen = RAY_FORWARD_LENGTH;
         setRayLine(lines[0], x, y, x + Math.cos(angle) * fwdLen, y + Math.sin(angle) * fwdLen);
 
         // Left ray
-        const sideLen = RAY_SIDE_CELLS * cellSize;
+        const sideLen = RAY_SIDE_LENGTH;
         const leftAngle = angle + Math.PI / 2;
         setRayLine(lines[1], x, y, x + Math.cos(leftAngle) * sideLen, y + Math.sin(leftAngle) * sideLen);
 

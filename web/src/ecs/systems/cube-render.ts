@@ -3,7 +3,7 @@ import { defineQuery, IWorld } from "bitecs";
 import { Position, Steering, PlayerData } from "../components";
 import type { GameWorld } from "../world";
 
-const CUBE_SIZE = 1.0;
+export const CUBE_SIZE = 1.0;
 const CUBE_Y = 0.5;
 
 const playerQuery = defineQuery([Position, Steering, PlayerData]);

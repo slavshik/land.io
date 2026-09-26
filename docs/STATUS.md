@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-27 — Debug ray scale
+
+- [x] Sized debug rays at 5 cube widths forward and 6 sideways using the rendered cube size; verified mobile ray geometry, the web build, and five Chromium regressions. Web lint retains its five pre-existing errors.
+
 ## 2026-09-26 — Kill tail
 
 - [x] The engine credits kills (trail crossings and destroyed zones) and ships each life's kill list; every player drags a snake-like tail of small cubes in its victims' colours, newest first, cleared on death.

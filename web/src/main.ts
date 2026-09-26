@@ -102,7 +102,7 @@ async function start() {
 
     // --- DEV-only: fps meter + ray debug ---
     let fpsMeter: FpsMeterType | null = null;
-    let devRayDebugSystem: ((world: GameWorld, cellSize: number) => void) | null = null;
+    let devRayDebugSystem: ((world: GameWorld) => void) | null = null;
 
     if (import.meta.env.DEV) {
         const { FpsMeter } = await import("./fps-meter");
@@ -239,7 +239,7 @@ async function start() {
         zoneGrowthSystem(world, renderDt);
 
         if (import.meta.env.DEV && devRayDebugSystem) {
-            devRayDebugSystem(world, cellSize);
+            devRayDebugSystem(world);
         }
 
         if (import.meta.env.DEV) fpsMeter?.measure("update");
