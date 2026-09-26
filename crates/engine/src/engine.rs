@@ -363,8 +363,27 @@ impl GameEngine {
             };
 
             ai.hunt.tick(dt);
-            // Finish exposed loops first. Only hunt while safely at home.
-            let target_angle = if outside_zone {
+            let hunt_angle = if is_dying {
+                ai.hunt.cancel();
+                None
+            } else {
+                ai.hunt.steer(
+                    bot::hunting::HuntView {
+                        origin: [x, y],
+                        angle,
+                        field: &self.field,
+                    },
+                    &self.world,
+                    entity,
+                    &self.player_entities,
+                )
+            };
+            let target_angle = if let Some(heading) = hunt_angle {
+                // Pause enclosure turning during an attack. Resume from the
+                // actual heading instead of snapping back to a stale curve.
+                ai.loop_angle = angle;
+                heading
+            } else if outside_zone {
                 ai.steer_outside(
                     dt,
                     x,
@@ -378,23 +397,7 @@ impl GameEngine {
                     &self.field,
                 )
             } else {
-                let departure = ai.steer_inside(x, y, angle, &self.field);
-                if is_dying {
-                    ai.hunt.cancel();
-                    departure
-                } else {
-                    ai.hunt.steer(
-                        bot::hunting::HuntView {
-                            origin: [x, y],
-                            angle,
-                            zone: &zone.points,
-                            field: &self.field,
-                        },
-                        &self.world,
-                        entity,
-                        &self.player_entities,
-                    ).unwrap_or(departure)
-                }
+                ai.steer_inside(x, y, angle, &self.field)
             };
             drop(ai);
             drop(zone);

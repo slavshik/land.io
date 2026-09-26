@@ -6,6 +6,8 @@ Date: 2026-09-27
 
 Accepted
 
+Amended by [55. Allow bot hunts outside home](0055-allow-bot-hunts-outside-home.md).
+
 Amends [52. Restore territory-bound bot hunting](0052-restore-territory-bound-bot-hunting.md).
 
 ## Context

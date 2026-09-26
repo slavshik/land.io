@@ -8,6 +8,8 @@ Accepted
 
 Amended by [54. Use 2D ray-trail crossings for hunting](0054-use-2d-ray-trail-crossings-for-hunting.md).
 
+Amended by [55. Allow bot hunts outside home](0055-allow-bot-hunts-outside-home.md).
+
 Supersedes [36. Hunting is off](0036-hunting-is-off-because-it-was-the-single-biggest-thing-killing-bots.md).
 
 Amends [51. Vary bot departures and enclosure curves](0051-vary-bot-departures-and-enclosure-curves.md).

@@ -1,6 +1,6 @@
 //! Seeded bot steering: choose a departure, drive out, then curl home with a
-//! different reach and curvature each excursion. Safety decisions (banking a
-//! visible capture and escaping a clipped trail) still take priority.
+//! different reach and curvature each excursion. Nearby ray hits can interrupt
+//! expansion; escaping a clipped trail and wall avoidance take priority.
 
 pub(crate) mod hunting;
 
@@ -112,7 +112,7 @@ impl BotAI {
         cheap_random(self.seed ^ channel.wrapping_mul(0x9E37_79B9), sequence)
     }
 
-    /// An active, bounded attack on a trail inside our own territory.
+    /// An active, bounded attack on an enemy trail, regardless of territory.
     pub fn is_hunting(&self) -> bool {
         self.hunt.active()
     }

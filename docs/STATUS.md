@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-27 — Hunting outside home
+
+- [x] Removed hunting's territory restriction ([ADR 55](adr/0055-allow-bot-hunts-outside-home.md)); passed 284 Rust tests, native/WASM Clippy, WASM/web builds, six Chromium regressions, and the 510-second bot quality probe.
+
 ## 2026-09-27 — 2D hunting raycasts
 
 - [x] Switched hunting to exact x/y ray–trail crossings ([ADR 54](adr/0054-use-2d-ray-trail-crossings-for-hunting.md)); passed 283 Rust tests, native/WASM Clippy, WASM/web builds, five Chromium regressions, and the 510-second bot quality probe.

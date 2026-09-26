@@ -45,7 +45,6 @@ fn steer(hunt: &mut Hunting, engine: &GameEngine, hunter: Entity, angle: f32) ->
         HuntView {
             origin: [0.0, 0.0],
             angle,
-            zone: &HOME,
             field: &engine.field,
         },
         &engine.world,
@@ -247,7 +246,6 @@ fn hunts_preserve_escape_enclosure_and_wall_priority() {
             HuntView {
                 origin: [9.0, 0.0],
                 angle: 0.0,
-                zone: &HOME,
                 field: &small_field
             },
             &engine.world,
@@ -258,21 +256,76 @@ fn hunts_preserve_escape_enclosure_and_wall_priority() {
 }
 
 #[test]
-fn routes_stay_inside_home_including_concave_notches() {
-    assert!(!path_inside([0.0, 0.0], [11.0, 0.0], &HOME));
-    let notch = [
-        [0.0, 0.0],
-        [6.0, 0.0],
-        [6.0, 6.0],
-        [4.0, 6.0],
-        [4.0, 2.0],
-        [2.0, 2.0],
-        [2.0, 6.0],
-        [0.0, 6.0],
-    ];
-    assert!(geometry::point_in_polygon(5.0, 4.0, &notch));
-    assert!(!path_inside([1.0, 4.0], [5.0, 4.0], &notch));
-    assert!(path_inside([1.0, 1.0], [5.0, 1.0], &notch));
+fn hunts_cross_home_boundary_and_kill_while_outside() {
+    for already_outside in [false, true] {
+        let (mut engine, hunter, victim) = fixture(false);
+        {
+            let mut zone = engine.world.get::<&mut Zone>(hunter).unwrap();
+            // The trail target at x=4 is outside home in both cases. In the
+            // first case the bot must carry its hunt across the home edge.
+            let right = if already_outside { -1.0 } else { 1.0 };
+            zone.points = vec![[-10.0, -10.0], [right, -10.0], [right, 10.0], [-10.0, 10.0]];
+            zone.head = [-5.0, 0.0];
+            zone.area = (right + 10.0) * 20.0;
+            engine.grid.clear_owner(2);
+            zone.update_grid_cells(&mut engine.grid);
+        }
+        if already_outside {
+            engine
+                .world
+                .get::<&mut PlayerState>(hunter)
+                .unwrap()
+                .outside_zone = true;
+            let mut trail = engine.world.get::<&mut Trail>(hunter).unwrap();
+            trail.start(-1.0, 0.0);
+            trail.add_point(0.0, 0.0);
+        }
+        let mut hunted_outside = false;
+        for _ in 0..55 {
+            engine.tick(1.0 / 60.0);
+            let state = engine.world.get::<&PlayerState>(hunter).unwrap();
+            assert!(state.alive && !state.is_dying());
+            hunted_outside |=
+                state.outside_zone && engine.world.get::<&BotAI>(hunter).unwrap().is_hunting();
+        }
+        assert!(hunted_outside, "already outside: {already_outside}");
+        assert!(!engine.world.get::<&PlayerState>(victim).unwrap().alive);
+        assert_eq!(
+            engine.world.get::<&PlayerState>(hunter).unwrap().kills,
+            vec![1]
+        );
+        assert!(!engine.world.get::<&BotAI>(hunter).unwrap().is_hunting());
+        let mut returned_home = false;
+        for _ in 0..900 {
+            engine.tick(1.0 / 60.0);
+            let state = engine.world.get::<&PlayerState>(hunter).unwrap();
+            assert!(state.alive, "hunter must bank its loop after the attack");
+            if !state.outside_zone {
+                returned_home = true;
+                break;
+            }
+        }
+        assert!(
+            returned_home,
+            "hunter must resume enclosure rather than spin"
+        );
+    }
+}
+
+#[test]
+fn hunts_do_not_cross_the_hunters_own_trail() {
+    let (engine, hunter, _) = fixture(false);
+    {
+        let mut trail = engine.world.get::<&mut Trail>(hunter).unwrap();
+        trail.start(2.0, -2.0);
+        trail.add_point(2.0, 2.0);
+        trail.add_point(-2.0, 2.0);
+        trail.add_point(0.0, 0.0);
+    }
+    let mut hunt = Hunting::default();
+    assert!(steer(&mut hunt, &engine, hunter, 0.0).is_none());
+    engine.world.get::<&mut Trail>(hunter).unwrap().clear();
+    assert!(steer(&mut hunt, &engine, hunter, 0.0).is_some());
 }
 
 #[test]

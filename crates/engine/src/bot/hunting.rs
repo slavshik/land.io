@@ -1,9 +1,7 @@
-//! Short, opportunistic attacks on exposed trails inside our own territory.
-//! Never divert an exposed bot from closing its loop to chase another player.
+//! Short ray-detected attacks on exposed trails, inside or outside home.
 
 use crate::components::{PlayerState, Transform, PLAYER_RADIUS};
 use crate::field::Field;
-use crate::geometry;
 use crate::trail::Trail;
 use hecs::{Entity, World};
 
@@ -31,7 +29,6 @@ struct Target {
 pub(crate) struct HuntView<'a> {
     pub origin: [f32; 2],
     pub angle: f32,
-    pub zone: &'a [[f32; 2]],
     pub field: &'a Field,
 }
 
@@ -60,14 +57,12 @@ impl Hunting {
         hunter: Entity,
         entities: &[Entity],
     ) -> Option<f32> {
-        // Wall avoidance wins. Do not hunt from a stale inside-zone flag after
-        // another player has cut away the ground beneath us.
+        // Wall avoidance wins, independently of territory ownership.
         if self.cooldown > 0.0
             || view
                 .field
                 .away_from_edge(view.origin[0], view.origin[1], view.field.inradius() * 0.18)
                 .is_some()
-            || !geometry::point_in_polygon(view.origin[0], view.origin[1], view.zone)
         {
             self.cancel();
             return None;
@@ -89,7 +84,7 @@ impl Hunting {
             if !valid_owner
                 || target.remaining <= 0.0
                 || distance_sq(view.origin, target.point) < PLAYER_RADIUS.powi(2)
-                || !path_inside(view.origin, target.point, view.zone)
+                || !path_clear(world, hunter, view.origin, target.point)
             {
                 self.cancel();
                 return None;
@@ -136,7 +131,8 @@ impl Hunting {
                         else {
                             continue;
                         };
-                        if distance < best_distance && path_inside(view.origin, point, view.zone) {
+                        if distance < best_distance && path_clear(world, hunter, view.origin, point)
+                        {
                             best_distance = distance;
                             self.target = Some(Target {
                                 owner: state.id,
@@ -160,14 +156,12 @@ fn distance_sq(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
 }
 
-/// Both endpoints alone are insufficient for a concave zone: the route may
-/// cross an unowned notch. Reject boundary contact anywhere along the route.
-fn path_inside(a: [f32; 2], b: [f32; 2], zone: &[[f32; 2]]) -> bool {
-    geometry::point_in_polygon(b[0], b[1], zone)
-        && !zone
-            .iter()
-            .zip(zone.iter().cycle().skip(1))
-            .any(|(&p, &q)| geometry::segments_intersect(a, b, p, q))
+/// Outside hunters carry their own vulnerable trail. A direct attack must not
+/// cross it; use the same non-adjacent-segment rule as self-collision checks.
+fn path_clear(world: &World, hunter: Entity, a: [f32; 2], b: [f32; 2]) -> bool {
+    world
+        .get::<&Trail>(hunter)
+        .is_ok_and(|trail| !trail.check_self_intersection_segment(a[0], a[1], b[0], b[1]))
 }
 
 /// Cast a finite ray against a trail segment in simulation x/y only. Rendering
