@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-27 — Autoplay debug rays
+
+- [x] R now includes player 1's rays in autoplay; verified mobile on/off visibility and manual-player exclusion, the web build, and four autoplay regressions. Web lint retains its five pre-existing errors.
+
 ## 2026-09-27 — Bot hunting
 
 - [x] Restored short-range hunting inside the bot's own territory, with thick-trail detection, bounded pursuit, cancellation/cooldown, and legacy snapshot compatibility ([ADR 52](adr/0052-restore-territory-bound-bot-hunting.md)).

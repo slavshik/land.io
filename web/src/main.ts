@@ -113,7 +113,7 @@ async function start() {
 
         const rayMod = await import("./ecs/systems/ray-debug");
         rayMod.initRayDebug(scene);
-        devRayDebugSystem = rayMod.rayDebugSystem;
+        devRayDebugSystem = world => rayMod.rayDebugSystem(world, !!gameParams.autoplay);
 
         bindDevKeyboard({
             toggleRays: () => rayMod.setRaysVisible(!rayMod.isRaysVisible())

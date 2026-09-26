@@ -54,17 +54,17 @@ export function isRaysVisible(): boolean {
 }
 
 /**
- * Ray debug system: draw forward/left/right rays per bot.
+ * Ray debug system: draw forward/left/right rays per bot, including autoplay.
  * Guarded by visibility flag — no-op when hidden.
  */
-export function rayDebugSystem(world: GameWorld) {
+export function rayDebugSystem(world: GameWorld, autoplay = false) {
     if (!rayGroup || !visible) return;
 
     const entities = playerQuery(world.ecs);
 
     for (const eid of entities) {
         const id = PlayerData.id[eid];
-        if (id === 1) continue; // skip human player
+        if (id === 1 && !autoplay) continue;
 
         let lines = rayLines.get(eid);
         if (!lines) {
