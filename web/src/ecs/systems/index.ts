@@ -5,6 +5,7 @@ export { deathEffectsSystem, spawnDeathBurst } from "./death-effects";
 export { deathFadeSystem, beginDeathFade, deathFadeProgress, DEATH_FADE } from "./death-fade";
 export { zoneGrowthSystem, beginZoneGrowth, zoneGrowth, CAPTURE_RISE } from "./zone-growth";
 export { cubeRenderSystem, disposeCube } from "./cube-render";
+export { killTailSyncSystem, killTailRenderSystem } from "./kill-tail";
 export { trailRenderSystem, disposeTrail, setTrailWeaveEnabled } from "./trail-render";
 export { zoneRenderSystem, disposeZone } from "./zone-render";
 export { rayDebugSystem, initRayDebug, setRaysVisible, isRaysVisible } from "./ray-debug";

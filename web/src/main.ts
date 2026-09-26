@@ -15,6 +15,8 @@ import {
     deathFadeSystem,
     zoneGrowthSystem,
     cubeRenderSystem,
+    killTailSyncSystem,
+    killTailRenderSystem,
     trailRenderSystem,
     setTrailWeaveEnabled,
     zoneRenderSystem,
@@ -213,6 +215,7 @@ async function start() {
                 frame.pCount,
                 frame.pendingCaptures
             );
+            killTailSyncSystem(frame.headers, frame.pCount, eidByIndex, frame.kills);
             deathDetectionSystem(world, scene);
         }
 
@@ -223,6 +226,7 @@ async function start() {
         // late frame produces a proportionally larger step rather than a
         // freeze. See docs/PERF-JITTER.md.
         cubeRenderSystem(world, scene);
+        killTailRenderSystem(scene, renderDt);
         trailRenderSystem(world, scene);
         zoneRenderSystem(world, scene);
         // Death effects run off the frame's own time, not the simulation step,

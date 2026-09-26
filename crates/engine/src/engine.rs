@@ -279,7 +279,7 @@ impl GameEngine {
 
     /// Countdown dying timers. Kill entities whose grace period expired.
     fn tick_dying(&mut self, dt: f32) {
-        let mut to_kill: Vec<(Entity, usize)> = Vec::new();
+        let mut to_kill: Vec<(Entity, usize, u8, u8)> = Vec::new();
 
         for (idx, &entity) in self.player_entities.iter().enumerate() {
             let Ok(mut state) = self.world.get::<&mut PlayerState>(entity) else {
@@ -291,12 +291,14 @@ impl GameEngine {
             state.dying_timer -= dt;
             if state.dying_timer <= 0.0 {
                 state.dying_timer = -1.0;
+                let (victim, killer) = (state.id, state.dying_killer);
                 drop(state);
-                to_kill.push((entity, idx));
+                to_kill.push((entity, idx, victim, killer));
             }
         }
 
-        for (entity, idx) in to_kill {
+        for (entity, idx, victim, killer) in to_kill {
+            self.credit_kill(killer, victim);
             self.kill_entity(entity, idx);
         }
     }
@@ -589,6 +591,7 @@ impl GameEngine {
                     drop(state);
                     let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
                     state.dying_timer = crate::components::DYING_DURATION;
+                    state.dying_killer = 0;
                 }
             }
         }
@@ -728,7 +731,8 @@ impl GameEngine {
             data_by_id[d.5 as usize] = Some(i);
         }
 
-        let mut to_mark_dying: Vec<Entity> = Vec::new();
+        // (victim, attacker id). The first crossing of a trail takes the kill.
+        let mut to_mark_dying: Vec<(Entity, u8)> = Vec::new();
 
         for &(_, prev_x, prev_y, cur_x, cur_y, attacker_id, _, _) in &player_data {
             let dx = cur_x - prev_x;
@@ -753,14 +757,14 @@ impl GameEngine {
                     };
                     let (victim_entity, _, _, _, _, _, victim_outside, already_dying) =
                         player_data[di];
-                    if !victim_outside || already_dying || to_mark_dying.contains(&victim_entity) {
+                    if !victim_outside || already_dying || to_mark_dying.iter().any(|&(e, _)| e == victim_entity) {
                         continue;
                     }
 
                     let trail = self.world.get::<&Trail>(victim_entity).unwrap();
                     if trail.check_segment_intersection(seg_idx, prev_x, prev_y, cur_x, cur_y) {
                         drop(trail);
-                        to_mark_dying.push(victim_entity);
+                        to_mark_dying.push((victim_entity, attacker_id));
                     }
                 }
             }
@@ -780,7 +784,7 @@ impl GameEngine {
                 if attacker_id == victim_id
                     || !victim_outside
                     || already_dying
-                    || to_mark_dying.contains(&victim_entity)
+                    || to_mark_dying.iter().any(|&(e, _)| e == victim_entity)
                 {
                     continue;
                 }
@@ -789,16 +793,17 @@ impl GameEngine {
                     prev_x, prev_y, cur_x, cur_y, victim_x, victim_y,
                 ) {
                     drop(trail);
-                    to_mark_dying.push(victim_entity);
+                    to_mark_dying.push((victim_entity, attacker_id));
                 }
             }
         }
 
         // Start dying grace period for victims
-        for entity in to_mark_dying {
+        for (entity, attacker_id) in to_mark_dying {
             if let Ok(mut state) = self.world.get::<&mut PlayerState>(entity) {
                 if state.alive && !state.is_dying() {
                     state.dying_timer = crate::components::DYING_DURATION;
+                    state.dying_killer = attacker_id;
                 }
             }
         }
@@ -958,6 +963,9 @@ impl GameEngine {
 
         // Kill victims whose zones were completely destroyed
         for (victim_entity, victim_idx) in to_kill {
+            if let Ok(victim) = self.world.get::<&PlayerState>(victim_entity).map(|s| s.id) {
+                self.credit_kill(capturer_id, victim);
+            }
             self.kill_entity(victim_entity, victim_idx);
         }
     }
@@ -1014,12 +1022,36 @@ impl GameEngine {
         }
     }
 
+    /// Add `victim` to `killer`'s kill list. A killer of 0 (a player's own
+    /// trail, or running out of trail) credits no one, and neither does a
+    /// killer who is already dead: their list went with them.
+    fn credit_kill(&mut self, killer: u8, victim: u8) {
+        if killer == 0 || killer == victim {
+            return;
+        }
+        let Some(idx) = self.player_index_by_id(killer) else {
+            return;
+        };
+        let Ok(mut state) = self.world.get::<&mut PlayerState>(self.player_entities[idx]) else {
+            return;
+        };
+        if !state.alive {
+            return;
+        }
+        if state.kills.len() >= MAX_KILLS {
+            state.kills.remove(0);
+        }
+        state.kills.push(victim);
+    }
+
     fn kill_entity(&mut self, entity: Entity, idx: usize) {
         let id = {
             let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
             state.alive = false;
             state.outside_zone = false;
             state.dying_timer = -1.0;
+            state.dying_killer = 0;
+            state.kills.clear();
             state.id
         };
         {
@@ -1260,6 +1292,13 @@ impl GameEngine {
 
         // Trail and zone data per player
         for (idx, &entity) in self.player_entities.iter().enumerate() {
+            {
+                let kills = &mut self.render_buf.kill_buffers[idx];
+                kills.clear();
+                if let Ok(state) = self.world.get::<&PlayerState>(entity) {
+                    kills.extend_from_slice(&state.kills);
+                }
+            }
             let transform = self.world.get::<&Transform>(entity).unwrap();
             let trail = self.world.get::<&Trail>(entity).unwrap();
 
@@ -2025,6 +2064,94 @@ mod body_tests {
                 let (x, y) = pos(&engine, e);
                 assert!(engine.field.depth(x, y) >= EDGE_MARGIN - 1e-3, "pushed out: ({x}, {y})");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod kill_tests {
+    use super::*;
+    use std::f32::consts::PI;
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// A bot with its AI taken away, steered by the test.
+    fn puppet(engine: &mut GameEngine) -> Entity {
+        engine.add_bot();
+        let e = *engine.player_entities.last().unwrap();
+        engine.world.remove_one::<BotPlayer>(e).unwrap();
+        engine.world.remove_one::<BotAI>(e).unwrap();
+        e
+    }
+
+    fn place(engine: &mut GameEngine, e: Entity, x: f32, y: f32, angle: f32) {
+        {
+            let mut t = engine.world.get::<&mut Transform>(e).unwrap();
+            *t = Transform::new(x, y);
+            t.angle = angle;
+        }
+        let mut s = engine.world.get::<&mut Steering>(e).unwrap();
+        s.target_angle = angle;
+        s.moving = true;
+    }
+
+    fn state(engine: &GameEngine, e: Entity) -> PlayerState {
+        (*engine.world.get::<&PlayerState>(e).unwrap()).clone()
+    }
+
+    /// The victim lays a vertical trail at x≈0; the killer then drives
+    /// across it from the left.
+    fn cross_a_trail() -> (GameEngine, Entity, Entity) {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let killer = puppet(&mut engine);
+        let victim = puppet(&mut engine);
+        place(&mut engine, victim, 0.0, 0.0, PI / 2.0);
+        for _ in 0..30 {
+            engine.tick(DT);
+        }
+        place(&mut engine, killer, -3.0, 2.0, 0.0);
+        for _ in 0..60 {
+            engine.tick(DT);
+        }
+        (engine, killer, victim)
+    }
+
+    #[test]
+    fn crossing_a_trail_credits_the_kill_to_whoever_crossed_it() {
+        let (engine, killer, victim) = cross_a_trail();
+        let v = state(&engine, victim);
+        assert!(!v.alive, "the victim should be dead");
+        assert_eq!(state(&engine, killer).kills, vec![v.id]);
+        assert_eq!(engine.render_buf.kill_data(1), &[v.id][..]);
+    }
+
+    #[test]
+    fn dying_forgets_your_own_kills() {
+        let (mut engine, killer, _) = cross_a_trail();
+        let idx = engine.player_entities.iter().position(|&e| e == killer).unwrap();
+        engine.kill_entity(killer, idx);
+        engine.tick(DT);
+        assert!(state(&engine, killer).kills.is_empty());
+        assert!(engine.render_buf.kill_data(idx).is_empty());
+    }
+
+    #[test]
+    fn crossing_your_own_trail_credits_no_one() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let a = puppet(&mut engine);
+        place(&mut engine, a, 0.0, 0.0, PI / 2.0);
+        // A tight left-hand spiral closes on its own trail.
+        for _ in 0..240 {
+            let angle = engine.world.get::<&Transform>(a).unwrap().angle;
+            engine.world.get::<&mut Steering>(a).unwrap().target_angle = angle + 1.0;
+            engine.tick(DT);
+            if !state(&engine, a).alive {
+                break;
+            }
+        }
+        assert!(!state(&engine, a).alive, "the spiral never closed on itself");
+        for &e in &engine.player_entities {
+            assert!(state(&engine, e).kills.is_empty(), "someone was credited");
         }
     }
 }

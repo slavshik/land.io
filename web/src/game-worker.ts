@@ -28,6 +28,7 @@ let trailBuf: Float32Array;
 let zoneBuf: Float32Array;
 let captureBuf: Float32Array;
 let grooveBuf: Float32Array;
+let killsBuf: Uint8Array;
 const MAX_TRAIL_FLOATS = 512; // max trail points * 2
 const MAX_ZONE_FLOATS = 2048; // max zone points * 2
 // A capture piece is the trail plus the arc of boundary it cut across, so it is
@@ -36,6 +37,8 @@ const MAX_CAPTURE_FLOATS = 1024;
 // Shared pool across all players. Four floats per groove point — see
 // `RenderBuffer::groove_buffers` — plus a NaN quad between runs.
 const MAX_GROOVE_FLOATS = 2048;
+// Matches `MAX_KILLS` in the engine.
+const MAX_KILLS = 64;
 /**
  * Sized from the actual player count at init, not a fixed 16.
  *
@@ -72,6 +75,7 @@ async function initialize({ bots, gridSize, cellSize, field, autoplay }: GamePar
     zoneBuf = new Float32Array(maxPlayers * MAX_ZONE_FLOATS);
     captureBuf = new Float32Array(maxPlayers * MAX_CAPTURE_FLOATS);
     grooveBuf = new Float32Array(maxPlayers * MAX_GROOVE_FLOATS);
+    killsBuf = new Uint8Array(maxPlayers * MAX_KILLS);
     prevTrailLens = new Array(maxPlayers).fill(0);
 
     self.postMessage({
@@ -121,6 +125,7 @@ function doTick(dt: number) {
     let zoneOffset = 0;
     let captureOffset = 0;
     let grooveOffset = 0;
+    let killsOffset = 0;
     const transferables: ArrayBuffer[] = [];
 
     for (let i = 0; i < pCount; i++) {
@@ -153,6 +158,14 @@ function doTick(dt: number) {
         if (cLen >= 6 && captureOffset + cLen <= captureBuf.length) {
             captureBuf.set(new Float32Array(memory.buffer, cPtr, cLen), captureOffset);
             captureLen = cLen;
+        }
+
+        // Kill list: who this life has killed, drawn as a tail behind it.
+        const kLen = game.kills_len(i);
+        let killsLen = 0;
+        if (kLen > 0 && killsOffset + kLen <= killsBuf.length) {
+            killsBuf.set(new Uint8Array(memory.buffer, game.kills_ptr(i), kLen), killsOffset);
+            killsLen = kLen;
         }
 
         // Zone (only copy when the engine is offering one)
@@ -194,11 +207,14 @@ function doTick(dt: number) {
         headerBuf[h + P.captureLen] = captureLen;
         headerBuf[h + P.zoneShare] = pData[off + 7];
         headerBuf[h + P.captureShare] = pData[off + 8];
+        headerBuf[h + P.killsOffset] = killsOffset;
+        headerBuf[h + P.killsLen] = killsLen;
 
         if (tLen >= 4) trailOffset += tLen;
         if (zoneDirty && zLen >= 6) zoneOffset += zLen;
         captureOffset += captureLen;
         grooveOffset += gLen;
+        killsOffset += killsLen;
     }
 
     // Copy only used portions
@@ -206,10 +222,12 @@ function doTick(dt: number) {
     const zoneSlice = zoneOffset > 0 ? zoneBuf.slice(0, zoneOffset) : null;
     const captureSlice = captureOffset > 0 ? captureBuf.slice(0, captureOffset) : null;
     const grooveSlice = grooveOffset > 0 ? grooveBuf.slice(0, grooveOffset) : null;
+    const killsSlice = killsOffset > 0 ? killsBuf.slice(0, killsOffset) : null;
     transferables.push(trailSlice.buffer);
     if (zoneSlice) transferables.push(zoneSlice.buffer);
     if (captureSlice) transferables.push(captureSlice.buffer);
     if (grooveSlice) transferables.push(grooveSlice.buffer);
+    if (killsSlice) transferables.push(killsSlice.buffer);
 
     // Bot ray debug — now handled renderer-side from position+angle
 
@@ -234,6 +252,7 @@ function doTick(dt: number) {
             zones: zoneSlice,
             captures: captureSlice,
             grooves: grooveSlice,
+            kills: killsSlice,
             gridData: gridSlice,
             gridDirty,
             // Surfaced in the on-screen meter so a stall in the simulation is
@@ -245,6 +264,7 @@ function doTick(dt: number) {
                 trailSlice.byteLength +
                 (zoneSlice?.byteLength ?? 0) +
                 (grooveSlice?.byteLength ?? 0) +
+                (killsSlice?.byteLength ?? 0) +
                 (gridSlice?.byteLength ?? 0)
         },
         transferables as any

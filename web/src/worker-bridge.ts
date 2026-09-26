@@ -33,6 +33,8 @@ export interface FrameState {
     headers: Float32Array | null;
     trails: Float32Array | null;
     grooves: Float32Array | null;
+    /** Kill lists, sliced per player by `P.killsOffset`/`P.killsLen`. */
+    kills: Uint8Array | null;
     pendingZones: Map<number, { data: Float32Array; offset: number; len: number; color: number }>;
     /**
      * Capture pieces that have arrived but not yet been raised, by player id.
@@ -57,6 +59,7 @@ export function createFrameState(): FrameState {
         headers: null,
         trails: null,
         grooves: null,
+        kills: null,
         pendingZones: new Map(),
         pendingCaptures: new Map(),
         pendingGridData: null
@@ -80,6 +83,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             frame.headers = msg.headers ?? null;
             frame.trails = msg.trails ?? null;
             frame.grooves = msg.grooves ?? null;
+            frame.kills = msg.kills ?? null;
 
             // Accumulate zone and capture data
             if (msg.headers) {

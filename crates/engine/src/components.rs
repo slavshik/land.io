@@ -56,6 +56,10 @@ pub const PLAYER_RADIUS: f32 = 0.5;
 /// Duration of the dying grace period (seconds).
 pub const DYING_DURATION: f32 = 0.3;
 
+/// Most kills one life remembers. Past this the oldest are forgotten; the
+/// renderer draws each as a tail cube, so the list stays short.
+pub const MAX_KILLS: usize = 64;
+
 /// Core player identity and state.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct PlayerState {
@@ -68,6 +72,14 @@ pub struct PlayerState {
     /// Counts down each tick. At 0 → death.
     /// If player captures territory while dying → survives.
     pub dying_timer: f32,
+    /// Whose crossing started the dying grace period; 0 when it was our own
+    /// trail. Credited with the kill if the grace period runs out.
+    #[serde(default)]
+    pub dying_killer: u8,
+    /// Ids of the players this life has killed, oldest first. A death clears
+    /// it; see `GameEngine::credit_kill`.
+    #[serde(default)]
+    pub kills: Vec<u8>,
 }
 
 impl PlayerState {
@@ -78,6 +90,8 @@ impl PlayerState {
             outside_zone: false,
             spawn_seed,
             dying_timer: -1.0,
+            dying_killer: 0,
+            kills: Vec::new(),
         }
     }
 

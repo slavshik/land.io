@@ -1,5 +1,10 @@
 # Project Status
 
+## 2026-09-26 — Kill tail
+
+- [x] The engine credits kills (trail crossings and destroyed zones) and ships each life's kill list; every player drags a snake-like tail of small cubes in its victims' colours, newest first, cleared on death.
+- [x] Passed 270 Rust tests, native/WASM Clippy, the web build, and 29 Chromium regressions; web lint still has only the five pre-existing errors.
+
 ## 2026-09-26 — Main-player autoplay
 
 - [x] Added `?autoplay`: bot steering and engine-owned respawns for player 1, with camera/capture UI preserved and manual movement controls disabled.

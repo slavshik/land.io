@@ -166,6 +166,17 @@ impl Game {
         self.engine.capture_len(idx as usize) as u32
     }
 
+    /// Pointer to the kill list for player at index (0-based): ids of the
+    /// players this life has killed, oldest first.
+    pub fn kills_ptr(&self, idx: u32) -> *const u8 {
+        self.engine.render_buf.kill_data(idx as usize).as_ptr()
+    }
+
+    /// Length of the kill list for player at index, in ids.
+    pub fn kills_len(&self, idx: u32) -> u32 {
+        self.engine.render_buf.kill_data(idx as usize).len() as u32
+    }
+
     pub fn grid_cells_ptr(&self) -> *const u8 {
         self.engine.grid_cells_ptr()
     }

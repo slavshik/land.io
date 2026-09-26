@@ -8,7 +8,8 @@
  *
  * Every value is an f32, so the whole header is one `Float32Array` of
  * `pCount * PLAYER_HEADER`. Lengths and offsets are counts of floats into the
- * side buffers (`trails`, `zones`, `captures`, `grooves`), not point counts.
+ * side buffers (`trails`, `zones`, `captures`, `grooves`, `kills`), not point
+ * counts.
  */
 export const enum P {
     id = 0,
@@ -34,8 +35,12 @@ export const enum P {
     /** Fraction (0..1) of the field this player's zone covers. */
     zoneShare = 15,
     /** Fraction of the field the capture on this frame added; 0 otherwise. */
-    captureShare = 16
+    captureShare = 16,
+    /** Offset into the `kills` side buffer (a `Uint8Array` of player ids). */
+    killsOffset = 17,
+    /** Ids of the players this life has killed, oldest first; 0 for none. */
+    killsLen = 18
 }
 
 /** Floats per player in the header buffer. */
-export const PLAYER_HEADER = 17;
+export const PLAYER_HEADER = 19;

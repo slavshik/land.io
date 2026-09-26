@@ -21,6 +21,9 @@ pub struct RenderBuffer {
     /// are separated by a quad of NaN:
     /// `[x0,y0,nx0,ny0, x1,y1,0,0, ..., NaN,NaN,NaN,NaN, x0,y0,nx0,ny0, ...]`.
     pub groove_buffers: Vec<Vec<f32>>,
+    /// Per-player kill lists: ids of the players this life has killed, oldest
+    /// first. A copy of `PlayerState::kills`.
+    pub kill_buffers: Vec<Vec<u8>>,
 }
 
 impl RenderBuffer {
@@ -31,6 +34,7 @@ impl RenderBuffer {
             zone_buffers: Vec::new(),
             capture_buffers: Vec::new(),
             groove_buffers: Vec::new(),
+            kill_buffers: Vec::new(),
         }
     }
 
@@ -48,6 +52,9 @@ impl RenderBuffer {
         while self.groove_buffers.len() < count {
             self.groove_buffers.push(Vec::with_capacity(128));
         }
+        while self.kill_buffers.len() < count {
+            self.kill_buffers.push(Vec::with_capacity(crate::components::MAX_KILLS));
+        }
     }
 
     /// Get trail buffer for a player by index. Returns empty slice if out of range.
@@ -63,6 +70,11 @@ impl RenderBuffer {
     /// Get capture-piece buffer for a player by index. Returns empty slice if out of range.
     pub fn capture_data(&self, idx: usize) -> &[f32] {
         self.capture_buffers.get(idx).map_or(&[], |v| v.as_slice())
+    }
+
+    /// Get kill list for a player by index. Returns empty slice if out of range.
+    pub fn kill_data(&self, idx: usize) -> &[u8] {
+        self.kill_buffers.get(idx).map_or(&[], |v| v.as_slice())
     }
 
     /// Get groove buffer for a player by index. Returns empty slice if out of range.
