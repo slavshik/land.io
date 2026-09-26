@@ -51,12 +51,13 @@ let maxPlayers = 16;
 let prevTrailLens: number[] = [];
 let lastSentGridDirty = false;
 
-async function initialize({ bots, gridSize, cellSize, field }: GameParams) {
+async function initialize({ bots, gridSize, cellSize, field, autoplay }: GameParams) {
     const wasm = await init();
     memory = wasm.memory;
     game = new Game(gridSize, cellSize);
     // Before the bots, so they spawn inside it.
     if (field === "circle") game.set_field_circle(64);
+    if (autoplay) game.enable_autoplay();
 
     for (let i = 0; i < bots; i++) {
         game.add_bot();
@@ -65,7 +66,7 @@ async function initialize({ bots, gridSize, cellSize, field }: GameParams) {
     stride = game.player_stride();
 
     // Pre-allocate buffers
-    // +1 for the human, +4 headroom for bots added at runtime via `addBot`.
+    // +1 for the main player, +4 headroom for bots added at runtime via `addBot`.
     maxPlayers = bots + 5;
     trailBuf = new Float32Array(maxPlayers * MAX_TRAIL_FLOATS);
     zoneBuf = new Float32Array(maxPlayers * MAX_ZONE_FLOATS);

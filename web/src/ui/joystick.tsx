@@ -54,6 +54,7 @@ export function Joystick() {
 
     return (
         <div
+            data-testid="joystick"
             className={styles.overlay}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}

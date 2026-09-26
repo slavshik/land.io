@@ -43,7 +43,7 @@ async function start() {
     const gameParams = parseGameParams();
 
     const canvas = document.getElementById("game") as HTMLCanvasElement;
-    mountUI();
+    mountUI(!!gameParams.autoplay);
 
     // --- Snapshot mode: skip worker, render from JSON ---
     if (gameParams.snapshotMode) {
@@ -154,7 +154,7 @@ async function start() {
         const joy = joystickDirection.value;
         const kb = keyboardDirection.value;
         const [dx, dy] = joy[0] !== 0 || joy[1] !== 0 ? joy : kb;
-        if (dx !== 0 || dy !== 0) {
+        if (!gameParams.autoplay && (dx !== 0 || dy !== 0)) {
             worker.postMessage({ type: "input", angle: Math.atan2(-dy, -dx) });
         }
         // Up to two ticks in flight — see FrameState.ticksInFlight. With a
@@ -167,8 +167,8 @@ async function start() {
             worker.postMessage({ type: "tick", dt });
         }
 
-        // Respawn logic
-        if (!frame.alive) {
+        // Autoplay uses the engine's bot respawn timer.
+        if (!gameParams.autoplay && !frame.alive) {
             if (respawnTimer < 0) respawnTimer = RESPAWN_DELAY;
             respawnTimer -= dt;
             if (respawnTimer <= 0) {

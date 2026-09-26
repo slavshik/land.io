@@ -42,6 +42,11 @@ impl Game {
         }
     }
 
+    /// Give the main player bot steering and automatic bot respawns.
+    pub fn enable_autoplay(&mut self) {
+        self.engine.enable_autoplay();
+    }
+
     /// Set target angle in radians (from joystick atan2). Applies to human player (index 0).
     pub fn set_target_angle(&mut self, angle: f32) {
         self.engine.set_target_angle(angle);
@@ -74,7 +79,7 @@ impl Game {
         self.engine.respawn();
     }
 
-    /// Is the human player alive?
+    /// Is the main player alive (human or autoplay)?
     pub fn is_alive(&self) -> bool {
         self.engine
             .player_entities

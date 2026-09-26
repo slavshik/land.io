@@ -112,8 +112,8 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                         frame.pendingCaptures.set(id, msg.captures.subarray(cOff, cOff + cLen));
                     }
 
-                    // The human is always player 0. Its captures get a popup;
-                    // a bot's would only be noise.
+                    // The camera-followed player is always index 0, including
+                    // autoplay. Only its captures get a popup.
                     const gain = msg.headers[h + P.captureShare];
                     if (i === 0 && gain > 0) {
                         emitCapture(

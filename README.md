@@ -33,6 +33,15 @@ make dev
 (cd server && bun install && bun run build && docker compose up)
 ```
 
+## Autoplay
+
+Add `?autoplay` to the game URL to let bot AI steer your player while the camera
+follows it, for example `http://localhost:5173/?autoplay&bots=10`. Use
+`?autoplay&bots=0` to watch it expand alone, or add `&field=circle` for a round
+field. Autoplay starts moving immediately, hides the joystick, ignores movement
+keys, and uses automatic bot respawns. Remove `autoplay` and reload to play
+manually. Use the actual port printed by `make dev`.
+
 ## Working with coding agents
 
 [AGENTS.md](AGENTS.md) is the shared guide for all coding agents. It contains

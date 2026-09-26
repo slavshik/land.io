@@ -3,6 +3,8 @@ export interface GameParams {
     gridSize: number | undefined;
     cellSize: number | undefined;
     preserveBuffer?: boolean;
+    /** Let bot AI steer and respawn the camera-followed main player. */
+    autoplay?: boolean;
     /** Snapshot mode: skip worker, wait for __loadSnapshot() call */
     snapshotMode?: boolean;
     /** Weave overlapping trails into a two-colour checker instead of letting one win. */
@@ -26,6 +28,7 @@ export function parseGameParams(): GameParams {
         gridSize: optionalClampInt(search.get("gridSize"), 10, 200),
         cellSize: optionalClampFloat(search.get("cellSize"), 1, 20),
         preserveBuffer: search.has("preserveBuffer"),
+        autoplay: search.has("autoplay"),
         snapshotMode: search.has("snapshot"),
         weave: search.has("weave"),
         cells: search.has("cells"),

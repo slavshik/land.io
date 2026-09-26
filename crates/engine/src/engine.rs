@@ -129,6 +129,20 @@ impl GameEngine {
         }
     }
 
+    /// Let bot AI control the main player, preserving its identity and zone.
+    /// Called at startup for autoplay; repeated calls keep the current plan.
+    pub fn enable_autoplay(&mut self) {
+        let Some(&entity) = self.player_entities.first() else {
+            return;
+        };
+        if self.world.get::<&HumanPlayer>(entity).is_err() {
+            return;
+        }
+        if self.world.insert(entity, (BotPlayer, BotAI::new(0))).is_ok() {
+            self.world.remove_one::<HumanPlayer>(entity).ok();
+        }
+    }
+
     /// JS sends the target angle from joystick. Applies to human player (first entity).
     pub fn set_target_angle(&mut self, angle: f32) {
         if let Some(&entity) = self.player_entities.first() {
@@ -1029,6 +1043,11 @@ impl GameEngine {
             return;
         }
         let entity = self.player_entities[0];
+        // Autoplay respawns through tick_bots; human UI messages must not
+        // bypass that delay or reset an active AI excursion.
+        if self.world.get::<&HumanPlayer>(entity).is_err() {
+            return;
+        }
         self.spawn_counter += 1;
         let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
 
@@ -2009,3 +2028,6 @@ mod body_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod autoplay_tests;

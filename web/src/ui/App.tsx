@@ -3,10 +3,10 @@ import {DeathSkulls} from "./death-skulls";
 import {CapturePopups} from "./capture-popups";
 import {BugReportButton} from "./bug-report-button";
 
-export function App() {
+export function App({ autoplay = false }: { autoplay?: boolean }) {
     return (
         <>
-            <Joystick />
+            {!autoplay && <Joystick />}
             <DeathSkulls />
             <CapturePopups />
             <BugReportButton />

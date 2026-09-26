@@ -1,5 +1,11 @@
 # Project Status
 
+## 2026-09-26 — Main-player autoplay
+
+- [x] Added `?autoplay`: bot steering and engine-owned respawns for player 1, with camera/capture UI preserved and manual movement controls disabled.
+- [x] Passed 267 Rust tests, native/WASM Clippy, WASM/web builds, and six mobile-viewport Chromium regressions covering autoplay, manual controls, captures, and respawn.
+- Web lint remains blocked by the same five pre-existing errors in `cube-render.ts`, `fps-meter.ts`, `game-worker.ts`, and `heap-profile.ts`; verified against unchanged main.
+
 ## 2026-09-26 — Bot expansion variety
 
 - [x] Randomized departures, reach, handedness, evolving curvature, bounded return/wall anticipation, and respawn timing; reset stale navigation on respawn ([ADR 51](adr/0051-vary-bot-departures-and-enclosure-curves.md)).
