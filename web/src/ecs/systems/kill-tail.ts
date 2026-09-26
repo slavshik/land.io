@@ -12,7 +12,11 @@ import { P, PLAYER_HEADER } from "../../frame-layout";
  * this keeps the player's recent path and lays the cubes out along it.
  */
 
+/** Size of the newest cube; each one further back is `SHRINK` times the one
+ *  before it, down to `MIN_SIZE` so a long tail stays visible to the end. */
 const TAIL_SIZE = 0.45;
+const SHRINK = 0.9;
+const MIN_SIZE = 0.15;
 /**
  * Territory is an opaque slab with its top at 0.75 (`ZONE_HEIGHT` in
  * `renderer.ts`); a tail on the ground would vanish inside it whenever the
@@ -21,11 +25,10 @@ const TAIL_SIZE = 0.45;
  */
 const TAIL_BASE = 0.75 + 0.03;
 const BOB_HEIGHT = 0.1;
-/** Path distance between neighbouring tail cubes' centres. */
-const SPACING = 0.75;
-/** Path distance from the player's centre to the first tail cube's. */
-const HEAD_GAP = 0.5 + 0.15 + TAIL_SIZE / 2;
-/** Rates (1/s) at which a cube slides to its place and grows to full size. */
+/** Empty path between neighbouring cubes, and between the player and the
+ *  first, edge to edge. */
+const GAP = 0.5;
+/** Rates (1/s) at which a cube slides to its place and grows to its size. */
 const SLIDE_RATE = 10;
 const GROW_RATE = 9;
 /** Path is recorded every this far the player moves. */
@@ -34,12 +37,25 @@ const SAMPLE = 0.12;
 const TELEPORT = 3;
 /** Recorded path points per player: enough for a full tail of 64 kills. */
 const HISTORY = 512;
+const MAX_SLOTS = 64;
+
+/** Size of the cube in each slot, and its centre's distance behind the
+ *  player's centre (half the player's unit cube, then gaps and cubes). */
+const SLOT_SIZE = new Float32Array(MAX_SLOTS);
+const SLOT_DIST = new Float32Array(MAX_SLOTS);
+for (let k = 0, edge = 0.5; k < MAX_SLOTS; k++) {
+    const size = Math.max(MIN_SIZE, TAIL_SIZE * SHRINK ** k);
+    SLOT_SIZE[k] = size;
+    SLOT_DIST[k] = edge + GAP + size / 2;
+    edge = SLOT_DIST[k] + size / 2;
+}
 
 interface TailCube {
     victim: number;
     /** Current distance along the path behind the player. */
     dist: number;
-    scale: number;
+    /** Current edge length; eases toward its slot's `SLOT_SIZE`. */
+    size: number;
 }
 
 interface Tail {
@@ -134,7 +150,7 @@ function applyKills(tail: Tail, list: Uint8Array | null) {
 
     for (let i = old.length - dropped; i < next.length; i++) {
         // Starts under the player, small, and slides out to the first slot.
-        tail.cubes.unshift({ victim: next[i], dist: 0, scale: 0 });
+        tail.cubes.unshift({ victim: next[i], dist: 0, size: 0 });
     }
     tail.victims = Array.from(next);
 }
@@ -172,12 +188,13 @@ export function killTailRenderSystem(scene: THREE.Scene, dt: number) {
         startWalk(x, y, Steering.angle[eid]);
         for (let k = 0; k < tail.cubes.length; k++) {
             const cube = tail.cubes[k];
-            cube.dist += (HEAD_GAP + k * SPACING - cube.dist) * slide;
-            cube.scale += (1 - cube.scale) * grow;
+            const slot = Math.min(k, MAX_SLOTS - 1);
+            cube.dist += (SLOT_DIST[slot] - cube.dist) * slide;
+            cube.size += (SLOT_SIZE[slot] - cube.size) * grow;
 
             pointBehind(tail, x, y, Steering.angle[eid], cube.dist);
-            const s = TAIL_SIZE * cube.scale;
-            const bob = (1 - Math.cos(clock * 7 - k * 0.7)) * 0.5 * BOB_HEIGHT * cube.scale;
+            const s = cube.size;
+            const bob = (1 - Math.cos(clock * 7 - k * 0.7)) * 0.5 * BOB_HEIGHT * (s / TAIL_SIZE);
             pos.set(walk.x, TAIL_BASE + s / 2 + bob, walk.y);
             // Same heading-to-yaw mapping as the player cube.
             quat.setFromAxisAngle(yAxis, Math.atan2(-Math.cos(walk.heading), -Math.sin(walk.heading)));
