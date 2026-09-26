@@ -2136,6 +2136,60 @@ mod kill_tests {
     }
 
     #[test]
+    fn destroying_a_whole_zone_credits_the_capturer() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let killer = puppet(&mut engine);
+        let victim = puppet(&mut engine);
+        let [cx, cy] = engine.world.get::<&Zone>(victim).unwrap().head;
+        // A trail slicing through the victim's starting circle, closing a
+        // capture whose new zone takes the circle's anchor point.
+        let r = zone::INITIAL_ZONE_RADIUS + 3.0;
+        let trail = [[cx - r, cy + 1.0], [cx + r, cy + 1.0]];
+        let won = [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + 1.0], [cx - r, cy + 1.0]];
+        let killer_id = state(&engine, killer).id;
+        engine.cut_other_zones(killer, killer_id, &trail, &won);
+        let v = state(&engine, victim);
+        assert!(!v.alive, "the victim's zone should be gone");
+        assert_eq!(state(&engine, killer).kills, vec![v.id]);
+    }
+
+    #[test]
+    fn getting_home_inside_the_grace_period_credits_no_one() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let killer = puppet(&mut engine);
+        let victim = puppet(&mut engine);
+        let killer_id = state(&engine, killer).id;
+        // The victim's trail was just crossed, and it is back in its own zone.
+        let [hx, hy] = engine.world.get::<&Zone>(victim).unwrap().head;
+        place(&mut engine, victim, hx, hy, 0.0);
+        {
+            let mut s = engine.world.get::<&mut PlayerState>(victim).unwrap();
+            s.outside_zone = true;
+            s.dying_timer = DYING_DURATION;
+            s.dying_killer = killer_id;
+        }
+        for _ in 0..60 {
+            engine.tick(DT);
+        }
+        assert!(state(&engine, victim).alive, "the victim should have escaped");
+        assert!(state(&engine, killer).kills.is_empty());
+    }
+
+    #[test]
+    fn a_long_streak_forgets_its_oldest_kills() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        let killer = puppet(&mut engine);
+        let killer_id = state(&engine, killer).id;
+        for victim in 0..(MAX_KILLS as u8 + 6) {
+            engine.credit_kill(killer_id, victim.wrapping_add(10));
+        }
+        let kills = state(&engine, killer).kills;
+        assert_eq!(kills.len(), MAX_KILLS);
+        assert_eq!(kills.first(), Some(&16), "the six oldest should be gone");
+        assert_eq!(kills.last(), Some(&(MAX_KILLS as u8 + 15)));
+    }
+
+    #[test]
     fn crossing_your_own_trail_credits_no_one() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
         let a = puppet(&mut engine);

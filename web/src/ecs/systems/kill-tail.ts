@@ -12,7 +12,15 @@ import { P, PLAYER_HEADER } from "../../frame-layout";
  * this keeps the player's recent path and lays the cubes out along it.
  */
 
-const TAIL_SIZE = 0.55;
+const TAIL_SIZE = 0.45;
+/**
+ * Territory is an opaque slab with its top at 0.75 (`ZONE_HEIGHT` in
+ * `renderer.ts`); a tail on the ground would vanish inside it whenever the
+ * player crosses its own or anyone's zone. So the tail rides just above it,
+ * and bobs upward only.
+ */
+const TAIL_BASE = 0.75 + 0.03;
+const BOB_HEIGHT = 0.1;
 /** Path distance between neighbouring tail cubes' centres. */
 const SPACING = 0.75;
 /** Path distance from the player's centre to the first tail cube's. */
@@ -26,7 +34,6 @@ const SAMPLE = 0.12;
 const TELEPORT = 3;
 /** Recorded path points per player: enough for a full tail of 64 kills. */
 const HISTORY = 512;
-const BOB_HEIGHT = 0.05;
 
 interface TailCube {
     victim: number;
@@ -59,8 +66,13 @@ const pos = new THREE.Vector3();
 const scl = new THREE.Vector3();
 const yAxis = new THREE.Vector3(0, 1, 0);
 const color = new THREE.Color();
-/** Reused output of `pointBehind`: x, y, heading. */
-const at = new Float32Array(3);
+/**
+ * Walks one player's path from the head backwards. The cubes are placed in
+ * slot order, which is also distance order, so each continues from where the
+ * last one stopped instead of searching the path from the head again.
+ * `x, y, heading` is the output of `pointBehind`.
+ */
+const walk = { k: 0, px: 0, py: 0, dirX: 0, dirY: 0, walked: 0, x: 0, y: 0, heading: 0 };
 
 function newTail(x: number, y: number): Tail {
     return {
@@ -157,6 +169,7 @@ export function killTailRenderSystem(scene: THREE.Scene, dt: number) {
         record(tail, x, y, alive);
         if (!alive) continue;
 
+        startWalk(x, y, Steering.angle[eid]);
         for (let k = 0; k < tail.cubes.length; k++) {
             const cube = tail.cubes[k];
             cube.dist += (HEAD_GAP + k * SPACING - cube.dist) * slide;
@@ -164,10 +177,10 @@ export function killTailRenderSystem(scene: THREE.Scene, dt: number) {
 
             pointBehind(tail, x, y, Steering.angle[eid], cube.dist);
             const s = TAIL_SIZE * cube.scale;
-            const bob = Math.sin(clock * 7 - k * 0.7) * BOB_HEIGHT * cube.scale;
-            pos.set(at[0], s / 2 + bob, at[1]);
+            const bob = (1 - Math.cos(clock * 7 - k * 0.7)) * 0.5 * BOB_HEIGHT * cube.scale;
+            pos.set(walk.x, TAIL_BASE + s / 2 + bob, walk.y);
             // Same heading-to-yaw mapping as the player cube.
-            quat.setFromAxisAngle(yAxis, Math.atan2(-Math.cos(at[2]), -Math.sin(at[2])));
+            quat.setFromAxisAngle(yAxis, Math.atan2(-Math.cos(walk.heading), -Math.sin(walk.heading)));
             scl.set(s, s, s);
             m.setMatrixAt(n, matrix.compose(pos, quat, scl));
             m.setColorAt(n, color.setHex(playerColor(cube.victim)));
@@ -201,38 +214,40 @@ function record(tail: Tail, x: number, y: number, alive: boolean) {
     tail.lastY = y;
 }
 
+function startWalk(x: number, y: number, heading: number) {
+    walk.k = 0;
+    walk.px = x;
+    walk.py = y;
+    walk.dirX = Math.cos(heading);
+    walk.dirY = Math.sin(heading);
+    walk.walked = 0;
+}
+
 /**
- * The point `dist` back along the player's path from `(x, y)`, and the heading
- * there, into `at`. Past the end of the recorded path it carries straight on
- * behind the last direction known.
+ * The point `dist` back along the player's path from the head, and the
+ * heading there, into `walk`. Past the end of the recorded path it carries
+ * straight on behind the last direction known. Continues the current walk
+ * when `dist` is no shorter than where it stands, else starts over.
  */
 function pointBehind(tail: Tail, x: number, y: number, heading: number, dist: number) {
-    let px = x;
-    let py = y;
-    let left = dist;
-    let dirX = Math.cos(heading);
-    let dirY = Math.sin(heading);
-    for (let k = 0; k < tail.count; k++) {
-        const r = (tail.newest - k + HISTORY) % HISTORY;
+    if (dist < walk.walked) startWalk(x, y, heading);
+    for (; walk.k < tail.count; walk.k++) {
+        const r = (tail.newest - walk.k + HISTORY) % HISTORY;
         const qx = tail.path[r * 2];
         const qy = tail.path[r * 2 + 1];
-        const seg = Math.hypot(px - qx, py - qy);
+        const seg = Math.hypot(walk.px - qx, walk.py - qy);
         if (seg < 1e-6) continue;
-        dirX = (px - qx) / seg;
-        dirY = (py - qy) / seg;
-        if (seg >= left) {
-            at[0] = px - dirX * left;
-            at[1] = py - dirY * left;
-            at[2] = Math.atan2(dirY, dirX);
-            return;
-        }
-        left -= seg;
-        px = qx;
-        py = qy;
+        walk.dirX = (walk.px - qx) / seg;
+        walk.dirY = (walk.py - qy) / seg;
+        if (walk.walked + seg >= dist) break;
+        walk.walked += seg;
+        walk.px = qx;
+        walk.py = qy;
     }
-    at[0] = px - dirX * left;
-    at[1] = py - dirY * left;
-    at[2] = Math.atan2(dirY, dirX);
+    const left = dist - walk.walked;
+    walk.x = walk.px - walk.dirX * left;
+    walk.y = walk.py - walk.dirY * left;
+    walk.heading = Math.atan2(walk.dirY, walk.dirX);
 }
 
 /** One instanced mesh for every tail, regrown when it runs out of room. */

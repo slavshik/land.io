@@ -3,7 +3,8 @@
 ## 2026-09-26 — Kill tail
 
 - [x] The engine credits kills (trail crossings and destroyed zones) and ships each life's kill list; every player drags a snake-like tail of small cubes in its victims' colours, newest first, cleared on death.
-- [x] Passed 270 Rust tests, native/WASM Clippy, the web build, and 29 Chromium regressions; web lint still has only the five pre-existing errors.
+- [x] The tail rides above territory tops so a zone never hides it; a mobile-viewport regression pins its visibility.
+- [x] Passed 273 Rust tests, native/WASM Clippy, the web build, and 30 Chromium regressions; web lint still has only the five pre-existing errors.
 
 ## 2026-09-26 — Main-player autoplay
 
