@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Bots avoid their own trails
+
+- [x] Routed bots home around their own trails ([ADR 56](adr/0056-route-bots-home-around-their-own-trail.md)); passed 287 Rust tests, native/WASM Clippy, WASM/web builds, 31 Chromium regressions, and the 510-second bot quality probe.
+
 ## 2026-09-27 — Hunting outside home
 
 - [x] Removed hunting's territory restriction ([ADR 55](adr/0055-allow-bot-hunts-outside-home.md)); passed 284 Rust tests, native/WASM Clippy, WASM/web builds, six Chromium regressions, and the 510-second bot quality probe.

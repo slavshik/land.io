@@ -1,11 +1,14 @@
 //! Seeded bot steering: choose a departure, drive out, then curl home with a
 //! different reach and curvature each excursion. Nearby ray hits can interrupt
 //! expansion; escaping a clipped trail and wall avoidance take priority.
+//! Every steering choice made outside home avoids the bot's own trail.
 
 pub(crate) mod hunting;
 
+use crate::engine::{PLAYER_SPEED, ROTATE_SPEED};
 use crate::field::Field;
 use crate::geometry;
+use crate::trail::Trail;
 use std::f32::consts::{PI, TAU};
 
 const ENCLOSE_AFTER_TIMID: f32 = 4.0;
@@ -13,6 +16,12 @@ const ENCLOSE_AFTER_BOLD: f32 = 9.0;
 const TURN_RATE_TIMID: f32 = 3.2;
 const TURN_RATE_BOLD: f32 = 2.0;
 const EXCURSION_JITTER: f32 = 0.4;
+/// How far ahead the loop curve is checked against the bot's own trail.
+const TRAIL_LOOKAHEAD: f32 = 3.0;
+/// Nearest home points tried when choosing a trail-clear route back.
+const HOME_CANDIDATES: usize = 8;
+const PREDICT_STEP: f32 = 0.05;
+const PREDICT_STEPS: usize = 40;
 
 /// A bounded, smoothly changing curve, sampled once per excursion. Keeping
 /// both rates positive preserves a single turn direction and compact loops.
@@ -56,6 +65,10 @@ pub struct BotAI {
 
     #[serde(default)]
     pub(crate) hunt: hunting::Hunting,
+    /// The loop plan was abandoned — after a hunt, or because it would cross
+    /// the bot's own trail. Head home by a trail-clear route instead.
+    #[serde(default)]
+    returning: bool,
 
     // -- Enclosure --
     /// Which way this loop curls: +1 or -1. Random when home is behind us,
@@ -94,6 +107,7 @@ impl BotAI {
             boldness,
             escaping: false,
             hunt: hunting::Hunting::default(),
+            returning: false,
             loop_turn: 1.0,
             loop_angle: 0.0,
             loop_armed: false,
@@ -120,9 +134,17 @@ impl BotAI {
     /// Forget the current excursion — on respawn, or on re-entering the zone.
     pub fn reset_navigation(&mut self) {
         self.escaping = false;
+        self.returning = false;
         self.hunt.cancel();
         self.loop_armed = false;
         self.inside_heading = None;
+    }
+
+    /// A hunt steered this tick. Keep the loop heading in sync with the
+    /// actual one; an attack made outside home ends the excursion's loop.
+    pub fn note_hunt(&mut self, angle: f32, outside_zone: bool) {
+        self.loop_angle = angle;
+        self.returning |= outside_zone;
     }
 
     pub fn respawn_delay(&self) -> f32 {
@@ -149,7 +171,9 @@ impl BotAI {
     ///    the loop enclosed.
     /// 2. **Zone in sight** — a forward ray reaches its own boundary. Dive in
     ///    and take the capture rather than keep drawing.
-    /// 3. **Otherwise** — straight until reaching the sampled departure distance,
+    /// 3. **Returning** — after a hunt, or when the loop would cross its own
+    ///    trail, head for the nearest home point reachable without crossing it.
+    /// 4. **Otherwise** — straight until reaching the sampled departure distance,
     ///    then a smoothly varying turn toward home until the arc closes.
     // Eleven arguments is a real smell — the bot's view of the world wants to
     // be one context struct. That is a change to the bot's interface, left for
@@ -161,7 +185,7 @@ impl BotAI {
         x: f32,
         y: f32,
         angle: f32,
-        trail_start: Option<(f32, f32)>,
+        trail: &Trail,
         zone_points: &[[f32; 2]],
         zone_cx: f32,
         zone_cy: f32,
@@ -183,7 +207,7 @@ impl BotAI {
         }
         self.escaping = false;
 
-        let extent = match trail_start {
+        let extent = match trail.points.first().copied() {
             Some((sx, sy)) => ((x - sx).powi(2) + (y - sy).powi(2)).sqrt(),
             None => 0.0,
         };
@@ -230,23 +254,46 @@ impl BotAI {
             ];
             if let Some((hit, _)) = geometry::segment_polygon_intersection([x, y], end, zone_points)
             {
-                return (hit[1] - y).atan2(hit[0] - x);
+                if route_clear(trail, [x, y], angle, hit) {
+                    return (hit[1] - y).atan2(hit[0] - x);
+                }
+            }
+        }
+
+        // 3. Loop abandoned — take the nearest clear way home.
+        if self.returning {
+            if let Some(heading) = home_heading(trail, [x, y], angle, zone_points) {
+                return heading;
             }
         }
 
         // Once curling starts, keep closing even when distance from the
         // departure falls below the threshold again.
-        if !self.shape.curling && extent < self.enclose_at {
+        let heading = if !self.shape.curling && extent < self.enclose_at {
             self.loop_angle = angle;
-            return self.avoid_walls(x, y, angle, field);
+            self.avoid_walls(x, y, angle, field)
+        } else {
+            self.shape.curling = true;
+            let progress = (self.shape.sweep / PI).clamp(0.0, 1.0);
+            let smooth = progress * progress * (3.0 - 2.0 * progress);
+            let turn = lerp(self.shape.start_rate, self.shape.end_rate, smooth) * dt;
+            self.shape.sweep += turn;
+            self.loop_angle += self.loop_turn * turn;
+            self.avoid_walls(x, y, self.loop_angle, field)
+        };
+
+        // 4. The loop or a wall turn would cut our own trail — go home instead.
+        let ahead = [
+            x + heading.cos() * TRAIL_LOOKAHEAD,
+            y + heading.sin() * TRAIL_LOOKAHEAD,
+        ];
+        if !route_clear(trail, [x, y], angle, ahead) {
+            self.returning = true;
+            if let Some(home) = home_heading(trail, [x, y], angle, zone_points) {
+                return home;
+            }
         }
-        self.shape.curling = true;
-        let progress = (self.shape.sweep / PI).clamp(0.0, 1.0);
-        let smooth = progress * progress * (3.0 - 2.0 * progress);
-        let turn = lerp(self.shape.start_rate, self.shape.end_rate, smooth) * dt;
-        self.shape.sweep += turn;
-        self.loop_angle += self.loop_turn * turn;
-        self.avoid_walls(x, y, self.loop_angle, field)
+        heading
     }
 
     /// Choose a new exit heading once after capturing. Hold it while crossing
@@ -254,6 +301,7 @@ impl BotAI {
     pub fn steer_inside(&mut self, x: f32, y: f32, angle: f32, field: &Field) -> f32 {
         self.loop_armed = false;
         self.escaping = false;
+        self.returning = false;
         let heading = match self.inside_heading {
             Some(heading) => heading,
             None => {
@@ -305,6 +353,72 @@ pub fn zone_centroid(points: &[[f32; 2]]) -> (f32, f32) {
     }
     let n = points.len() as f32;
     (cx / n, cy / n)
+}
+
+/// Replay the engine's smoothed turn from `angle` toward `target` and report
+/// whether that path stays off the committed trail. The newest committed
+/// segment is skipped, matching the engine's self-intersection rule.
+pub(crate) fn route_clear(trail: &Trail, from: [f32; 2], angle: f32, target: [f32; 2]) -> bool {
+    let checked = &trail.points[..trail.points.len().saturating_sub(1)];
+    if checked.len() < 2 {
+        return true;
+    }
+    let crosses = |a: [f32; 2], b: [f32; 2]| {
+        checked
+            .windows(2)
+            .any(|w| geometry::segments_intersect([w[0].0, w[0].1], [w[1].0, w[1].1], a, b))
+    };
+    let blend = 1.0 - (-ROTATE_SPEED * PREDICT_STEP).exp();
+    let step = PLAYER_SPEED * PREDICT_STEP;
+    let (mut p, mut a) = (from, angle);
+    for _ in 0..PREDICT_STEPS {
+        let to = [target[0] - p[0], target[1] - p[1]];
+        let diff = (to[1].atan2(to[0]) - a + PI).rem_euclid(TAU) - PI;
+        // Once aligned, or arriving, the rest of the way is straight.
+        if diff.abs() < 0.02 || to[0].hypot(to[1]) <= step {
+            break;
+        }
+        a += diff * blend;
+        let next = [p[0] + a.cos() * step, p[1] + a.sin() * step];
+        if crosses(p, next) {
+            return false;
+        }
+        p = next;
+    }
+    !crosses(p, target)
+}
+
+/// Heading toward the nearest point of home reachable without crossing the
+/// bot's own trail: the closest boundary projection, then the nearest
+/// vertices. `None` when home is unknown or every candidate is blocked.
+fn home_heading(trail: &Trail, from: [f32; 2], angle: f32, zone: &[[f32; 2]]) -> Option<f32> {
+    if zone.len() < 3 {
+        return None;
+    }
+    let dist_sq = |p: [f32; 2]| (p[0] - from[0]).powi(2) + (p[1] - from[1]).powi(2);
+    let mut nearest = [(f32::MAX, [0.0f32; 2]); HOME_CANDIDATES + 1];
+    nearest[0] = {
+        let (_, p) = geometry::closest_edge_projection(from, zone);
+        (dist_sq(p), p)
+    };
+    // Keep the closest vertices in a fixed, sorted array: no allocation.
+    for &v in zone {
+        let d = dist_sq(v);
+        if d >= nearest[HOME_CANDIDATES].0 {
+            continue;
+        }
+        let mut i = HOME_CANDIDATES;
+        while i > 1 && nearest[i - 1].0 > d {
+            nearest[i] = nearest[i - 1];
+            i -= 1;
+        }
+        nearest[i] = (d, v);
+    }
+    nearest
+        .iter()
+        .filter(|(d, _)| *d < f32::MAX)
+        .find(|(_, p)| route_clear(trail, from, angle, *p))
+        .map(|(_, p)| (p[1] - from[1]).atan2(p[0] - from[0]))
 }
 
 fn fresh_spawn() -> bool {

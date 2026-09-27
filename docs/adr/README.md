@@ -55,3 +55,4 @@
 * [53. Strip web debug code with a compile-time flag](0053-strip-web-debug-code-with-a-compile-time-flag.md)
 * [54. Use 2D ray-trail crossings for hunting](0054-use-2d-ray-trail-crossings-for-hunting.md)
 * [55. Allow bot hunts outside home](0055-allow-bot-hunts-outside-home.md)
+* [56. Route bots home around their own trail](0056-route-bots-home-around-their-own-trail.md)

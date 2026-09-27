@@ -208,13 +208,15 @@ fn hunts_cancel_on_capture_death_new_excursion_timeout_and_respawn() {
 fn hunts_preserve_escape_enclosure_and_wall_priority() {
     let (engine, hunter, _) = fixture(false);
     let mut ai = BotAI::new(5);
+    let mut departed = Trail::new();
+    departed.start(10.0, 0.0);
     steer(&mut ai.hunt, &engine, hunter, 0.0);
     ai.steer_outside(
         0.017,
         12.0,
         0.0,
         0.0,
-        Some((10.0, 0.0)),
+        &departed,
         &HOME,
         0.0,
         0.0,
@@ -229,7 +231,7 @@ fn hunts_preserve_escape_enclosure_and_wall_priority() {
         12.0,
         0.0,
         0.0,
-        Some((10.0, 0.0)),
+        &departed,
         &HOME,
         0.0,
         0.0,

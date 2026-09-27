@@ -84,7 +84,7 @@ impl Hunting {
             if !valid_owner
                 || target.remaining <= 0.0
                 || distance_sq(view.origin, target.point) < PLAYER_RADIUS.powi(2)
-                || !path_clear(world, hunter, view.origin, target.point)
+                || !path_clear(world, hunter, view.origin, view.angle, target.point)
             {
                 self.cancel();
                 return None;
@@ -131,7 +131,7 @@ impl Hunting {
                         else {
                             continue;
                         };
-                        if distance < best_distance && path_clear(world, hunter, view.origin, point)
+                        if distance < best_distance && path_clear(world, hunter, view.origin, view.angle, point)
                         {
                             best_distance = distance;
                             self.target = Some(Target {
@@ -156,12 +156,12 @@ fn distance_sq(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
 }
 
-/// Outside hunters carry their own vulnerable trail. A direct attack must not
-/// cross it; use the same non-adjacent-segment rule as self-collision checks.
-fn path_clear(world: &World, hunter: Entity, a: [f32; 2], b: [f32; 2]) -> bool {
+/// Outside hunters carry their own vulnerable trail. The turning path to the
+/// attack point must not cross it, under the self-collision segment rule.
+fn path_clear(world: &World, hunter: Entity, from: [f32; 2], angle: f32, to: [f32; 2]) -> bool {
     world
         .get::<&Trail>(hunter)
-        .is_ok_and(|trail| !trail.check_self_intersection_segment(a[0], a[1], b[0], b[1]))
+        .is_ok_and(|trail| super::route_clear(&trail, from, angle, to))
 }
 
 /// Cast a finite ray against a trail segment in simulation x/y only. Rendering

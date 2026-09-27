@@ -6,6 +6,8 @@ Date: 2026-09-27
 
 Accepted
 
+Amended by [56. Route bots home around their own trail](0056-route-bots-home-around-their-own-trail.md).
+
 Amends [52. Restore territory-bound bot hunting](0052-restore-territory-bound-bot-hunting.md)
 and [54. Use 2D ray-trail crossings for hunting](0054-use-2d-ray-trail-crossings-for-hunting.md).
 

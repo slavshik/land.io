@@ -55,10 +55,10 @@ fn spawn_point(grid: &Grid, field: &Field, seed: u32) -> (f32, f32) {
 
 pub const DEFAULT_GRID_SIZE: u32 = 30;
 pub const DEFAULT_CELL_SIZE: f32 = 5.0;
-const PLAYER_SPEED: f32 = 8.0;
+pub(crate) const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;
-const ROTATE_SPEED: f32 = 8.0;
+pub(crate) const ROTATE_SPEED: f32 = 8.0;
 
 /// Per-player floats in the render buffer
 /// x, y, angle, alive, id, dying_progress, hunting, zone_share, capture_share
@@ -350,13 +350,9 @@ impl GameEngine {
             };
             let (zone_cx, zone_cy) = bot::zone_centroid(&zone.points);
 
-            // Where this excursion started, for deciding when the loop is
-            // long enough to be worth closing.
-            let trail_start = self
-                .world
-                .get::<&Trail>(entity)
-                .ok()
-                .and_then(|t| t.points.first().copied());
+            let Ok(trail) = self.world.get::<&Trail>(entity) else {
+                continue;
+            };
 
             let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) else {
                 continue;
@@ -379,9 +375,8 @@ impl GameEngine {
                 )
             };
             let target_angle = if let Some(heading) = hunt_angle {
-                // Pause enclosure turning during an attack. Resume from the
-                // actual heading instead of snapping back to a stale curve.
-                ai.loop_angle = angle;
+                // The attack invalidates the loop plan; return home once it ends.
+                ai.note_hunt(angle, outside_zone);
                 heading
             } else if outside_zone {
                 ai.steer_outside(
@@ -389,7 +384,7 @@ impl GameEngine {
                     x,
                     y,
                     angle,
-                    trail_start,
+                    &trail,
                     &zone.points,
                     zone_cx,
                     zone_cy,
@@ -401,6 +396,7 @@ impl GameEngine {
             };
             drop(ai);
             drop(zone);
+            drop(trail);
 
             let Ok(mut steering) = self.world.get::<&mut Steering>(entity) else {
                 continue;

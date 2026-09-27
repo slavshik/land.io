@@ -49,6 +49,10 @@ fn bot_quality_probe() {
     let mut hunts = 0usize;
     let mut hunting_ticks = 0usize;
     let mut dying_episodes = 0usize;
+    // Self-inflicted clips, and those on an excursion that included a hunt.
+    let mut hunted_excursion = vec![false; 256];
+    let mut self_clips = 0usize;
+    let mut self_clips_after_hunt = 0usize;
     let mut clip_home_dist: Vec<f32> = Vec::new();
     let mut last_area = vec![0.0f32; 256];
     let mut deaths = 0usize;
@@ -85,8 +89,21 @@ fn bot_quality_probe() {
             // A bot enters "dying" when someone clips its trail; reaching its
             // own zone before the timer runs out cancels it. The share that
             // makes it back is the whole point of the run-for-home rule.
+            let (outside_now, killer) = engine
+                .world
+                .get::<&PlayerState>(entity)
+                .map(|s| (s.outside_zone, s.dying_killer))
+                .unwrap_or((false, 0));
+            if !outside_now {
+                hunted_excursion[id] = false;
+            }
+            hunted_excursion[id] |= hunting && outside_now;
             if dying && !was_dying[id] {
                 dying_episodes += 1;
+                if killer == 0 {
+                    self_clips += 1;
+                    self_clips_after_hunt += usize::from(hunted_excursion[id]);
+                }
                 // How far is home at the moment of the clip? A rescue is only
                 // physically possible if that is under speed * DYING_DURATION.
                 if let (Ok(t), Ok(z)) = (
@@ -200,6 +217,7 @@ fn bot_quality_probe() {
     println!();
     println!("trail clipped — did it make it home?");
     println!("  times a bot's trail was clipped: {dying_episodes}");
+    println!("  self-inflicted: {self_clips} ({self_clips_after_hunt} after a hunt)");
     println!(
         "  survived: {} ({:.1}%)",
         dying_episodes.saturating_sub(deaths),

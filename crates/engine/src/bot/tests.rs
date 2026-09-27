@@ -3,6 +3,12 @@ use crate::components::{PlayerState, Transform};
 use crate::engine::GameEngine;
 use crate::zone::{self, Zone};
 
+fn trail_from(x: f32, y: f32) -> Trail {
+    let mut trail = Trail::new();
+    trail.start(x, y);
+    trail
+}
+
 // An unobstructed departure directly away from home. Fixing the geometry lets
 // these tests distinguish random choices from differences in the environment.
 fn outside(ai: &mut BotAI, dt: f32, x: f32) -> f32 {
@@ -11,7 +17,7 @@ fn outside(ai: &mut BotAI, dt: f32, x: f32) -> f32 {
         x,
         0.0,
         0.0,
-        Some((0.0, 0.0)),
+        &trail_from(0.0, 0.0),
         &[],
         -10.0,
         0.0,
@@ -119,7 +125,7 @@ fn random_plans_preserve_escape_banking_and_wall_steering() {
             8.0,
             1.0,
             0.0,
-            Some((6.0, 0.0)),
+            &trail_from(6.0, 0.0),
             &zone,
             0.0,
             0.0,
@@ -133,7 +139,7 @@ fn random_plans_preserve_escape_banking_and_wall_steering() {
             8.0,
             1.0,
             PI,
-            Some((6.0, 0.0)),
+            &trail_from(6.0, 0.0),
             &zone,
             0.0,
             0.0,
@@ -185,4 +191,55 @@ fn varied_bots_close_real_captures_without_opponents() {
         max_area > min_area * 2.0,
         "captures should differ substantially in size"
     );
+}
+
+fn committed(points: &[(f32, f32)]) -> Trail {
+    let mut trail = Trail::new();
+    trail.points.extend_from_slice(points);
+    trail
+}
+
+#[test]
+fn route_check_follows_the_turn_not_the_straight_line() {
+    // A wall just ahead: the straight line behind never touches it, but
+    // the smoothed turn from facing +x swings through it first.
+    let trail = committed(&[(0.1, -2.0), (0.1, 2.0), (5.0, 2.0), (5.0, 3.0)]);
+    assert!(!route_clear(&trail, [0.0, 0.0], 0.0, [-5.0, 0.0]));
+    assert!(route_clear(&trail, [0.0, 0.0], PI, [-5.0, 0.0]));
+    // The newest committed segment is adjacent to the head; it is skipped.
+    assert!(route_clear(&trail, [4.0, 2.5], 0.0, [6.0, 2.5]));
+}
+
+#[test]
+fn abandoned_loops_return_home_around_their_own_trail() {
+    let zone = [[-6.0, -6.0], [6.0, -6.0], [6.0, 6.0], [-6.0, 6.0]];
+    // Trail blocks the nearest boundary point and the upper corner.
+    let trail = committed(&[(8.0, -2.0), (8.0, 2.0), (20.0, 2.0), (20.0, 4.0)]);
+    let field = Field::square(100.0);
+    let mut ai = BotAI::new(3);
+    ai.note_hunt(0.0, false);
+    assert!(!ai.returning, "hunts inside home do not end a loop");
+    ai.note_hunt(0.0, true);
+    let heading = ai.steer_outside(
+        0.017, 10.0, 0.0, 0.0, &trail, &zone, 0.0, 0.0, false, &field,
+    );
+    let expected = (-6.0f32).atan2(-4.0);
+    assert!((heading - expected).abs() < 1e-5, "{heading} vs {expected}");
+    assert!(route_clear(&trail, [10.0, 0.0], 0.0, [6.0, -6.0]));
+    ai.steer_inside(0.0, 0.0, 0.0, &field);
+    assert!(!ai.returning);
+}
+
+#[test]
+fn loops_that_would_cross_their_trail_go_home_instead() {
+    let zone = [[-6.0, -6.0], [6.0, -6.0], [6.0, 6.0], [-6.0, 6.0]];
+    // Straight on (not yet curling) runs into the bot's own earlier trail.
+    let trail = committed(&[(12.0, -4.0), (12.0, 4.0), (30.0, 4.0), (30.0, 5.0)]);
+    let field = Field::square(100.0);
+    let mut ai = BotAI::new(3);
+    let heading = ai.steer_outside(
+        0.017, 10.0, 0.0, 0.0, &trail, &zone, 0.0, 0.0, false, &field,
+    );
+    assert!(ai.returning);
+    assert!(heading.cos() < -0.99, "heads back to (6, 0), got {heading}");
 }
