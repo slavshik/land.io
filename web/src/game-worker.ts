@@ -22,6 +22,7 @@ let game: Game;
 let memory: WebAssembly.Memory;
 let stride: number;
 let pendingAngle: number | null = null;
+let sendWaypoints = false;
 
 // Pre-allocated buffers to avoid GC
 let trailBuf: Float32Array;
@@ -54,7 +55,8 @@ let maxPlayers = 16;
 let prevTrailLens: number[] = [];
 let lastSentGridDirty = false;
 
-async function initialize({ bots, gridSize, cellSize, field, autoplay }: GameParams) {
+async function initialize({ bots, gridSize, cellSize, field, autoplay, waypoints }: GameParams) {
+    sendWaypoints = __DEBUG__ && !!waypoints;
     const wasm = await init();
     memory = wasm.memory;
     game = new Game(gridSize, cellSize);
@@ -231,6 +233,13 @@ function doTick(dt: number) {
 
     // Bot ray debug — now handled renderer-side from position+angle
 
+    // Bot waypoints — debug-only, copied out of WASM only when requested.
+    let waypointData: Float32Array | null = null;
+    if (__DEBUG__ && sendWaypoints) {
+        waypointData = game.bot_waypoints();
+        transferables.push(waypointData.buffer as ArrayBuffer);
+    }
+
     // Grid
     const gridDirty = game.grid_dirty();
     let gridSlice: Uint8Array | null = null;
@@ -255,6 +264,7 @@ function doTick(dt: number) {
             kills: killsSlice,
             gridData: gridSlice,
             gridDirty,
+            waypoints: waypointData,
             // Surfaced in the on-screen meter so a stall in the simulation is
             // visible directly, instead of having to be inferred from an FPS
             // number that stays at 60 throughout one.

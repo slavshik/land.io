@@ -212,6 +212,14 @@ impl Game {
         self.engine.grid.cell_size
     }
 
+    /// Debug: bot waypoints as flat `[id, kind, x, y]` quads (kind 0 = planned
+    /// turn, 1 = current target). Copies; call only when the overlay is on.
+    pub fn bot_waypoints(&self) -> Vec<f32> {
+        let mut out = Vec::new();
+        self.engine.bot_waypoints(&mut out);
+        out
+    }
+
     /// Serialize the full game state to JSON.
     pub fn snapshot(&self) -> String {
         let snap = self.engine.snapshot();

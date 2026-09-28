@@ -303,6 +303,28 @@ impl GameEngine {
         }
     }
 
+    /// Debug: every live bot's waypoints as flat `[id, kind, x, y]` quads,
+    /// kind 0 = planned turn, 1 = current target. Not on the per-frame path.
+    pub fn bot_waypoints(&self, out: &mut Vec<f32>) {
+        out.clear();
+        for &entity in &self.player_entities {
+            let (Ok(state), Ok(ai)) = (
+                self.world.get::<&PlayerState>(entity),
+                self.world.get::<&BotAI>(entity),
+            ) else {
+                continue;
+            };
+            if !state.alive {
+                continue;
+            }
+            for (kind, point) in ai.waypoints().into_iter().enumerate() {
+                if let Some([x, y]) = point {
+                    out.extend_from_slice(&[f32::from(state.id), kind as f32, x, y]);
+                }
+            }
+        }
+    }
+
     fn tick_bots(&mut self, dt: f32) {
         // Collect bots that need respawning
         let mut to_respawn: Vec<(Entity, usize)> = Vec::new();

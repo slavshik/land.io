@@ -243,3 +243,29 @@ fn loops_that_would_cross_their_trail_go_home_instead() {
     assert!(ai.returning);
     assert!(heading.cos() < -0.99, "heads back to (6, 0), got {heading}");
 }
+
+#[test]
+fn debug_waypoints_appear_on_departure_and_clear_when_reached() {
+    let field = Field::square(100.0);
+    let mut ai = BotAI::new(3);
+    outside(&mut ai, 0.017, 0.1);
+    let [turn, target] = ai.waypoints();
+    let turn = turn.expect("a departure plans its turn point");
+    assert!((turn[0] - ai.enclose_at).abs() < 1e-4 && turn[1].abs() < 1e-6);
+    assert!(target.is_none());
+    // Reaching the turn point starts the curl and clears it.
+    let past = ai.enclose_at + 0.1;
+    outside(&mut ai, 0.017, past);
+    assert_eq!(ai.waypoints(), [None, None]);
+
+    // A trail-blocked loop returns home: the target is that home point.
+    let zone = [[-6.0, -6.0], [6.0, -6.0], [6.0, 6.0], [-6.0, 6.0]];
+    let trail = committed(&[(12.0, -4.0), (12.0, 4.0), (30.0, 4.0), (30.0, 5.0)]);
+    let mut ai = BotAI::new(3);
+    ai.steer_outside(
+        0.017, 10.0, 0.0, 0.0, &trail, &zone, 0.0, 0.0, false, &field,
+    );
+    assert_eq!(ai.waypoints(), [None, Some([6.0, 0.0])]);
+    ai.steer_inside(0.0, 0.0, 0.0, &field);
+    assert_eq!(ai.waypoints(), [None, None]);
+}

@@ -103,6 +103,7 @@ async function start() {
     // --- Debug-only (`__DEBUG__`): fps meter + ray debug ---
     let fpsMeter: FpsMeterType | null = null;
     let devRayDebugSystem: ((world: GameWorld) => void) | null = null;
+    let devWaypointSystem: (() => void) | null = null;
 
     if (__DEBUG__) {
         const { FpsMeter } = await import("./fps-meter");
@@ -114,6 +115,12 @@ async function start() {
         const rayMod = await import("./ecs/systems/ray-debug");
         rayMod.initRayDebug(scene);
         devRayDebugSystem = world => rayMod.rayDebugSystem(world, !!gameParams.autoplay);
+
+        if (gameParams.waypoints) {
+            const waypointMod = await import("./ecs/systems/waypoint-debug");
+            waypointMod.initWaypointDebug(scene, cellSize);
+            devWaypointSystem = () => waypointMod.updateWaypointDebug(frame.waypoints, cellSize);
+        }
 
         bindDevKeyboard({
             toggleRays: () => rayMod.setRaysVisible(!rayMod.isRaysVisible())
@@ -240,6 +247,9 @@ async function start() {
 
         if (__DEBUG__ && devRayDebugSystem) {
             devRayDebugSystem(world);
+        }
+        if (__DEBUG__ && devWaypointSystem) {
+            devWaypointSystem();
         }
 
         if (__DEBUG__) fpsMeter?.measure("update");

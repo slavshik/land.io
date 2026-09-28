@@ -11,6 +11,8 @@ export interface GameParams {
     weave?: boolean;
     /** Debug: mark every grid cell the grid says is owned. Shows grid/polygon divergence. */
     cells?: boolean;
+    /** Debug: draw each bot's planned turn point and steering target as cubes. */
+    waypoints?: boolean;
     /** Field shape. Absent = the square world; "circle" = a disc filling it. */
     field?: "circle";
 }
@@ -68,6 +70,12 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
                   key: "cells",
                   description:
                       "Debug: shade every grid cell the grid says is owned, to show where it disagrees with the zone polygons."
+              },
+              {
+                  usage: "waypoints",
+                  key: "waypoints",
+                  description:
+                      "Debug: show each bot's planned turn point (faint cube) and steering target (stronger cube); each vanishes once reached."
               }
           ]
         : [])
@@ -90,6 +98,7 @@ export function parseGameParams(): GameParams {
         snapshotMode: search.has("snapshot"),
         weave: search.has("weave"),
         cells: __DEBUG__ && search.has("cells"),
+        waypoints: __DEBUG__ && search.has("waypoints"),
         field: search.get("field") === "circle" ? "circle" : undefined
     };
 }

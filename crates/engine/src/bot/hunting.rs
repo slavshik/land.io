@@ -37,6 +37,11 @@ impl Hunting {
         self.target.is_some()
     }
 
+    /// The attack point being steered at, if hunting.
+    pub fn point(&self) -> Option<[f32; 2]> {
+        self.target.as_ref().map(|target| target.point)
+    }
+
     pub fn cancel(&mut self) {
         if self.target.take().is_some() {
             self.cooldown = COOLDOWN_SECONDS;

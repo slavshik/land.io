@@ -69,6 +69,13 @@ pub struct BotAI {
     /// the bot's own trail. Head home by a trail-clear route instead.
     #[serde(default)]
     returning: bool,
+    /// Debug waypoints: where the loop is planned to start curling, and the
+    /// point currently steered at (home, a hunt, or an escape). Each clears
+    /// once reached or abandoned. Read only by `GameEngine::bot_waypoints`.
+    #[serde(default)]
+    turn_point: Option<[f32; 2]>,
+    #[serde(default)]
+    target_point: Option<[f32; 2]>,
 
     // -- Enclosure --
     /// Which way this loop curls: +1 or -1. Random when home is behind us,
@@ -108,6 +115,8 @@ impl BotAI {
             escaping: false,
             hunt: hunting::Hunting::default(),
             returning: false,
+            turn_point: None,
+            target_point: None,
             loop_turn: 1.0,
             loop_angle: 0.0,
             loop_armed: false,
@@ -135,6 +144,8 @@ impl BotAI {
     pub fn reset_navigation(&mut self) {
         self.escaping = false;
         self.returning = false;
+        self.turn_point = None;
+        self.target_point = None;
         self.hunt.cancel();
         self.loop_armed = false;
         self.inside_heading = None;
@@ -145,6 +156,15 @@ impl BotAI {
     pub fn note_hunt(&mut self, angle: f32, outside_zone: bool) {
         self.loop_angle = angle;
         self.returning |= outside_zone;
+        self.target_point = self.hunt.point();
+        if outside_zone {
+            self.turn_point = None;
+        }
+    }
+
+    /// Debug waypoints: `[planned turn, current target]`.
+    pub fn waypoints(&self) -> [Option<[f32; 2]>; 2] {
+        [self.turn_point, self.target_point]
     }
 
     pub fn respawn_delay(&self) -> f32 {
@@ -193,6 +213,7 @@ impl BotAI {
         field: &Field,
     ) -> f32 {
         self.hunt.cancel();
+        self.target_point = None;
         // 1. Dying — run for the nearest piece of home.
         if is_dying {
             self.escaping = true;
@@ -203,6 +224,8 @@ impl BotAI {
                 (zone_cx, zone_cy)
             };
             self.loop_armed = false;
+            self.turn_point = None;
+            self.target_point = Some([target.0, target.1]);
             return (target.1 - y).atan2(target.0 - x);
         }
         self.escaping = false;
@@ -244,6 +267,8 @@ impl BotAI {
             } else {
                 side.signum()
             };
+            let reach = (self.enclose_at - extent).max(0.0);
+            self.turn_point = Some([x + angle.cos() * reach, y + angle.sin() * reach]);
         }
 
         // 2. Own zone straight ahead — go bank the capture.
@@ -255,6 +280,7 @@ impl BotAI {
             if let Some((hit, _)) = geometry::segment_polygon_intersection([x, y], end, zone_points)
             {
                 if route_clear(trail, [x, y], angle, hit) {
+                    self.target_point = Some(hit);
                     return (hit[1] - y).atan2(hit[0] - x);
                 }
             }
@@ -262,7 +288,9 @@ impl BotAI {
 
         // 3. Loop abandoned — take the nearest clear way home.
         if self.returning {
-            if let Some(heading) = home_heading(trail, [x, y], angle, zone_points) {
+            self.turn_point = None;
+            if let Some((heading, point)) = home_heading(trail, [x, y], angle, zone_points) {
+                self.target_point = Some(point);
                 return heading;
             }
         }
@@ -274,6 +302,7 @@ impl BotAI {
             self.avoid_walls(x, y, angle, field)
         } else {
             self.shape.curling = true;
+            self.turn_point = None;
             let progress = (self.shape.sweep / PI).clamp(0.0, 1.0);
             let smooth = progress * progress * (3.0 - 2.0 * progress);
             let turn = lerp(self.shape.start_rate, self.shape.end_rate, smooth) * dt;
@@ -289,7 +318,9 @@ impl BotAI {
         ];
         if !route_clear(trail, [x, y], angle, ahead) {
             self.returning = true;
-            if let Some(home) = home_heading(trail, [x, y], angle, zone_points) {
+            self.turn_point = None;
+            if let Some((home, point)) = home_heading(trail, [x, y], angle, zone_points) {
+                self.target_point = Some(point);
                 return home;
             }
         }
@@ -302,6 +333,8 @@ impl BotAI {
         self.loop_armed = false;
         self.escaping = false;
         self.returning = false;
+        self.turn_point = None;
+        self.target_point = None;
         let heading = match self.inside_heading {
             Some(heading) => heading,
             None => {
@@ -390,8 +423,13 @@ pub(crate) fn route_clear(trail: &Trail, from: [f32; 2], angle: f32, target: [f3
 
 /// Heading toward the nearest point of home reachable without crossing the
 /// bot's own trail: the closest boundary projection, then the nearest
-/// vertices. `None` when home is unknown or every candidate is blocked.
-fn home_heading(trail: &Trail, from: [f32; 2], angle: f32, zone: &[[f32; 2]]) -> Option<f32> {
+/// vertices, with that point. `None` when home is unknown or all are blocked.
+fn home_heading(
+    trail: &Trail,
+    from: [f32; 2],
+    angle: f32,
+    zone: &[[f32; 2]],
+) -> Option<(f32, [f32; 2])> {
     if zone.len() < 3 {
         return None;
     }
@@ -418,7 +456,7 @@ fn home_heading(trail: &Trail, from: [f32; 2], angle: f32, zone: &[[f32; 2]]) ->
         .iter()
         .filter(|(d, _)| *d < f32::MAX)
         .find(|(_, p)| route_clear(trail, from, angle, *p))
-        .map(|(_, p)| (p[1] - from[1]).atan2(p[0] - from[0]))
+        .map(|&(_, p)| ((p[1] - from[1]).atan2(p[0] - from[0]), p))
 }
 
 fn fresh_spawn() -> bool {

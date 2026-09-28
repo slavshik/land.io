@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Bot waypoint debug cubes
+
+- [x] Added the debug-only `?waypoints` overlay ([ADR 57](adr/0057-show-bot-waypoints-as-debug-cubes.md)); passed 288 Rust tests, native/WASM Clippy, WASM/production/debug web builds, 31 Chromium regressions, and a debug-build screenshot check.
+
 ## 2026-09-28 — Bots avoid their own trails
 
 - [x] Routed bots home around their own trails ([ADR 56](adr/0056-route-bots-home-around-their-own-trail.md)); passed 287 Rust tests, native/WASM Clippy, WASM/web builds, 31 Chromium regressions, and the 510-second bot quality probe.

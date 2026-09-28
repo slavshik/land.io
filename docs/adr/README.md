@@ -56,3 +56,4 @@
 * [54. Use 2D ray-trail crossings for hunting](0054-use-2d-ray-trail-crossings-for-hunting.md)
 * [55. Allow bot hunts outside home](0055-allow-bot-hunts-outside-home.md)
 * [56. Route bots home around their own trail](0056-route-bots-home-around-their-own-trail.md)
+* [57. Show bot waypoints as debug cubes](0057-show-bot-waypoints-as-debug-cubes.md)
