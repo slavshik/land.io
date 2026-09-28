@@ -6,6 +6,8 @@ Date: 2026-09-28
 
 Accepted
 
+Amended by [64. Restyle the HUD as the Candy design](0064-restyle-the-hud-as-the-candy-design.md)
+
 Amends [61. Start in a lobby over a running bot game](0061-start-in-a-lobby-over-a-running-bot-game.md)
 
 Amends [60. Show a share leaderboard and a gain-only capture popup](0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)

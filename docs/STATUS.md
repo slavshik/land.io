@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Candy HUD
+
+- [x] Restyled the HUD from the Candy design: start screen, name tags with crown, leaderboard, Canvas 2D minimap, capture popup, kill banner with combo, game over card ([ADR 64](adr/0064-restyle-the-hud-as-the-candy-design.md)); passed 292 Rust tests, native/WASM Clippy, WASM/web builds, 35 Chromium regressions, and desktop/mobile screenshot checks against the mock. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Bug button bottom-left
 
 - [x] Moved the bug-report button to the bottom-left and the leaderboard into the top-right corner ([ADR 62](adr/0062-deal-names-from-a-pool-and-show-name-bubbles.md)).

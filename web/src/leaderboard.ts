@@ -15,14 +15,20 @@ export interface LeaderboardRow {
     isYou: boolean;
 }
 
-/** Rows shown above the human's own row. */
-export const LEADERBOARD_TOP = 3;
+/** Rows shown above the human's own row (mobile CSS shows the first 3). */
+export const LEADERBOARD_TOP = 5;
 
 /**
  * The leaders, then the human if it is not among them. Preact reads this
  * signal; it is refreshed at most every `REFRESH_MS`, not every tick.
  */
 export const leaderboard = signal<LeaderboardRow[]>([]);
+
+/** Players on the field, for the board's header. */
+export const playersOnField = signal(0);
+
+/** Id of the player holding the most ground, for the crown; -1 for none. */
+export const leaderId = signal(-1);
 
 const REFRESH_MS = 250;
 let lastRefresh = -Infinity;
@@ -57,4 +63,6 @@ export function updateLeaderboard(headers: Float32Array, pCount: number) {
     const you = all.find(r => r.isYou);
     if (you && you.rank > LEADERBOARD_TOP) rows.push(you);
     leaderboard.value = rows;
+    playersOnField.value = all.length;
+    leaderId.value = all.length > 0 ? all[0].id : -1;
 }

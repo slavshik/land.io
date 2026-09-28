@@ -63,3 +63,4 @@
 * [61. Start in a lobby over a running bot game](0061-start-in-a-lobby-over-a-running-bot-game.md)
 * [62. Deal names from a pool and show name bubbles](0062-deal-names-from-a-pool-and-show-name-bubbles.md)
 * [63. Put the game inside a sphere seen through the field](0063-put-the-game-inside-a-sphere-seen-through-the-field.md)
+* [64. Restyle the HUD as the Candy design](0064-restyle-the-hud-as-the-candy-design.md)

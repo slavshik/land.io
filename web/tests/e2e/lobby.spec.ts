@@ -2,9 +2,10 @@ import { test, expect } from "@playwright/test";
 
 /**
  * The game opens on a start screen over a match the bots are already
- * playing. Play joins it; dying returns to the start screen.
+ * playing. Play joins it; dying shows the game over card, whose Menu returns
+ * to the start screen.
  */
-test("play joins the running game and death returns to the lobby", async ({ page }) => {
+test("play joins the running game and death leads back to the lobby", async ({ page }) => {
     test.setTimeout(60_000);
     // Watch the worker's frames from the test side only.
     await page.addInitScript(() => {
@@ -48,9 +49,42 @@ test("play joins the running game and death returns to the lobby", async ({ page
     await page.keyboard.up(held);
     expect(dead, "human never died").toBe(true);
 
-    // Back in the lobby, with the name remembered, and no automatic respawn.
-    await expect(lobby).toBeVisible({ timeout: 4000 });
-    await expect(page.getByTestId("lobby-name")).toHaveValue("wasd");
+    // The game over card, naming the cause, and no automatic respawn.
+    const over = page.getByTestId("game-over");
+    await expect(over).toBeVisible({ timeout: 4000 });
+    await expect(over).toContainText("OOPS!");
+    await expect(over).toContainText("Kills");
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as any).__alive)).toBe(false);
+
+    // Menu returns to the start screen, name remembered.
+    await page.getByTestId("menu").click();
+    await expect(over).toHaveCount(0);
+    await expect(lobby).toBeVisible();
+    await expect(page.getByTestId("lobby-name")).toHaveValue("wasd");
+});
+
+test("play again from the game over card rejoins at once", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto("/?bots=0&gridSize=30");
+    await page.getByTestId("lobby-play").click();
+
+    const spin = ["KeyW", "KeyD", "KeyS", "KeyA"];
+    let held = "KeyW";
+    await page.keyboard.down(held);
+    await page.waitForTimeout(900);
+    const over = page.getByTestId("game-over");
+    for (let i = 0; i < 200 && (await over.count()) === 0; i++) {
+        await page.keyboard.up(held);
+        held = spin[i % 4];
+        await page.keyboard.down(held);
+        await page.waitForTimeout(110);
+    }
+    await page.keyboard.up(held);
+    await expect(over).toBeVisible({ timeout: 4000 });
+
+    await page.getByTestId("play-again").click();
+    await expect(over).toHaveCount(0);
+    await expect(page.getByTestId("lobby")).toHaveCount(0);
+    await expect(page.getByTestId("joystick")).toHaveCount(1, { timeout: 3000 });
 });

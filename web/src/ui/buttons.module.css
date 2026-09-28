@@ -1,0 +1,102 @@
+/* Candy buttons, shared by the start and game over screens. */
+.btn {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0;
+    cursor: pointer;
+    border: 4px solid var(--ink);
+    transition: transform 0.08s, box-shadow 0.08s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.label {
+    position: relative;
+}
+
+/* Gloss strip: a white fade across the top of the face. */
+.gloss {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 6px;
+    height: 30%;
+    border-radius: 999px;
+    background: linear-gradient(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+.play {
+    height: 84px;
+    border-radius: 26px;
+    background: var(--green);
+    box-shadow: inset 0 -8px 0 var(--green-dk), 0 8px 0 var(--ink);
+    font: 42px var(--font-display);
+    letter-spacing: 2px;
+    color: #fff;
+    -webkit-text-stroke: 6px var(--ink);
+    paint-order: stroke fill;
+    text-shadow: 0 4px 0 var(--ink);
+}
+
+.play:hover {
+    transform: translateY(-3px) scale(1.02);
+    box-shadow: inset 0 -8px 0 var(--green-dk), 0 11px 0 var(--ink);
+}
+
+.play:active {
+    transform: translateY(6px);
+    box-shadow: inset 0 -4px 0 var(--green-dk), 0 2px 0 var(--ink);
+}
+
+/* A shine that sweeps across every few seconds. */
+.play::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 22%;
+    left: -45%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+    transform: skewX(-20deg);
+    animation: shine 2.8s ease-in-out infinite;
+}
+
+.secondary {
+    height: 56px;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: inset 0 -5px 0 var(--white-inset), 0 5px 0 var(--ink);
+    font: 22px var(--font-display);
+    color: var(--ink);
+}
+
+.secondary:hover {
+    transform: translateY(-2px);
+}
+
+.secondary:active {
+    transform: translateY(4px);
+}
+
+@keyframes shine {
+    0%,
+    55% {
+        left: -45%;
+    }
+    100% {
+        left: 130%;
+    }
+}
+
+@media (max-width: 480px) {
+    .play {
+        height: 76px;
+        font-size: 38px;
+    }
+}

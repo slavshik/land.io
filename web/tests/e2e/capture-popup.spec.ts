@@ -9,7 +9,7 @@ test("a capture shows the share popup", async ({ page }) => {
     await page.goto("/?play&bots=0&gridSize=30");
     await page.waitForTimeout(1500);
 
-    // Out of the spawn circle, round, and back in. The popup lives ~1.2s, so
+    // Out of the spawn circle, round, and back in. The popup lives ~3s, so
     // look for it in short steps rather than after each whole leg.
     const seen = () => page.evaluate(() => {
         const el = document.querySelector('[data-testid="capture-popup"]');
@@ -29,5 +29,5 @@ test("a capture shows the share popup", async ({ page }) => {
     expect(text, "no popup after closing the loop").not.toBeNull();
     expect(text).toMatch(/^\+(<)?\d+\.\d%$/);
     // One-shot: gone once the animation has run.
-    await expect(page.getByTestId("capture-popup")).toHaveCount(0, { timeout: 3000 });
+    await expect(page.getByTestId("capture-popup")).toHaveCount(0, { timeout: 5000 });
 });

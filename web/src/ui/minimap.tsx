@@ -1,0 +1,144 @@
+import * as THREE from "three";
+import { signal } from "@preact/signals";
+import { useEffect, useRef } from "preact/hooks";
+import { getCamera } from "../camera";
+import { P } from "../frame-layout";
+import { minimapZones } from "../minimap-data";
+import { hex } from "./candy-color";
+import styles from "./minimap.module.css";
+
+/**
+ * A plan of the field in a candy panel: every zone in its owner's colour with
+ * an ink outline, the ground the camera sees as a dashed frame, and a pulsing
+ * dot for the human. Canvas 2D, redrawn on its own slow clock rather than
+ * every frame; the pulse is CSS.
+ *
+ * Orientation matches the main camera, which looks along +z from -z: screen
+ * up is +y in game space and screen right is -x.
+ */
+
+export const minimapVisible = signal(true);
+
+const REDRAW_MS = 100;
+const INK = "#1b1633";
+
+let canvas: HTMLCanvasElement | null = null;
+let youDot: HTMLDivElement | null = null;
+let worldHalf = 1;
+let lastDraw = -Infinity;
+
+const raycaster = new THREE.Raycaster();
+const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ndc = new THREE.Vector2();
+const hit = new THREE.Vector3();
+const CORNERS: readonly [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+/** The world's half extent, so game space maps onto the panel. */
+export function setMinimapWorld(half: number) {
+    worldHalf = half;
+}
+
+/** Game-space point to 0..1 across the panel. */
+function u(x: number): number {
+    return (worldHalf - x) / (2 * worldHalf);
+}
+function v(y: number): number {
+    return (worldHalf - y) / (2 * worldHalf);
+}
+
+/** Redraw if due. Call from the render loop. */
+export function updateMinimap(headers: Float32Array) {
+    if (!canvas || !minimapVisible.value) return;
+    const now = performance.now();
+    if (now - lastDraw < REDRAW_MS) return;
+    lastDraw = now;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    if (cw === 0 || ch === 0) return;
+    const pw = Math.round(cw * dpr);
+    const ph = Math.round(ch * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+
+    // Territories.
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    for (const { poly, color } of minimapZones.values()) {
+        if (poly.length < 6) continue;
+        ctx.beginPath();
+        ctx.moveTo(u(poly[0]) * cw, v(poly[1]) * ch);
+        for (let i = 2; i < poly.length; i += 2) ctx.lineTo(u(poly[i]) * cw, v(poly[i + 1]) * ch);
+        ctx.closePath();
+        ctx.fillStyle = hex(color);
+        ctx.fill();
+        ctx.stroke();
+    }
+
+    // What the camera sees: its screen corners cast onto the ground.
+    const cam = getCamera();
+    if (cam) {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        let n = 0;
+        for (const [cx, cy] of CORNERS) {
+            raycaster.setFromCamera(ndc.set(cx, cy), cam);
+            if (!raycaster.ray.intersectPlane(ground, hit)) continue;
+            // World z is game y.
+            const px = u(hit.x) * cw;
+            const py = v(hit.z) * ch;
+            x0 = Math.min(x0, px); x1 = Math.max(x1, px);
+            y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+            n++;
+        }
+        if (n === 4) {
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+            ctx.beginPath();
+            ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 8);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+    }
+
+    // The human, while it is on the field.
+    if (youDot) {
+        if (headers.length > P.alive && headers[P.alive] > 0) {
+            youDot.style.left = `${u(headers[P.x]) * 100}%`;
+            youDot.style.top = `${v(headers[P.y]) * 100}%`;
+            youDot.style.display = "";
+        } else {
+            youDot.style.display = "none";
+        }
+    }
+}
+
+export function Minimap() {
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const dotRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        canvas = canvasRef.current;
+        youDot = dotRef.current;
+        lastDraw = -Infinity;
+        return () => {
+            canvas = null;
+            youDot = null;
+        };
+    }, [minimapVisible.value]);
+    if (!minimapVisible.value) return null;
+    return (
+        <div className={styles.minimap} data-testid="minimap">
+            <div className={styles.field}>
+                <canvas ref={canvasRef} className={styles.canvas} />
+                <div ref={dotRef} className={styles.you} style="display: none" />
+            </div>
+        </div>
+    );
+}

@@ -255,6 +255,8 @@ function doTick(dt: number) {
         {
             type: "frame",
             alive,
+            // Read after the tick, so the game over screen can name the killer.
+            killedBy: alive ? 0 : game.human_killed_by(),
             dt,
             pCount,
             headers: headerBuf,

@@ -12,7 +12,7 @@ test("names come from the pool and ride above the players", async ({ page }) => 
     const name = await field.inputValue();
     expect(NAME_POOL).toContain(name);
 
-    const tags = page.getByTestId("name-tags").locator("div:visible");
+    const tags = page.locator('[data-testid="name-tag"]:visible');
     // In the lobby: the four bots, not the parked human.
     await expect(tags).toHaveCount(4, { timeout: 5000 });
     for (const text of await tags.allTextContents()) {

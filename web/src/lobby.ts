@@ -3,9 +3,10 @@ import { signal } from "@preact/signals";
 /**
  * `lobby`: the start screen over a game the bots are already playing.
  * `joining`: Play was pressed; waiting for the frame that shows the human alive.
- * `playing`: in the game until the human dies, then back to `lobby`.
+ * `playing`: in the game until the human dies, then `over`.
+ * `over`: the game over card; Play again joins, Menu returns to `lobby`.
  */
-export type LobbyPhase = "lobby" | "joining" | "playing";
+export type LobbyPhase = "lobby" | "joining" | "playing" | "over";
 
 export const lobbyPhase = signal<LobbyPhase>("lobby");
 
@@ -18,7 +19,11 @@ export function setJoinHandler(handler: JoinHandler) {
 }
 
 export function joinGame() {
-    if (lobbyPhase.value !== "lobby") return;
+    if (lobbyPhase.value !== "lobby" && lobbyPhase.value !== "over") return;
     lobbyPhase.value = "joining";
     onJoin?.();
+}
+
+export function backToMenu() {
+    if (lobbyPhase.value === "over") lobbyPhase.value = "lobby";
 }

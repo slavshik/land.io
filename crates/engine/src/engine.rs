@@ -654,6 +654,7 @@ impl GameEngine {
                         let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
                         state.outside_zone = false;
                         state.dying_timer = -1.0; // cancel death
+                        state.dying_killer = 0;
                         return;
                     }
 
@@ -891,6 +892,7 @@ impl GameEngine {
             state.outside_zone = false;
             // Survived! Cancel dying grace period
             state.dying_timer = -1.0;
+            state.dying_killer = 0;
         }
         // Reset bot navigation so it plans a new expansion cycle
         if let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) {
@@ -1004,6 +1006,10 @@ impl GameEngine {
             if let Ok(victim) = self.world.get::<&PlayerState>(victim_entity).map(|s| s.id) {
                 self.credit_kill(capturer_id, victim);
             }
+            // The capturer took the last of it: that is who killed them.
+            if let Ok(mut state) = self.world.get::<&mut PlayerState>(victim_entity) {
+                state.dying_killer = capturer_id;
+            }
             self.kill_entity(victim_entity, victim_idx);
         }
     }
@@ -1088,6 +1094,7 @@ impl GameEngine {
         }
         let id = {
             let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
+            state.killed_by = state.dying_killer;
             state.alive = false;
             state.outside_zone = false;
             state.dying_timer = -1.0;
@@ -1108,6 +1115,14 @@ impl GameEngine {
         self.grid.clear_owner(id);
         self.grid_dirty = true;
         self.set_zone_dirty(idx);
+    }
+
+    /// Who ended the human's last life: a player id, or 0 for its own trail.
+    pub fn human_killed_by(&self) -> u8 {
+        self.player_entities
+            .first()
+            .and_then(|&e| self.world.get::<&PlayerState>(e).ok())
+            .map_or(0, |s| s.killed_by)
     }
 
     /// Take the human out of play without a death: no zone, no trail, not
@@ -1800,6 +1815,21 @@ mod dead_human_tests {
         engine.respawn();
         assert!(engine.world.get::<&PlayerState>(human).unwrap().alive);
         assert!(engine.world.get::<&Zone>(human).unwrap().points.len() >= 3);
+    }
+
+    /// A crossing's killer is remembered through death; a self-crossing is 0.
+    #[test]
+    fn killed_by_names_the_killer() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_bot();
+        let human = engine.player_entities[0];
+        engine.world.get::<&mut PlayerState>(human).unwrap().dying_killer = 2;
+        engine.kill_entity(human, 0);
+        assert_eq!(engine.human_killed_by(), 2);
+
+        engine.respawn();
+        engine.kill_entity(human, 0);
+        assert_eq!(engine.human_killed_by(), 0);
     }
 
     /// Autoplay's main player is a bot; `leave` must not strand it.

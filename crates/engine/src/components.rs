@@ -80,6 +80,11 @@ pub struct PlayerState {
     /// it; see `GameEngine::credit_kill`.
     #[serde(default)]
     pub kills: Vec<u8>,
+    /// Who ended this player's last life: the killer's id, or 0 for its own
+    /// trail or running out of trail. Kept through death for the game over
+    /// screen; see `GameEngine::kill_entity`.
+    #[serde(default)]
+    pub killed_by: u8,
 }
 
 impl PlayerState {
@@ -92,6 +97,7 @@ impl PlayerState {
             dying_timer: -1.0,
             dying_killer: 0,
             kills: Vec::new(),
+            killed_by: 0,
         }
     }
 

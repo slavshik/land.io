@@ -74,6 +74,11 @@ impl Game {
         self.engine.field.points.iter().flat_map(|p| [p[0], p[1]]).collect()
     }
 
+    /// Who ended the human's last life: a player id, or 0 for its own trail.
+    pub fn human_killed_by(&self) -> u8 {
+        self.engine.human_killed_by()
+    }
+
     /// Take the human out of play without a death (the lobby), until `respawn`.
     pub fn leave(&mut self) {
         self.engine.leave();

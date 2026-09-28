@@ -1,0 +1,32 @@
+.logo {
+    margin: 0;
+    display: flex;
+    gap: 2px;
+    font: 128px/1 var(--font-display);
+    -webkit-text-stroke: 10px var(--ink);
+    paint-order: stroke fill;
+    text-shadow: 0 10px 0 var(--ink);
+}
+
+.logo span {
+    display: inline-block;
+    animation: letter 1.8s ease-in-out infinite;
+}
+
+@keyframes letter {
+    0%,
+    100% {
+        transform: translateY(0) rotate(var(--r));
+    }
+    50% {
+        transform: translateY(-12px) rotate(calc(var(--r) * -1));
+    }
+}
+
+@media (max-width: 480px) {
+    .logo {
+        font-size: 76px;
+        -webkit-text-stroke-width: 7px;
+        text-shadow: 0 7px 0 var(--ink);
+    }
+}

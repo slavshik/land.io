@@ -104,11 +104,6 @@ export class Renderer {
     private readonly zoneGridMesh: THREE.InstancedMesh | null;
     private zoneGridDummy = new THREE.Object3D();
 
-    private readonly sky: THREE.Object3D;
-    /** Grid lines; too dense to read at minimap size, where they fill it solid. */
-    private readonly grid = new THREE.Group();
-    private minimapCam: THREE.OrthographicCamera;
-    private minimapVisible = false;
 
     constructor(
         canvas: HTMLCanvasElement,
@@ -152,9 +147,7 @@ export class Renderer {
         // The whole game, camera included, sits inside a wireframe sphere,
         // seen below through the field.
         const radius = skyRadius(half);
-        this.sky = new THREE.Group();
-        this.sky.add(createStarSphere(radius, this.renderer), createSky(radius));
-        this.scene.add(this.sky);
+        this.scene.add(createStarSphere(radius, this.renderer), createSky(radius));
 
         // The field is a faint tinted glass: it reads as a floor, but the sky
         // shows through. No depth write, so it never hides the sky or lines.
@@ -181,9 +174,8 @@ export class Renderer {
                 gridLinesInField(outline, half, step, y),
                 new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
             );
-        this.grid.add(gridLines(cellSize / 2, 0.01, GRID_FINE, 0.25));
-        this.grid.add(gridLines(cellSize, 0.015, GRID_COARSE, 0.55));
-        this.scene.add(this.grid);
+        this.scene.add(gridLines(cellSize / 2, 0.01, GRID_FINE, 0.25));
+        this.scene.add(gridLines(cellSize, 0.015, GRID_COARSE, 0.55));
 
         // Zone territory — one quad per owned grid cell, behind `?cells`.
         //
@@ -221,21 +213,6 @@ export class Renderer {
             this.zoneGridMesh = null;
         }
 
-        // Minimap: top-down orthographic camera
-        const worldExtentHalf = gridSize * cellSize * 0.5;
-        const minimapFar = Math.max(100, 100 * cellSize);
-        this.minimapCam = new THREE.OrthographicCamera(
-            -worldExtentHalf,
-            worldExtentHalf,
-            worldExtentHalf,
-            -worldExtentHalf,
-            0.1,
-            minimapFar
-        );
-        this.minimapCam.position.set(0, minimapFar * 0.5, 0);
-        this.minimapCam.up.set(0, 0, 1);
-        this.minimapCam.lookAt(0, 0, 0);
-
         window.addEventListener("resize", () => this.resize());
     }
 
@@ -267,46 +244,7 @@ export class Renderer {
         this.zoneGridMesh.instanceMatrix.needsUpdate = true;
     }
 
-    setMinimapVisible(visible: boolean) {
-        this.minimapVisible = visible;
-    }
-
-    isMinimapVisible(): boolean {
-        return this.minimapVisible;
-    }
-
     render(camera: THREE.Camera) {
-        const r = this.renderer;
-        const sz = r.getSize(new THREE.Vector2());
-        const w = sz.x;
-        const h = sz.y;
-
-        // Main render
-        r.setViewport(0, 0, w, h);
-        r.setScissor(0, 0, w, h);
-        r.setScissorTest(false);
-        r.render(this.scene, camera);
-
-        // Minimap (top-down preview, bottom-right corner)
-        if (this.minimapVisible) {
-            const size = Math.min(w, h) * 0.25;
-            const padding = 8;
-            const mx = w - size - padding;
-            const my = padding;
-
-            r.setViewport(mx, my, size, size);
-            r.setScissor(mx, my, size, size);
-            r.setScissorTest(true);
-            r.setClearColor(0x0a0a1e, 1);
-            r.clearColor();
-            // The minimap is a plan of the field: no sky, no grid lines.
-            this.sky.visible = false;
-            this.grid.visible = false;
-            r.render(this.scene, this.minimapCam);
-            this.sky.visible = true;
-            this.grid.visible = true;
-            r.setScissorTest(false);
-            r.setClearColor((this.scene.background as THREE.Color).getHex(), 1);
-        }
+        this.renderer.render(this.scene, camera);
     }
 }

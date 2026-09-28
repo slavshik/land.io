@@ -1,0 +1,33 @@
+/*
+ * Candy HUD tokens, shared by every overlay module. Fonts are self-hosted
+ * (@fontsource, imported in ./index.tsx) rather than fetched from Google, so
+ * the game works on platforms that block third-party requests.
+ */
+:root {
+    --ink: #1b1633;
+    --panel: #2d2952;
+    --panel-inset: #221e44;
+    --row: #3d3870;
+    --field: #221f3f;
+    --muted: #b9b3dc;
+    --muted-2: #8d86b8;
+    --soft-white: #e6e2f7;
+    --white-inset: #dcd8ef;
+
+    --green: #2fd06f;
+    --green-dk: #1fa455;
+    --red: #ff5a6e;
+    --red-dk: #d23a50;
+    --yellow: #ffd24a;
+    --yellow-dk: #e0a92a;
+    --teal: #2fe0a8;
+    --pink: #ff7fae;
+
+    --medal-1: #ffd24a;
+    --medal-2: #dfe3f0;
+    --medal-3: #e59a5c;
+    --medal-n: #8d86b8;
+
+    --font-display: "Lilita One", system-ui, sans-serif;
+    --font-body: "Nunito", system-ui, sans-serif;
+}

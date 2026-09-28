@@ -2,6 +2,10 @@ import type { GameParams } from "./url-params";
 import { P, PLAYER_HEADER } from "./frame-layout";
 import { emitCapture } from "./capture-events";
 import { updateLeaderboard } from "./leaderboard";
+import { emitKill } from "./kill-events";
+import { noteKill, noteShare } from "./life-stats";
+import { clearMinimapZone, setMinimapZone } from "./minimap-data";
+import { botName } from "./names";
 
 export interface FrameState {
     ready: boolean;
@@ -26,6 +30,8 @@ export interface FrameState {
      *  updates. See docs/PERF-JITTER.md. */
     seq: number;
     alive: boolean;
+    /** Who killed the human, once it is dead: a player id, or 0 for itself. */
+    killedBy: number;
     pCount: number;
     /** Worker-side cost of the last `game.tick()`, milliseconds. */
     tickMs: number;
@@ -56,6 +62,7 @@ export function createFrameState(): FrameState {
         ticksInFlight: 0,
         seq: 0,
         alive: true,
+        killedBy: 0,
         pCount: 0,
         tickMs: 0,
         bytes: 0,
@@ -81,6 +88,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             frame.ready = true;
             frame.ticksInFlight = Math.max(0, frame.ticksInFlight - 1);
             frame.alive = msg.alive;
+            frame.killedBy = msg.killedBy ?? 0;
             frame.pCount = msg.pCount;
             frame.tickMs = msg.tickMs ?? 0;
             frame.bytes = msg.bytes ?? 0;
@@ -105,8 +113,10 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                             len: zLen,
                             color
                         });
+                        setMinimapZone(id, msg.zones.slice(zoneOff, zoneOff + zLen), color);
                         zoneOff += zLen;
                     } else if (zLen < 0) {
+                        clearMinimapZone(id);
                         frame.pendingZones.set(id, {
                             data: new Float32Array(0),
                             offset: 0,
@@ -127,6 +137,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                     if (i === 0 && gain > 0) {
                         emitCapture(msg.headers[h + P.x], msg.headers[h + P.y], gain, color);
                     }
+                    if (i === 0) trackHuman(msg.headers, h, msg.kills);
                 }
                 updateLeaderboard(msg.headers, msg.pCount);
             }
@@ -143,6 +154,25 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             }
         }
     });
+}
+
+/** The human's kill-list length last frame; its list only grows in a life. */
+let humanKills = 0;
+
+/** Feed the human's life stats and raise a kill banner for each new victim. */
+function trackHuman(headers: Float32Array, h: number, kills: Uint8Array | null) {
+    if (headers[h + P.alive] <= 0) {
+        humanKills = 0;
+        return;
+    }
+    noteShare(headers[h + P.zoneShare]);
+    const len = headers[h + P.killsLen];
+    const off = headers[h + P.killsOffset];
+    for (let k = humanKills; k < len && kills; k++) {
+        emitKill(botName(kills[off + k]));
+        noteKill();
+    }
+    humanKills = len;
 }
 
 /**

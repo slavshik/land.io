@@ -38,11 +38,14 @@ import { updateNameTags } from "./ui/name-tags";
 import { pendingCaptureBursts } from "./capture-events";
 import { gamePaused } from "./game-pause";
 import { lobbyPhase, setJoinHandler } from "./lobby";
+import { endLife, startLife } from "./life-stats";
+import { botName } from "./names";
+import { minimapVisible, setMinimapWorld, updateMinimap } from "./ui/minimap";
 import { P, PLAYER_HEADER } from "./frame-layout";
 
 const RESPAWN_DELAY = 1.0;
-/** Seconds between the human's death and the lobby: long enough to see it. */
-const LOBBY_DELAY = 1.5;
+/** Seconds between the human's death and the game over card: long enough to see it. */
+const GAME_OVER_DELAY = 1.0;
 /** How fast the lobby camera eases toward the player it follows, per second. */
 const LOBBY_CAMERA_EASE = 3;
 
@@ -114,9 +117,9 @@ async function start() {
     });
 
     // --- Keyboard shortcuts ---
-    renderer.setMinimapVisible(true);
+    setMinimapWorld(gridSize * cellSize * 0.5);
     bindKeyboard({
-        toggleMinimap: () => renderer.setMinimapVisible(!renderer.isMinimapVisible()),
+        toggleMinimap: () => (minimapVisible.value = !minimapVisible.value),
         requestSnapshot: () => worker.postMessage({ type: "snapshot" }),
         reportBug: triggerBugReport
     });
@@ -201,17 +204,21 @@ async function start() {
             worker.postMessage({ type: "tick", dt });
         }
 
-        // Lobby: Play respawns the human; dying sends it back to the lobby.
+        // Lobby: Play respawns the human; dying shows the game over card.
         if (useLobby) {
             const phase = lobbyPhase.value;
             if (phase === "joining" && frame.alive) {
                 lobbyPhase.value = "playing";
+                startLife();
             } else if (phase === "playing" && !frame.alive) {
-                if (lobbyTimer < 0) lobbyTimer = LOBBY_DELAY;
+                if (lobbyTimer < 0) {
+                    lobbyTimer = GAME_OVER_DELAY;
+                    endLife(frame.killedBy > 0 ? botName(frame.killedBy) : null);
+                }
                 lobbyTimer -= renderDt;
                 if (lobbyTimer <= 0) {
                     lobbyTimer = -1;
-                    lobbyPhase.value = "lobby";
+                    lobbyPhase.value = "over";
                 }
             }
         } else if (!gameParams.autoplay && !frame.alive) {
@@ -307,7 +314,7 @@ async function start() {
             camVec.set(camTarget.x, 0, camTarget.y);
             followCam.update(camVec);
             camReady = true;
-        } else if (useLobby && lobbyPhase.value === "lobby") {
+        } else if (useLobby && (lobbyPhase.value === "lobby" || lobbyPhase.value === "over")) {
             // Watch the game: follow a bot, easing across when it changes.
             const [pick, x, y] = lobbyFocus(frame.headers, frame.pCount, lobbyFollowId);
             if (pick >= 0) {
@@ -324,6 +331,7 @@ async function start() {
         renderer.render(followCam.camera);
         // After the render, which has brought the camera's matrices up to date.
         updateNameTags(frame.headers, frame.pCount);
+        updateMinimap(frame.headers);
         if (__DEBUG__) fpsMeter?.measure("render");
         if (__DEBUG__) fpsMeter?.tick();
 
@@ -405,7 +413,6 @@ async function startSnapshotMode(
                 snapshot.field?.points.flat()
             );
             followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
-            renderer.setMinimapVisible(true);
         }
 
         loadSnapshot(world, snapshot);

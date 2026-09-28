@@ -1,9 +1,11 @@
 import { useRef } from "preact/hooks";
 import { joinGame, lobbyPhase } from "../lobby";
 import { MAX_NAME_LENGTH, playerName, setPlayerName } from "../names";
+import { Logo } from "./logo";
 import styles from "./lobby.module.css";
+import buttons from "./buttons.module.css";
 
-/** Start screen: a name field and Play, over the game already running behind. */
+/** Start screen: logo, a name field and Play, over the game already running. */
 export function Lobby() {
     const input = useRef<HTMLInputElement>(null);
     if (lobbyPhase.value !== "lobby") return null;
@@ -17,24 +19,28 @@ export function Lobby() {
 
     return (
         <div className={styles.backdrop} data-testid="lobby">
-            <form className={styles.card} onSubmit={play}>
-                <h1 className={styles.title}>Paper.io</h1>
-                <input
-                    ref={input}
-                    className={styles.name}
-                    type="text"
-                    placeholder="Your name"
-                    defaultValue={playerName.value}
-                    maxLength={MAX_NAME_LENGTH}
-                    autoComplete="off"
-                    enterKeyHint="go"
-                    aria-label="Your name"
-                    data-testid="lobby-name"
-                />
-                <button className={styles.play} type="submit" data-testid="lobby-play">
-                    Play
-                </button>
-            </form>
+            <div className={styles.column}>
+                <Logo />
+                <form className={styles.form} onSubmit={play}>
+                    <input
+                        ref={input}
+                        className={styles.name}
+                        type="text"
+                        placeholder="Your name"
+                        defaultValue={playerName.value}
+                        maxLength={MAX_NAME_LENGTH}
+                        autoComplete="off"
+                        enterKeyHint="go"
+                        aria-label="Your name"
+                        data-testid="lobby-name"
+                    />
+                    <button className={`${buttons.btn} ${buttons.play}`} type="submit" data-testid="lobby-play">
+                        <span className={buttons.gloss} />
+                        <span className={buttons.label}>PLAY</span>
+                    </button>
+                    <p className={styles.hint}>or press Enter</p>
+                </form>
+            </div>
         </div>
     );
 }
