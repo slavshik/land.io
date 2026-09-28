@@ -90,6 +90,10 @@
     rotate: 2.5deg;
 }
 
+.stat:nth-child(5) {
+    rotate: -2deg;
+}
+
 .value {
     font: 50px/1 var(--font-display);
     color: var(--c);
@@ -159,12 +163,15 @@
         flex-wrap: wrap;
         justify-content: center;
     }
+    /* Five cards wrap onto rows as their labels allow. */
     .stats {
         width: 100%;
         gap: 10px;
+        flex-wrap: wrap;
+        justify-content: center;
     }
     .stat {
-        flex: 1;
+        flex: 0 1 calc((100% - 20px) / 3);
         width: auto;
         padding: 10px 0 8px;
     }

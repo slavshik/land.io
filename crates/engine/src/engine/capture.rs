@@ -150,10 +150,12 @@ impl GameEngine {
         };
 
         // 1. Expand capturer's zone (union with trail)
-        {
+        let old_zone_points = {
             let mut zone = self.world.get::<&mut Zone>(entity).unwrap();
+            let old = zone.points.clone();
             zone::capture_territory(&mut self.grid, &mut zone, &trail_points, head);
-        }
+            old
+        };
 
         // 2. Cut other players' zones that overlap with the captured area
         let capturer_zone_points = {
@@ -166,6 +168,11 @@ impl GameEngine {
         let trail_arr: Vec<[f32; 2]> = trail_points.iter().map(|&(x, y)| [x, y]).collect();
 
         self.cut_other_zones(entity, capturer_id, &trail_arr, &capturer_zone_points);
+
+        // Everything lying in the ground just enclosed is the capturer's,
+        // loot from anyone the cut just killed included.
+        self.collectibles
+            .collect_enclosed(capturer_id, &capturer_zone_points, &old_zone_points);
 
         // 3. Clean up capturer state
         {

@@ -11,7 +11,8 @@ use super::GameEngine;
 
 impl GameEngine {
     /// Collectibles age out, then every living player takes the ready ones
-    /// it touches and scores their value.
+    /// it touches. Every pickup this tick, by touch or by a capture, is
+    /// tallied here.
     pub(super) fn tick_collectibles(&mut self, dt: f32) {
         let mut bodies = std::mem::take(&mut self.collect_bodies);
         bodies.clear();
@@ -40,6 +41,8 @@ impl GameEngine {
             };
             if let Ok(mut state) = self.world.get::<&mut PlayerState>(self.player_entities[idx]) {
                 state.score = state.score.saturating_add(pickup.value);
+                let tally = &mut state.collected[pickup.kind as usize];
+                *tally = tally.saturating_add(1);
             }
         }
     }

@@ -86,14 +86,15 @@ fn driving_over_a_skull_scores_it_and_sends_the_new_set_once() {
     let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
     let (e, idx) = puppet(&mut engine);
     place(&mut engine, e, 0.0, 30.0, 0.0, true);
-    engine.collectibles.spawn(Kind::Skull, 5.0, 30.0);
+    // Far enough that the puppet arrives after the pickup delay.
+    engine.collectibles.spawn(Kind::Skull, 10.0, 30.0);
     engine.tick(DT);
     assert!(std::mem::take(&mut engine.collectibles_dirty), "the new skull is sent");
     engine.tick(DT);
     assert!(!engine.collectibles_dirty, "and not again while nothing changes");
 
     let mut events = 0;
-    for _ in 0..60 {
+    for _ in 0..120 {
         engine.tick(DT);
         events += engine.render_buf.collect_events.len();
     }
@@ -103,6 +104,8 @@ fn driving_over_a_skull_scores_it_and_sends_the_new_set_once() {
     assert!(engine.render_buf.collectibles.is_empty(), "the taken skull is gone from the buffer");
     assert_eq!(events, COLLECT_EVENT_STRIDE, "one event, on one tick");
     assert_eq!(engine.render_buf.players[idx * PLAYER_STRIDE + 9], Kind::Skull.value() as f32);
+    assert_eq!(engine.render_buf.players[idx * PLAYER_STRIDE + 10], 1.0, "one skull");
+    assert_eq!(engine.render_buf.players[idx * PLAYER_STRIDE + 11], 0.0, "no coins");
     assert_eq!(engine.render_buf.players[idx * PLAYER_STRIDE + 4], f32::from(id));
 }
 
@@ -121,4 +124,39 @@ fn dying_clears_the_score_and_the_dead_collect_nothing() {
         engine.tick(DT);
     }
     assert_eq!(engine.collectibles.items.len(), 1, "a corpse picks nothing up");
+}
+
+#[test]
+fn closing_a_loop_takes_everything_it_encloses() {
+    let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+    let human = engine.player_entities[0];
+    let (x0, y0) = {
+        let t = engine.world.get::<&Transform>(human).unwrap();
+        (t.x, t.y)
+    };
+    // The loop below runs 8 right, 8 up, 8 left and back down into the
+    // spawn circle (radius 6): (5.5, 5) lies inside it and outside home.
+    engine.collectibles.spawn(Kind::Coin, x0 + 5.5, y0 + 5.0);
+    engine.collectibles.spawn(Kind::Coin, x0 + 4.0, y0 + 6.5);
+    engine.collectibles.drop_skull(x0 + 6.5, y0 + 3.5);
+    engine.collectibles.spawn(Kind::Coin, x0 - 12.0, y0);
+    engine.collectibles.spawn(Kind::Coin, x0 + 1.5, y0 + 2.0);
+
+    let legs = [0.0, std::f32::consts::FRAC_PI_2, std::f32::consts::PI, -std::f32::consts::FRAC_PI_2];
+    let mut taken = Vec::new();
+    for t in 0..600 {
+        engine.set_target_angle(legs[(t / 60).min(3)]);
+        engine.tick(DT);
+        taken.extend(engine.collectibles.collected.iter().map(|e| (e.player, e.kind)));
+        if engine.render_buf.players[8] > 0.0 {
+            break;
+        }
+    }
+    let id = state(&engine, human).id;
+    assert_eq!(taken.len(), 3, "two coins and a skull were enclosed: {taken:?}");
+    assert!(taken.iter().all(|&(p, _)| p == id));
+    let s = state(&engine, human);
+    assert_eq!(s.collected, [1, 2]);
+    assert_eq!(s.score, Kind::Skull.value() + 2 * Kind::Coin.value());
+    assert_eq!(engine.collectibles.items.len(), 2, "the one far off and the one at home stay");
 }

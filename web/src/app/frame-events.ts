@@ -1,10 +1,10 @@
 import { COLLECT_EVENT_STRIDE, E, P, PLAYER_HEADER } from "../core/engine/frame-layout";
 import type { FrameMessage } from "../core/engine/worker-bridge";
 import { botName } from "../core/identity/names";
-import { humanScore, pendingCollects } from "../features/collectibles";
+import { humanCoins, humanSkulls, pendingCollects } from "../features/collectibles";
 import { emitKill } from "../features/kills";
 import { updateLeaderboard } from "../features/leaderboard";
-import { noteKill, noteScore, noteShare } from "../features/lobby";
+import { noteCollected, noteKill, noteShare } from "../features/lobby";
 import { clearMinimapZone, setMinimapZone } from "../features/minimap";
 import { emitCapture } from "../features/zones";
 
@@ -68,9 +68,11 @@ function trackHuman(headers: Float32Array, h: number, kills: Uint8Array | null) 
         return;
     }
     noteShare(headers[h + P.zoneShare]);
-    const score = headers[h + P.score];
-    if (score !== humanScore.peek()) humanScore.value = score;
-    noteScore(score);
+    const skulls = headers[h + P.skulls];
+    const coins = headers[h + P.coins];
+    if (skulls !== humanSkulls.peek()) humanSkulls.value = skulls;
+    if (coins !== humanCoins.peek()) humanCoins.value = coins;
+    noteCollected(skulls, coins);
     const len = headers[h + P.killsLen];
     const off = headers[h + P.killsOffset];
     for (let k = humanKills; k < len && kills; k++) {

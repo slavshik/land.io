@@ -88,6 +88,10 @@ pub struct PlayerState {
     /// Points from collectibles picked up this life. A death clears it.
     #[serde(default)]
     pub score: u32,
+    /// Collectibles picked up this life, per kind (`Kind as usize`). A death
+    /// clears it.
+    #[serde(default)]
+    pub collected: [u32; crate::collectible::KIND_COUNT],
 }
 
 impl PlayerState {
@@ -102,6 +106,7 @@ impl PlayerState {
             kills: Vec::new(),
             killed_by: 0,
             score: 0,
+            collected: [0; crate::collectible::KIND_COUNT],
         }
     }
 

@@ -22,8 +22,9 @@ export function GameOver() {
     const stats = [
         { value: `${(over.bestShare * 100).toFixed(1)}%`, label: "Best area", color: "var(--cyan)" },
         { value: String(over.kills), label: "Kills", color: "var(--pink)" },
-        { value: String(over.score), label: "Score", color: "var(--red)" },
-        { value: clock(over.aliveMs), label: "Alive", color: "var(--yellow)" }
+        { value: String(over.skulls), label: "Skulls", color: "var(--red)" },
+        { value: String(over.coins), label: "Coins", color: "var(--yellow)" },
+        { value: clock(over.aliveMs), label: "Alive", color: "var(--cyan)" }
     ];
     return (
         <div className={styles.backdrop} data-testid="game-over">

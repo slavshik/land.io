@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-29 — Thick spinning collectibles, enclosure pickups, counters
+
+- [x] Gave skulls and coins thickness, a drop-and-spin arrival, capture pickups of everything enclosed, and HUD/game over counters ([ADR 74](adr/0074-give-collectibles-depth-and-take-them-by-enclosure.md)); passed 312 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-29 — Flat skulls and coins
 
 - [x] Made collectibles static, redrew the skull as the original SVG icon, and added coins dropped on a killed player's grid cells ([ADR 73](adr/0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)); passed 310 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.

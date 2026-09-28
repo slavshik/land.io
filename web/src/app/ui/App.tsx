@@ -1,5 +1,5 @@
 import {Joystick} from "../../features/controls";
-import {ScoreChip} from "../../features/collectibles";
+import {CollectCounter} from "../../features/collectibles";
 import {Leaderboard} from "../../features/leaderboard";
 import {BugReportButton} from "../../features/bug-report";
 import {UrlParamsHelp} from "../../features/url-help";
@@ -14,7 +14,7 @@ export function App({ autoplay = false }: { autoplay?: boolean }) {
             {!autoplay && lobbyPhase.value === "playing" && <Joystick />}
             <NameTags />
             <Leaderboard />
-            {lobbyPhase.value === "playing" && <ScoreChip />}
+            {lobbyPhase.value === "playing" && <CollectCounter />}
             <Minimap />
             <KillBanner />
             <Lobby />

@@ -85,6 +85,9 @@ impl GameEngine {
             self.render_buf.players.push(share);
             self.render_buf.players.push(gain);
             self.render_buf.players.push(state.score as f32);
+            for &n in &state.collected {
+                self.render_buf.players.push(n as f32);
+            }
         }
 
         if self.collectibles.changed {

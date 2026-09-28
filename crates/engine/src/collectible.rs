@@ -4,11 +4,13 @@
 //!
 //! They are static. A collectible stays exactly where it appeared until
 //! someone takes it or its time runs out; nothing pushes it and it pushes
-//! nothing. See docs/adr/0073.
+//! nothing. A player takes one by touching it, or takes every one inside the
+//! ground it encloses when it closes a trail. See docs/adr/0073 and 0074.
 
 use serde::{Deserialize, Serialize};
 
 use crate::components::PLAYER_RADIUS;
+use crate::geometry::point_in_polygon;
 
 /// What a collectible is. Everything per kind lives in the methods below, so
 /// a new kind is one more variant and one more arm in each.
@@ -20,6 +22,9 @@ pub enum Kind {
     /// Left on the ground of a player someone killed, one per grid cell.
     Coin = 1,
 }
+
+/// Kinds there are; `Kind as usize` indexes per-kind tallies.
+pub const KIND_COUNT: usize = 2;
 
 impl Kind {
     /// Pickup radius: a player takes it when their bodies overlap.
@@ -47,9 +52,9 @@ impl Kind {
     }
 }
 
-/// Seconds after appearing before anyone can take it: long enough to see it
-/// pop in.
-pub const PICKUP_DELAY: f32 = 0.3;
+/// Seconds after appearing before anyone can take it by touch: long enough
+/// for the renderer's drop to land. Enclosing it takes it at once.
+pub const PICKUP_DELAY: f32 = 0.8;
 /// Most collectibles on the field at once. A killed giant can leave a few
 /// hundred coins; past this, new coins are not placed.
 pub const MAX_COLLECTIBLES: usize = 4096;
@@ -110,7 +115,8 @@ pub struct Collectibles {
     pub time: f64,
     /// The soonest `expires` among the items; nothing to sweep before it.
     next_expiry: f64,
-    /// Pickups made by the last `tick`; cleared at the start of the next.
+    /// Pickups made this tick, by touch or by enclosure; `begin_tick`
+    /// clears them.
     pub collected: Vec<Collect>,
     /// Items came or went since the render buffer was last written.
     pub changed: bool,
@@ -175,11 +181,47 @@ impl Collectibles {
         self.spawn(Kind::Skull, x, y);
     }
 
+    /// Forget last tick's pickups. The engine calls this first thing in a
+    /// tick, before a capture can enclose anything.
+    pub fn begin_tick(&mut self) {
+        self.collected.clear();
+    }
+
+    /// Give `player` every item inside `inside` but not inside `outside`,
+    /// ready or not: the ground a capture just enclosed, between its new zone
+    /// and its old one. Pickups land in `collected`.
+    pub fn collect_enclosed(&mut self, player: u8, inside: &[[f32; 2]], outside: &[[f32; 2]]) {
+        if self.items.is_empty() || inside.len() < 3 {
+            return;
+        }
+        let mut bb = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        for p in inside {
+            bb = [bb[0].min(p[0]), bb[1].min(p[1]), bb[2].max(p[0]), bb[3].max(p[1])];
+        }
+        let before = self.collected.len();
+        let collected = &mut self.collected;
+        self.items.retain(|c| {
+            let enclosed = c.x >= bb[0]
+                && c.x <= bb[2]
+                && c.y >= bb[1]
+                && c.y <= bb[3]
+                && point_in_polygon(c.x, c.y, inside)
+                && !(outside.len() >= 3 && point_in_polygon(c.x, c.y, outside));
+            if enclosed {
+                collected.push(Collect { id: c.id, player, kind: c.kind, x: c.x, y: c.y, value: c.kind.value() });
+            }
+            !enclosed
+        });
+        if self.collected.len() != before {
+            self.changed = true;
+            self.index.stale = true;
+        }
+    }
+
     /// Advance the clock by `dt`, let expired items go, then give each body
-    /// every ready item it touches. Pickups land in `collected`; when two
+    /// every ready item it touches. Pickups add to `collected`; when two
     /// players touch one on the same tick, the first in `bodies` gets it.
     pub fn tick(&mut self, dt: f32, bodies: &[Body]) {
-        self.collected.clear();
         self.time += f64::from(dt);
         if self.time >= self.next_expiry {
             self.expire();

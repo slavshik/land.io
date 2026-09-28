@@ -28,7 +28,8 @@ Territories are polygons plus grid ownership; trails have width and per-cell
 ranges. The field is a convex polygon. Players are equal-mass discs that push
 one another; field and body contact do not kill, but trails still do.
 Collectibles (`collectible.rs`), the skull a death drops and the coins a kill
-leaves on the victim's ground, are static pickups taken on touch for score.
+leaves on the victim's ground, are static pickups taken on touch or by
+enclosing them in a capture.
 The worker sends the whole set only when it changes, with a one-tick
 pickup-event buffer beside it.
 

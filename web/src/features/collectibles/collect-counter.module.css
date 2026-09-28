@@ -6,7 +6,7 @@
     z-index: 25;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 18px;
     padding: 6px 16px 6px 12px;
     background: var(--cream);
     border: 3px solid var(--ink);
@@ -14,6 +14,12 @@
     box-shadow: 6px 6px 0 var(--ink);
     rotate: -2deg;
     pointer-events: none;
+}
+
+.tally {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .icon {
@@ -50,9 +56,12 @@
     .chip {
         top: max(14px, env(safe-area-inset-top));
         left: max(14px, env(safe-area-inset-left));
-        gap: 6px;
+        gap: 12px;
         padding: 3px 10px 3px 8px;
         box-shadow: 4px 4px 0 var(--ink);
+    }
+    .tally {
+        gap: 5px;
     }
     .icon {
         width: 20px;

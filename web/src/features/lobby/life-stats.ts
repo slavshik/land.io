@@ -10,30 +10,34 @@ export interface GameOver {
     /** Largest field fraction held during the life, 0..1. */
     bestShare: number;
     kills: number;
-    /** Points from collectibles. */
-    score: number;
+    /** Collectibles picked up. */
+    skulls: number;
+    coins: number;
     aliveMs: number;
 }
 
 export const gameOver = signal<GameOver | null>(null);
 
 /** The life in progress, tracked from frames and kill events. */
-const life = { startedAt: 0, bestShare: 0, kills: 0, score: 0 };
+const life = { startedAt: 0, bestShare: 0, kills: 0, skulls: 0, coins: 0 };
 
 export function startLife() {
     life.startedAt = performance.now();
     life.bestShare = 0;
     life.kills = 0;
-    life.score = 0;
+    life.skulls = 0;
+    life.coins = 0;
 }
 
 export function noteShare(share: number) {
     if (share > life.bestShare) life.bestShare = share;
 }
 
-/** The engine's running score for this life; it only grows until death. */
-export function noteScore(score: number) {
-    life.score = score;
+/** The engine's running pickup counts for this life; they only grow until
+ *  death. */
+export function noteCollected(skulls: number, coins: number) {
+    life.skulls = skulls;
+    life.coins = coins;
 }
 
 export function noteKill() {
@@ -48,7 +52,8 @@ export function endLife(killerName: string | null, killerColor = 0) {
         killerColor,
         bestShare: life.bestShare,
         kills: life.kills,
-        score: life.score,
+        skulls: life.skulls,
+        coins: life.coins,
         aliveMs: performance.now() - life.startedAt
     };
 }

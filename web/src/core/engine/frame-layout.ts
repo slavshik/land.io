@@ -41,11 +41,14 @@ export const enum P {
     /** Ids of the players this life has killed, oldest first; 0 for none. */
     killsLen = 18,
     /** Points from collectibles this life. */
-    score = 19
+    score = 19,
+    /** Skulls, and coins, picked up this life. */
+    skulls = 20,
+    coins = 21
 }
 
 /** Floats per player in the header buffer. */
-export const PLAYER_HEADER = 20;
+export const PLAYER_HEADER = 22;
 
 /**
  * One collectible in the frame's `collectibles` buffer, straight from the

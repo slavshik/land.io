@@ -15,6 +15,8 @@ export interface CollectEvent {
 /** Filled by the worker bridge, emptied by the collectible renderer. */
 export const pendingCollects: CollectEvent[] = [];
 
-/** The camera-followed player's score this life. Changes only on a pickup
- *  or a death, so the HUD rerenders on those and nothing else. */
-export const humanScore = signal(0);
+/** Skulls and coins the camera-followed player has picked up this life. Each
+ *  changes only on a pickup or a death, so the HUD rerenders on those and
+ *  nothing else. */
+export const humanSkulls = signal(0);
+export const humanCoins = signal(0);

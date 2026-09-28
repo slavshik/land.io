@@ -3,13 +3,13 @@ import { C, COLLECTIBLE_STRIDE, P } from "../../src/core/engine/frame-layout";
 
 /**
  * Three skulls and a row of coins lying in front of the human, in the
- * engine's buffer layout, and a score of 30 in its header. Real drops and
- * pickups are covered by the engine's tests; this checks what the browser
- * does with them.
+ * engine's buffer layout, and tallies of 3 skulls and 45 coins in its header.
+ * Real drops and pickups are covered by the engine's tests; this checks what
+ * the browser does with them.
  */
 async function injectCollectibles(page: Page) {
     await page.addInitScript(
-        ({ stride, c, px, py, score }) => {
+        ({ stride, c, px, py, skulls, coins }) => {
             const Original = window.Worker;
             window.Worker = class extends Original {
                 constructor(...args: ConstructorParameters<typeof Worker>) {
@@ -35,7 +35,8 @@ async function injectCollectibles(page: Page) {
                             data[o + c.ttl] = 20;
                         });
                         msg.collectibles = data;
-                        msg.headers[score] = 30;
+                        msg.headers[skulls] = 3;
+                        msg.headers[coins] = 45;
                     });
                 }
             };
@@ -45,7 +46,8 @@ async function injectCollectibles(page: Page) {
             c: { id: C.id, kind: C.kind, x: C.x, y: C.y, ttl: C.ttl },
             px: P.x,
             py: P.y,
-            score: P.score
+            skulls: P.skulls,
+            coins: P.coins
         }
     );
 }
@@ -68,17 +70,19 @@ function countPixels(kind: "skull" | "coin"): number {
     return n;
 }
 
-test("skulls and coins lie on the field and the score shows in the HUD", async ({ page }) => {
+test("skulls and coins stand on the field and their tallies show in the HUD", async ({ page }) => {
     await injectCollectibles(page);
     await page.goto("/?play&bots=0&preserveBuffer");
-    await expect(page.getByTestId("score")).toHaveText("30", { timeout: 10_000 });
-    await expect.poll(() => page.evaluate(countPixels, "skull"), { timeout: 10_000 }).toBeGreaterThan(1000);
+    await expect(page.getByTestId("skulls")).toHaveText("3", { timeout: 10_000 });
+    await expect(page.getByTestId("coins")).toHaveText("45");
+    // They spin, and edge on a model is thin: poll for a frame that shows them.
+    await expect.poll(() => page.evaluate(countPixels, "skull"), { timeout: 10_000 }).toBeGreaterThan(800);
     await expect.poll(() => page.evaluate(countPixels, "coin"), { timeout: 10_000 }).toBeGreaterThan(300);
 });
 
 test("an empty field has no skull or coin pixels", async ({ page }) => {
     await page.goto("/?play&bots=0&preserveBuffer");
-    await expect(page.getByTestId("score")).toHaveText("0", { timeout: 10_000 });
+    await expect(page.getByTestId("skulls")).toHaveText("0", { timeout: 10_000 });
     await page.waitForTimeout(1000);
     expect(await page.evaluate(countPixels, "skull")).toBeLessThan(50);
     expect(await page.evaluate(countPixels, "coin")).toBeLessThan(50);

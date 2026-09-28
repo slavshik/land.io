@@ -220,6 +220,8 @@ function doTick(dt: number) {
         headerBuf[h + P.killsOffset] = killsOffset;
         headerBuf[h + P.killsLen] = killsLen;
         headerBuf[h + P.score] = pData[off + 9];
+        headerBuf[h + P.skulls] = pData[off + 10];
+        headerBuf[h + P.coins] = pData[off + 11];
 
         if (tLen >= 4) trailOffset += tLen;
         if (zoneDirty && zLen >= 6) zoneOffset += zLen;

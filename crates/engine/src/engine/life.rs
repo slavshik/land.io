@@ -80,6 +80,7 @@ impl GameEngine {
             state.dying_killer = 0;
             state.kills.clear();
             state.score = 0;
+            state.collected = [0; crate::collectible::KIND_COUNT];
             state.id
         };
         {

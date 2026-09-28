@@ -1,3 +1,3 @@
-export { humanScore, pendingCollects } from "./collect-events";
+export { humanCoins, humanSkulls, pendingCollects } from "./collect-events";
+export { CollectCounter } from "./collect-counter";
 export { collectibleRenderSystem } from "./collectible-render";
-export { ScoreChip } from "./score-chip";

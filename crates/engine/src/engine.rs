@@ -36,8 +36,8 @@ pub(crate) const ROTATE_SPEED: f32 = 8.0;
 
 /// Per-player floats in the render buffer
 /// x, y, angle, alive, id, dying_progress, hunting, zone_share, capture_share,
-/// score
-const PLAYER_STRIDE: usize = 10;
+/// score, skulls, coins
+const PLAYER_STRIDE: usize = 12;
 
 /// Nanoseconds accumulated per tick phase. Native builds only.
 #[cfg(not(target_arch = "wasm32"))]
@@ -156,6 +156,9 @@ impl GameEngine {
                 }
             };
         }
+
+        // Pickups are reported per tick; a capture below can already make one.
+        self.collectibles.begin_tick();
 
         // Bot AI system: update steering for all bots
         self.tick_bots(dt);
