@@ -66,3 +66,4 @@
 * [64. Restyle the HUD as the Candy design](0064-restyle-the-hud-as-the-candy-design.md)
 * [65. Restyle the HUD as Pop Print](0065-restyle-the-hud-as-pop-print.md)
 * [66. Load field walls from level SVG assets](0066-load-field-walls-from-level-svg-assets.md)
+* [67. Remove the outer sphere wireframe](0067-remove-the-outer-sphere-wireframe.md)

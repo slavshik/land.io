@@ -6,6 +6,8 @@ Date: 2026-09-28
 
 Accepted
 
+Amended by [67. Remove the outer sphere wireframe](0067-remove-the-outer-sphere-wireframe.md)
+
 ## Context
 
 The field was an opaque slab over a flat background colour. The player wants

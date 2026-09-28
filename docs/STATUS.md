@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Remove sphere wireframe
+
+- [x] Removed the outer sphere's wireframe while retaining its star texture ([ADR 67](adr/0067-remove-the-outer-sphere-wireframe.md)); passed the web build, five Chromium rendering regressions, and a mobile visual check. Web lint retains its five pre-existing errors.
+
 ## 2026-09-28 — SVG field walls
 
 - [x] Loaded level field outlines from SVG assets, defaulting to a circle, and shared the accepted outline across collision, fences, and minimap ([ADR 66](adr/0066-load-field-walls-from-level-svg-assets.md)); passed 293 Rust tests, native/WASM Clippy, WASM/web builds, 39 Chromium regressions, and mobile/desktop visual checks. Web lint retains its five pre-existing errors.

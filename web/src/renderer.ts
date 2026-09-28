@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createSky, createStarSphere, skyRadius } from "./sky";
+import { createStarSphere, skyRadius } from "./sky";
 
 const FIELD_COLOR = 0x2a2a4a;
 /** How much the field tints the sky seen through it. */
@@ -144,10 +144,10 @@ export class Renderer {
         const outline = field && field.length >= 6
             ? field
             : [-half, -half, half, -half, half, half, -half, half];
-        // The whole game, camera included, sits inside a wireframe sphere,
+        // The whole game, camera included, sits inside a star-textured sphere,
         // seen below through the field.
         const radius = skyRadius(half);
-        this.scene.add(createStarSphere(radius, this.renderer), createSky(radius));
+        this.scene.add(createStarSphere(radius, this.renderer));
 
         // The field is a faint tinted glass: it reads as a floor, but the sky
         // shows through. No depth write, so it never hides the sky or lines.
