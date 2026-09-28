@@ -58,9 +58,10 @@ impl GameEngine {
         state.kills.push(victim);
     }
 
-    /// A player dies: it drops a skull where it fell, then leaves play.
+    /// A player dies: it leaves its loot (a skull, and coins if it was
+    /// killed), then leaves play.
     pub(super) fn kill_entity(&mut self, entity: Entity, idx: usize) {
-        self.drop_skull(entity);
+        self.drop_loot(entity);
         self.end_life(entity, idx);
     }
 

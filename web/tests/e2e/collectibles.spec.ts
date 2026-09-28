@@ -2,11 +2,12 @@ import { test, expect, type Page } from "@playwright/test";
 import { C, COLLECTIBLE_STRIDE, P } from "../../src/core/engine/frame-layout";
 
 /**
- * Three skulls lying in front of the human, in the engine's buffer layout,
- * and a score of 30 in its header. Real drops, physics and pickups are
- * covered by the engine's tests; this checks what the browser does with them.
+ * Three skulls and a row of coins lying in front of the human, in the
+ * engine's buffer layout, and a score of 30 in its header. Real drops and
+ * pickups are covered by the engine's tests; this checks what the browser
+ * does with them.
  */
-async function injectSkulls(page: Page) {
+async function injectCollectibles(page: Page) {
     await page.addInitScript(
         ({ stride, c, px, py, score }) => {
             const Original = window.Worker;
@@ -18,18 +19,19 @@ async function injectSkulls(page: Page) {
                         if (msg.type !== "frame" || !msg.headers || msg.pCount < 1) return;
                         const x = msg.headers[px];
                         const y = msg.headers[py];
-                        const skulls = [
-                            [x - 2, y + 2, 0.3],
-                            [x, y + 3, 2.0],
-                            [x + 2, y + 2, -1.2]
+                        const items: [number, number, number][] = [
+                            [0, x - 2.5, y + 2],
+                            [0, x, y + 3],
+                            [0, x + 2.5, y + 2]
                         ];
-                        const data = new Float32Array(skulls.length * stride);
-                        skulls.forEach(([sx, sy, angle], i) => {
+                        for (let i = 0; i < 5; i++) items.push([1, x - 4 + i * 2, y + 6]);
+                        const data = new Float32Array(items.length * stride);
+                        items.forEach(([kind, ix, iy], i) => {
                             const o = i * stride;
                             data[o + c.id] = i;
-                            data[o + c.x] = sx;
-                            data[o + c.y] = sy;
-                            data[o + c.angle] = angle;
+                            data[o + c.kind] = kind;
+                            data[o + c.x] = ix;
+                            data[o + c.y] = iy;
                             data[o + c.ttl] = 20;
                         });
                         msg.collectibles = data;
@@ -40,7 +42,7 @@ async function injectSkulls(page: Page) {
         },
         {
             stride: COLLECTIBLE_STRIDE,
-            c: { id: C.id, x: C.x, y: C.y, angle: C.angle, ttl: C.ttl },
+            c: { id: C.id, kind: C.kind, x: C.x, y: C.y, ttl: C.ttl },
             px: P.x,
             py: P.y,
             score: P.score
@@ -48,8 +50,8 @@ async function injectSkulls(page: Page) {
     );
 }
 
-/** Canvas pixels the colour of bone: bright, warm, not the zone's pink. */
-function countBonePixels(): number {
+/** Canvas pixels matching `kind`: the skull's white or the coin's gold. */
+function countPixels(kind: "skull" | "coin"): number {
     const src = document.getElementById("game") as HTMLCanvasElement;
     const c = document.createElement("canvas");
     c.width = src.width;
@@ -60,21 +62,24 @@ function countBonePixels(): number {
     let n = 0;
     for (let i = 0; i < px.length; i += 4) {
         const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
-        if (r > 190 && g > 180 && b > 140 && r - b < 80 && r - g < 30) n++;
+        const hit = kind === "skull" ? r > 225 && g > 225 && b > 225 : r > 210 && g > 140 && g < 230 && b < 90;
+        if (hit) n++;
     }
     return n;
 }
 
-test("skulls on the field are drawn in 3D and the score shows in the HUD", async ({ page }) => {
-    await injectSkulls(page);
+test("skulls and coins lie on the field and the score shows in the HUD", async ({ page }) => {
+    await injectCollectibles(page);
     await page.goto("/?play&bots=0&preserveBuffer");
     await expect(page.getByTestId("score")).toHaveText("30", { timeout: 10_000 });
-    await expect.poll(() => page.evaluate(countBonePixels), { timeout: 10_000 }).toBeGreaterThan(300);
+    await expect.poll(() => page.evaluate(countPixels, "skull"), { timeout: 10_000 }).toBeGreaterThan(1000);
+    await expect.poll(() => page.evaluate(countPixels, "coin"), { timeout: 10_000 }).toBeGreaterThan(300);
 });
 
-test("an empty field has no skull pixels", async ({ page }) => {
+test("an empty field has no skull or coin pixels", async ({ page }) => {
     await page.goto("/?play&bots=0&preserveBuffer");
     await expect(page.getByTestId("score")).toHaveText("0", { timeout: 10_000 });
     await page.waitForTimeout(1000);
-    expect(await page.evaluate(countBonePixels)).toBeLessThan(50);
+    expect(await page.evaluate(countPixels, "skull")).toBeLessThan(50);
+    expect(await page.evaluate(countPixels, "coin")).toBeLessThan(50);
 });

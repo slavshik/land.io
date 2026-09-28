@@ -87,7 +87,11 @@ impl GameEngine {
             self.render_buf.players.push(state.score as f32);
         }
 
-        self.collectibles.write_render(&mut self.render_buf.collectibles);
+        if self.collectibles.changed {
+            self.collectibles.changed = false;
+            self.collectibles.write_render(&mut self.render_buf.collectibles);
+            self.collectibles_dirty = true;
+        }
         self.collectibles.write_events(&mut self.render_buf.collect_events);
 
         // Zone polygons for the groove pass, collected ONCE per tick.

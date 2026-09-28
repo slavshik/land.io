@@ -184,9 +184,10 @@ diagnostic harnesses, not part of the Chromium regression gate.
   tick order, `engine/capture.rs`, `engine/life.rs`).
 - The simulation keeps ticking while the human is dead; respawn must not freeze
   bots (ADR 43).
-- Collectibles are light bodies: players knock them about and pick them up,
-  but they never push a player or kill. Their height is a hop timer, not a z
-  coordinate; add new kinds through `collectible::Kind` (ADR 71).
+- Collectibles are static pickups: each stays where it appeared until taken or
+  expired, and never moves, pushes or kills. A death drops a skull; a kill also
+  drops a coin per grid cell the victim held. Add new kinds through
+  `collectible::Kind` (ADRs 71, 73).
 
 ## Legacy algorithm references
 

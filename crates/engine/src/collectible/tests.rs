@@ -2,122 +2,129 @@ use super::*;
 
 const DT: f32 = 1.0 / 60.0;
 
-fn field() -> Field {
-    Field::square(50.0)
+fn field() -> Collectibles {
+    Collectibles::new(100, 2.0)
 }
 
 fn run(c: &mut Collectibles, seconds: f32, bodies: &[Body]) {
-    let f = field();
     let mut t = 0.0;
     while t < seconds {
-        c.tick(DT, &f, bodies);
+        c.tick(DT, bodies);
         t += DT;
     }
 }
 
-fn body(id: u8, x: f32, y: f32, vx: f32, vy: f32) -> Body {
-    Body { id, x, y, vx, vy }
+fn body(id: u8, x: f32, y: f32) -> Body {
+    Body { id, x, y }
 }
 
 #[test]
-fn a_dropped_skull_hops_lands_and_comes_to_rest_nearby() {
-    let mut c = Collectibles::new();
-    c.drop_skull(0.0, 0.0, 0.0, 8.0);
-    run(&mut c, 0.25, &[]);
-    assert!(c.items[0].height() > REACH_HEIGHT, "at the top of its first hop");
-    run(&mut c, 3.0, &[]);
-    let s = &c.items[0];
-    assert_eq!(s.height(), 0.0);
-    assert_eq!((s.vx, s.vy), (0.0, 0.0), "at rest");
-    let d = s.x.hypot(s.y);
-    assert!(d > 1.0 && d < 5.0, "carried forward a little, not far: {d}");
-    assert!(s.x > 0.0, "thrown the way the player was heading");
+fn a_dropped_skull_stays_exactly_where_it_fell() {
+    let mut c = field();
+    c.drop_skull(3.25, -7.5);
+    run(&mut c, 5.0, &[body(1, 20.0, 20.0)]);
+    assert_eq!(c.items.len(), 1);
+    assert_eq!((c.items[0].kind, c.items[0].x, c.items[0].y), (Kind::Skull, 3.25, -7.5));
 }
 
 #[test]
-fn a_resting_skull_is_collected_once_by_whoever_touches_it() {
-    let mut c = Collectibles::new();
-    c.spawn(Kind::Skull, [3.0, 0.0], [0.0, 0.0], 0.0, 0.0);
+fn a_touch_collects_it_once_and_the_first_player_wins_a_tie() {
+    let mut c = field();
+    c.spawn(Kind::Skull, 3.0, 0.0);
     run(&mut c, 1.0, &[]);
-    c.tick(DT, &field(), &[body(4, 2.5, 0.0, 8.0, 0.0), body(7, 3.2, 0.0, 0.0, 0.0)]);
+    c.tick(DT, &[body(4, 2.5, 0.0), body(7, 3.2, 0.0)]);
     assert_eq!(c.collected.len(), 1);
-    assert_eq!(c.collected[0].player, 4, "first in order wins a tie");
-    assert_eq!(c.collected[0].value, Kind::Skull.value());
+    assert_eq!((c.collected[0].player, c.collected[0].value), (4, Kind::Skull.value()));
     assert!(c.items.is_empty());
-    c.tick(DT, &field(), &[]);
+    c.tick(DT, &[]);
     assert!(c.collected.is_empty(), "an event lasts one tick");
 }
 
 #[test]
-fn a_fresh_skull_is_knocked_away_not_collected() {
-    let mut c = Collectibles::new();
-    c.spawn(Kind::Skull, [0.7, 0.0], [0.0, 0.0], 0.0, 0.0);
-    c.tick(DT, &field(), &[body(1, 0.0, 0.0, 8.0, 0.0)]);
+fn nothing_is_taken_during_the_pop_in() {
+    let mut c = field();
+    c.spawn(Kind::Coin, 0.0, 0.0);
+    c.tick(DT, &[body(1, 0.0, 0.0)]);
     assert!(c.collected.is_empty());
-    let s = &c.items[0];
-    assert!(s.x >= PLAYER_RADIUS + Kind::Skull.radius() - 1e-4, "pushed out to touching");
-    assert!(s.vx > 8.0, "kicked faster than the player: {}", s.vx);
+    run(&mut c, PICKUP_DELAY, &[body(1, 0.0, 0.0)]);
+    assert!(c.items.is_empty(), "taken once the delay is over");
 }
 
 #[test]
-fn a_skull_high_in_its_hop_is_out_of_reach() {
-    let mut c = Collectibles::new();
-    c.spawn(Kind::Skull, [0.0, 0.0], [0.0, 0.0], 0.6, 0.0);
-    c.items[0].age = PICKUP_DELAY;
-    run(&mut c, 0.25, &[]);
-    let (x, y) = (c.items[0].x, c.items[0].y);
-    c.tick(DT, &field(), &[body(1, x, y, 0.0, 0.0)]);
-    assert!(c.collected.is_empty());
-    assert_eq!(c.items[0].vx, 0.0, "passes over without a knock");
-}
-
-#[test]
-fn skulls_rebound_off_the_wall_and_stay_inside() {
-    let mut c = Collectibles::new();
-    c.spawn(Kind::Skull, [48.0, 0.0], [20.0, 0.0], 0.0, 0.0);
-    run(&mut c, 0.5, &[]);
-    let s = &c.items[0];
-    assert!(s.x <= 50.0 - Kind::Skull.radius() + 1e-4);
-    assert!(s.vx <= 0.0, "bounced back: {}", s.vx);
-}
-
-#[test]
-fn skulls_do_not_overlap_each_other() {
-    let mut c = Collectibles::new();
-    c.spawn(Kind::Skull, [0.0, 0.0], [0.0, 0.0], 0.0, 0.0);
-    c.spawn(Kind::Skull, [0.1, 0.0], [0.0, 0.0], 0.0, 0.0);
-    run(&mut c, 0.5, &[]);
-    let gap = (c.items[1].x - c.items[0].x).hypot(c.items[1].y - c.items[0].y);
-    assert!(gap >= 2.0 * Kind::Skull.radius() - 1e-3, "gap {gap}");
-}
-
-#[test]
-fn skulls_expire_and_the_oldest_makes_room() {
-    let mut c = Collectibles::new();
-    c.spawn(Kind::Skull, [0.0, 0.0], [0.0, 0.0], 0.0, 0.0);
-    run(&mut c, Kind::Skull.lifetime() + 0.1, &[]);
-    assert!(c.items.is_empty(), "gone after its lifetime");
-
-    for i in 0..MAX_COLLECTIBLES {
-        c.spawn(Kind::Skull, [i as f32, 10.0], [0.0, 0.0], 0.0, 0.0);
-        c.items.last_mut().unwrap().age = (MAX_COLLECTIBLES - i) as f32;
+fn only_what_a_player_touches_is_taken() {
+    let mut c = field();
+    for i in 0..10 {
+        c.spawn(Kind::Coin, i as f32 * 2.0 + 1.0, 1.0);
     }
-    c.spawn(Kind::Skull, [-5.0, -5.0], [0.0, 0.0], 0.0, 0.0);
+    run(&mut c, 1.0, &[]);
+    // A body at x = 5 reaches coins within 0.95: only the one at x = 5.
+    c.tick(DT, &[body(2, 5.0, 1.0)]);
+    assert_eq!(c.collected.len(), 1);
+    assert_eq!(c.collected[0].x, 5.0);
+    assert_eq!(c.items.len(), 9);
+}
+
+#[test]
+fn one_player_sweeps_up_several_coins_on_one_tick() {
+    let mut c = field();
+    for (x, y) in [(0.0, 0.0), (0.6, 0.0), (0.0, -0.6), (3.0, 3.0)] {
+        c.spawn(Kind::Coin, x, y);
+    }
+    run(&mut c, 1.0, &[]);
+    c.tick(DT, &[body(1, 0.2, -0.2)]);
+    assert_eq!(c.collected.len(), 3);
+    assert_eq!(c.items.len(), 1);
+    assert_eq!((c.items[0].x, c.items[0].y), (3.0, 3.0));
+}
+
+#[test]
+fn a_pickup_at_a_cell_corner_reaches_across_cells() {
+    let mut c = field();
+    // Grid cells are 2 wide with an edge at 0: these four sit in four cells.
+    for (x, y) in [(-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)] {
+        c.spawn(Kind::Coin, x, y);
+    }
+    run(&mut c, 1.0, &[]);
+    c.tick(DT, &[body(1, 0.0, 0.0)]);
+    assert_eq!(c.collected.len(), 4);
+}
+
+#[test]
+fn they_expire_after_their_lifetime() {
+    let mut c = field();
+    c.spawn(Kind::Coin, 0.0, 0.0);
+    run(&mut c, Kind::Coin.lifetime() - 0.5, &[]);
+    assert_eq!(c.items.len(), 1);
+    c.changed = false;
+    run(&mut c, 1.0, &[]);
+    assert!(c.items.is_empty());
+    assert!(c.changed, "an expiry changes what the renderer shows");
+}
+
+#[test]
+fn a_full_field_places_no_more_coins_but_always_shows_a_skull() {
+    let mut c = field();
+    for i in 0..MAX_COLLECTIBLES {
+        assert!(c.spawn(Kind::Coin, (i % 64) as f32, (i / 64) as f32));
+    }
+    assert!(!c.spawn(Kind::Coin, 0.0, 0.0));
+    c.drop_skull(-10.0, -10.0);
     assert_eq!(c.items.len(), MAX_COLLECTIBLES);
-    assert!(c.items.iter().all(|s| s.x != 0.0 || s.y != 10.0), "the oldest went");
+    assert!(c.items.iter().any(|s| s.kind == Kind::Skull));
 }
 
 #[test]
 fn render_and_event_buffers_hold_one_stride_each() {
-    let mut c = Collectibles::new();
-    c.spawn(Kind::Skull, [1.0, 2.0], [0.0, 0.0], 0.0, 0.5);
-    c.spawn(Kind::Skull, [9.0, 9.0], [0.0, 0.0], 0.0, 0.0);
+    let mut c = field();
+    c.spawn(Kind::Skull, 1.0, 2.0);
+    c.spawn(Kind::Coin, 9.0, 9.0);
     run(&mut c, 1.0, &[]);
-    c.tick(DT, &field(), &[body(3, 1.0, 2.0, 0.0, 0.0)]);
+    c.tick(DT, &[body(3, 1.0, 2.0)]);
     let mut out = Vec::new();
     c.write_render(&mut out);
     assert_eq!(out.len(), COLLECTIBLE_STRIDE);
-    assert_eq!(&out[2..4], &[9.0, 9.0]);
+    assert_eq!(&out[..4], &[1.0, Kind::Coin as u8 as f32, 9.0, 9.0]);
+    assert!(out[4] > Kind::Coin.lifetime() - 1.2 && out[4] < Kind::Coin.lifetime());
     c.write_events(&mut out);
     assert_eq!(out, vec![3.0, 0.0, 1.0, 2.0, Kind::Skull.value() as f32, 0.0]);
 }

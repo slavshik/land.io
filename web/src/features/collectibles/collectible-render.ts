@@ -1,98 +1,99 @@
 import * as THREE from "three";
 import { C, COLLECTIBLE_STRIDE, P, PLAYER_HEADER } from "../../core/engine/frame-layout";
-import { pendingCollects } from "./collect-events";
 import { ownerAt } from "../../core/engine/owner-grid";
-import { buildSkullGeometry } from "./skull-mesh";
+import { getCamera } from "../../core/scene/camera";
+import { pendingCollects } from "./collect-events";
+import { QUAD_PER_ICON, coinTexture, skullTexture } from "./icons";
 
 /**
- * Collectibles in 3D: every skull on the field, and each one flying into the
- * player who picked it up.
+ * Collectibles on screen: flat pictures that always face the camera, one
+ * instanced quad per item, one draw call per kind.
  *
- * Presentation only. The engine moves them (`collectible.rs`) and sends
- * position, yaw, height and hop phase; this lays them on the ground or on a
- * zone's slab, tumbles them through a big hop, grows them in, shrinks them
- * out, and draws a soft shadow under each.
+ * Presentation only. The engine places them and never moves them
+ * (`collectible.rs`); this pops each in as the old 2D death skull did, spins
+ * the coins, fades each out over its last moments, and flies a picked-up one
+ * into whoever took it.
  */
 
-/** Matches `MAX_COLLECTIBLES` in the engine. */
-const MAX_ITEMS = 64;
-const MAX_FLYING = 16;
-const SKULL_SCALE = 1.6;
-/**
- * Lying on the back of its head, face to the sky. The follow camera looks
- * down at 45°, so it sees the face whichever way the skull's yaw points it;
- * tilted less, half of all yaws showed only the back of the cranium.
- * Radians about the skull's own X.
- */
-const REST_PITCH = -1.5;
-/** Most lean a skull comes to rest with, side to side and back to front,
- *  radians; fixed per skull. */
-const MAX_ROLL = 0.25;
-const MAX_TILT = 0.15;
+/** `C.kind` values; match `collectible::Kind`. */
+const SKULL = 0;
+const COIN = 1;
+
+interface KindLook {
+    /** The picture's edge, world units (the shadow padding comes on top). */
+    size: number;
+    /** Most on screen at once, flying ones included. */
+    capacity: number;
+    spins: boolean;
+}
+
+/** The old skull was 38 px on a phone: about 1.3 units at the follow camera. */
+const LOOKS: Record<number, KindLook> = {
+    [SKULL]: { size: 1.3, capacity: 256, spins: false },
+    [COIN]: { size: 0.85, capacity: 4096 + 64, spins: true }
+};
+
 /** Territory is an opaque slab with its top here (`ZONE_HEIGHT` in
- *  `renderer.ts`): a skull on a zone lies on top of it, not inside. */
+ *  `renderer.ts`): an item on a zone stands on top of it, not inside. */
 const ZONE_TOP = 0.75;
-/** Rate (1/s) at which a skull settles onto a slab or down off one. */
+/** Rate (1/s) at which an item settles onto a slab or down off one. */
 const LIFT_RATE = 10;
-/** A hop at least this high tumbles the skull once end over end. */
-const TUMBLE_PEAK = 0.3;
-/** Seconds to grow in from `APPEAR_FROM` of full size. */
-const APPEAR = 0.15;
-const APPEAR_FROM = 0.35;
-/** The last seconds of its life, over which a skull shrinks away. */
+/** The old skull's keyframes, seconds: in by 0.225 at 1.2×, settled by
+ *  0.375; and at the end, up half its height, down to 0.8× and gone. */
+const POP_PEAK = 0.225;
+const POP_SETTLE = 0.375;
 const FADE_OUT = 0.6;
-/** Seconds a collected skull takes to fly into the player. */
-const FLY_TIME = 0.28;
-/** How high the flight arcs, world units, and where on the cube it lands. */
-const FLY_ARC = 0.8;
-const FLY_TARGET_Y = 0.5;
-const SHADOW_RADIUS = 0.42;
-const SHADOW_OPACITY = 0.3;
+/** Coin spin, radians per second of the turn. */
+const SPIN_RATE = 3.5;
+/** Seconds a picked-up item takes to fly into the player. */
+const FLY_TIME = 0.25;
+const FLY_TARGET_Y = 0.6;
+const MAX_FLYING = 64;
+/** Drawn after the other transparent things, the floor above all. */
+const RENDER_ORDER = 10;
 
-interface Resting {
-    base: number;
-    roll: number;
-    /** This skull's rest pitch. */
-    rest: number;
-    appear: number;
-    seen: number;
+interface Item {
+    kind: number;
     x: number;
     y: number;
-    height: number;
-    yaw: number;
-    pitch: number;
-    scale: number;
+    base: number;
+    /** Seconds since first drawn, and seconds left to live. */
+    age: number;
+    ttl: number;
+    phase: number;
+    seen: number;
 }
 
 interface Flying {
+    kind: number;
     player: number;
     fromX: number;
     fromY: number;
     fromH: number;
-    yaw: number;
-    pitch: number;
-    roll: number;
-    scale: number;
     t: number;
 }
 
-const resting = new Map<number, Resting>();
+interface KindMesh {
+    mesh: THREE.InstancedMesh;
+    opacity: THREE.InstancedBufferAttribute;
+    look: KindLook;
+    n: number;
+}
+
+const items = new Map<number, Item>();
 const flying: Flying[] = [];
+let meshes: Map<number, KindMesh> | null = null;
+let lastData: Float32Array | null = null;
 let stamp = 0;
 
-let skulls: THREE.InstancedMesh | null = null;
-let shadows: THREE.InstancedMesh | null = null;
-/** Height of the skull's centre above the ground at rest, at scale 1. */
-let restLift = 0;
-
 const matrix = new THREE.Matrix4();
-const quat = new THREE.Quaternion();
-const euler = new THREE.Euler(0, 0, 0, "YXZ");
 const pos = new THREE.Vector3();
 const scl = new THREE.Vector3();
-const flat = new THREE.Quaternion();
+const facing = new THREE.Quaternion();
+/** Reused by `playerAt`. */
+const target: [number, number] = [0, 0];
 
-/** A stable number in [0, 1) per id, so a skull always rests the same way. */
+/** A stable number in [0, 1) per id, so coins do not spin in step. */
 function hash01(id: number): number {
     let h = Math.imul(id + 0x9e3779b9, 0x85ebca6b);
     h ^= h >>> 13;
@@ -101,54 +102,90 @@ function hash01(id: number): number {
     return (h >>> 8) / 16777216;
 }
 
-/** Game angle to the skull's yaw: its face (+Z) points along the heading. */
-function yawOf(angle: number): number {
-    return Math.atan2(Math.cos(angle), Math.sin(angle));
-}
-
 function groundAt(x: number, y: number): number {
     return ownerAt(x, y) !== 0 ? ZONE_TOP : 0;
 }
 
-function init(scene: THREE.Scene) {
-    const geo = buildSkullGeometry();
-    const rest = geo.clone();
-    rest.rotateX(REST_PITCH);
-    rest.computeBoundingBox();
-    restLift = -(rest.boundingBox?.min.y ?? 0);
-    rest.dispose();
-
-    skulls = new THREE.InstancedMesh(
-        geo,
-        new THREE.MeshLambertMaterial({ vertexColors: true }),
-        MAX_ITEMS + MAX_FLYING
-    );
-    skulls.count = 0;
-    skulls.frustumCulled = false;
-    scene.add(skulls);
-
-    const disc = new THREE.CircleGeometry(SHADOW_RADIUS, 20);
-    disc.rotateX(-Math.PI / 2);
-    shadows = new THREE.InstancedMesh(
-        disc,
-        new THREE.MeshBasicMaterial({
-            color: 0x000000,
-            transparent: true,
-            opacity: SHADOW_OPACITY,
-            depthWrite: false,
-            polygonOffset: true,
-            polygonOffsetFactor: -1,
-            polygonOffsetUnits: -1
-        }),
-        MAX_ITEMS
-    );
-    shadows.count = 0;
-    shadows.frustumCulled = false;
-    scene.add(shadows);
+/**
+ * Basic material plus a per-instance opacity, which three's instancing does
+ * not offer: the pop-in and the fade-out are opacity as much as scale.
+ */
+function spriteMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
+    const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+    mat.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nattribute float instanceOpacity;\nvarying float vOpacity;")
+            .replace("#include <begin_vertex>", "#include <begin_vertex>\nvOpacity = instanceOpacity;");
+        shader.fragmentShader = shader.fragmentShader
+            .replace("#include <common>", "#include <common>\nvarying float vOpacity;")
+            .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a *= vOpacity;");
+    };
+    return mat;
 }
 
-/** Reused by `playerAt`. */
-const target: [number, number] = [0, 0];
+function init(scene: THREE.Scene): Map<number, KindMesh> {
+    const out = new Map<number, KindMesh>();
+    const textures: Record<number, () => THREE.Texture> = { [SKULL]: skullTexture, [COIN]: coinTexture };
+    for (const [kind, look] of Object.entries(LOOKS)) {
+        const k = Number(kind);
+        const geo = new THREE.PlaneGeometry(1, 1);
+        const opacity = new THREE.InstancedBufferAttribute(new Float32Array(look.capacity), 1);
+        opacity.setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute("instanceOpacity", opacity);
+        const mesh = new THREE.InstancedMesh(geo, spriteMaterial(textures[k]()), look.capacity);
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        // After the see-through floor: the sprites write no depth, so a floor
+        // drawn later would wash over them wherever no zone hides it.
+        mesh.renderOrder = RENDER_ORDER;
+        scene.add(mesh);
+        out.set(k, { mesh, opacity, look, n: 0 });
+    }
+    return out;
+}
+
+/** Take a new collectibles buffer: add what is new, refresh what is known,
+ *  forget what went. */
+function applyData(data: Float32Array | null) {
+    stamp++;
+    const count = data ? Math.floor(data.length / COLLECTIBLE_STRIDE) : 0;
+    for (let k = 0; k < count && data; k++) {
+        const o = k * COLLECTIBLE_STRIDE;
+        const id = data[o + C.id];
+        let it = items.get(id);
+        if (!it) {
+            const x = data[o + C.x];
+            const y = data[o + C.y];
+            it = { kind: data[o + C.kind], x, y, base: groundAt(x, y), age: 0, ttl: 0, phase: hash01(id) * Math.PI * 2, seen: 0 };
+            items.set(id, it);
+        }
+        it.ttl = data[o + C.ttl];
+        it.seen = stamp;
+    }
+    for (const [id, it] of items) {
+        if (it.seen !== stamp) items.delete(id);
+    }
+}
+
+/** Start a fly-in for every pickup reported since the last frame. */
+function takePickups() {
+    for (const ev of pendingCollects) {
+        const it = items.get(ev.id);
+        if (flying.length >= MAX_FLYING) flying.shift();
+        const kind = it?.kind ?? ev.kind;
+        const size = (LOOKS[kind] ?? LOOKS[COIN]).size;
+        flying.push({
+            kind,
+            player: ev.player,
+            fromX: it?.x ?? ev.x,
+            fromY: it?.y ?? ev.y,
+            fromH: (it?.base ?? groundAt(ev.x, ev.y)) + size * 0.5,
+            t: 0
+        });
+        items.delete(ev.id);
+    }
+    pendingCollects.length = 0;
+}
 
 /** Where player `id` is now, from the latest frame header; null if gone. */
 function playerAt(headers: Float32Array | null, pCount: number, id: number): [number, number] | null {
@@ -163,31 +200,26 @@ function playerAt(headers: Float32Array | null, pCount: number, id: number): [nu
     return null;
 }
 
-/** Start a fly-in for every pickup reported since the last frame. */
-function takePickups() {
-    for (const ev of pendingCollects) {
-        if (flying.length >= MAX_FLYING) flying.shift();
-        const st = resting.get(ev.id);
-        const roll = (hash01(ev.id) * 2 - 1) * MAX_ROLL;
-        flying.push({
-            player: ev.player,
-            fromX: st?.x ?? ev.x,
-            fromY: st?.y ?? ev.y,
-            fromH: st ? st.base + st.height + restLift * st.scale : groundAt(ev.x, ev.y) + restLift * SKULL_SCALE,
-            yaw: st?.yaw ?? 0,
-            pitch: st?.pitch ?? REST_PITCH,
-            roll,
-            scale: st?.scale ?? SKULL_SCALE,
-            t: 0
-        });
-        resting.delete(ev.id);
-    }
-    pendingCollects.length = 0;
+function easeOut(t: number): number {
+    return 1 - (1 - t) * (1 - t);
+}
+
+/** Append one camera-facing quad. `sx` squashes it sideways (a coin's turn). */
+function put(km: KindMesh, x: number, h: number, y: number, s: number, sx: number, alpha: number) {
+    if (km.n >= km.look.capacity) return;
+    const quad = km.look.size * QUAD_PER_ICON * s;
+    pos.set(x, h, y);
+    scl.set(quad * sx, quad, 1);
+    matrix.compose(pos, facing, scl);
+    km.mesh.setMatrixAt(km.n, matrix);
+    km.opacity.setX(km.n, alpha);
+    km.n++;
 }
 
 /**
- * Draw every collectible. Runs every render frame, off the frame's own `dt`,
- * so growing in, shrinking out and flying keep moving between ticks.
+ * Draw every collectible. Runs every render frame off the frame's own `dt`,
+ * so popping, spinning and fading keep moving between ticks. `data` is the
+ * latest full set from the worker; it is only re-read when it changes.
  */
 export function collectibleRenderSystem(
     scene: THREE.Scene,
@@ -196,106 +228,73 @@ export function collectibleRenderSystem(
     pCount: number,
     dt: number
 ) {
-    if (!skulls || !shadows) init(scene);
-    if (!skulls || !shadows) return;
-    stamp++;
+    if (!meshes) meshes = init(scene);
+    const camera = getCamera();
+    if (camera) facing.copy(camera.quaternion);
+
     takePickups();
-
-    let n = 0;
-    let s = 0;
-    const lift = 1 - Math.exp(-LIFT_RATE * dt);
-    const count = data ? Math.min(MAX_ITEMS, Math.floor(data.length / COLLECTIBLE_STRIDE)) : 0;
-    for (let k = 0; k < count && data; k++) {
-        const o = k * COLLECTIBLE_STRIDE;
-        const id = data[o + C.id];
-        const x = data[o + C.x];
-        const y = data[o + C.y];
-        const height = data[o + C.height];
-        const phase = data[o + C.hopPhase];
-
-        let st = resting.get(id);
-        if (!st) {
-            st = {
-                base: groundAt(x, y),
-                roll: (hash01(id) * 2 - 1) * MAX_ROLL,
-                rest: REST_PITCH + (hash01(id + 7919) * 2 - 1) * MAX_TILT,
-                appear: 0,
-                seen: 0,
-                x,
-                y,
-                height,
-                yaw: 0,
-                pitch: REST_PITCH,
-                scale: 0
-            };
-            resting.set(id, st);
-        }
-        st.seen = stamp;
-        st.appear += dt;
-        st.base += (groundAt(x, y) - st.base) * lift;
-
-        // A hop of length T is at g·t·(T−t)/2, whose peak is height / 4p(1−p)
-        // at phase p. Only the big first hop is worth a somersault.
-        const peak = phase > 0.02 && phase < 0.98 ? height / (4 * phase * (1 - phase)) : 0;
-        const tumble = peak > TUMBLE_PEAK ? phase * Math.PI * 2 : 0;
-
-        const grow = Math.min(1, APPEAR_FROM + (1 - APPEAR_FROM) * (st.appear / APPEAR));
-        const fade = Math.min(1, Math.max(0, data[o + C.ttl] / FADE_OUT));
-        const scale = SKULL_SCALE * grow * fade;
-
-        st.x = x;
-        st.y = y;
-        st.height = height;
-        st.yaw = yawOf(data[o + C.angle]);
-        st.pitch = st.rest + tumble;
-        st.scale = scale;
-
-        euler.set(st.pitch, st.yaw, st.roll);
-        quat.setFromEuler(euler);
-        pos.set(x, st.base + height + restLift * scale, y);
-        scl.setScalar(scale);
-        matrix.compose(pos, quat, scl);
-        skulls.setMatrixAt(n++, matrix);
-
-        // The shadow stays on the ground and shrinks as the skull rises.
-        const shadow = (scale / SKULL_SCALE) * (1 - 0.6 * Math.min(1, height / 1.5));
-        pos.set(x, st.base + 0.01, y);
-        scl.setScalar(shadow);
-        matrix.compose(pos, flat, scl);
-        shadows.setMatrixAt(s++, matrix);
+    if (data !== lastData) {
+        lastData = data;
+        applyData(data);
     }
+    for (const km of meshes.values()) km.n = 0;
 
-    for (const [id, st] of resting) {
-        if (st.seen !== stamp) resting.delete(id);
+    const lift = 1 - Math.exp(-LIFT_RATE * dt);
+    for (const it of items.values()) {
+        const km = meshes.get(it.kind);
+        if (!km) continue;
+        it.age += dt;
+        it.ttl -= dt;
+        it.base += (groundAt(it.x, it.y) - it.base) * lift;
+
+        let s = 1;
+        let alpha = 1;
+        let rise = 0;
+        if (it.age < POP_PEAK) {
+            const t = easeOut(it.age / POP_PEAK);
+            s = 0.3 + 0.9 * t;
+            alpha = t;
+        } else if (it.age < POP_SETTLE) {
+            s = 1.2 - 0.2 * easeOut((it.age - POP_PEAK) / (POP_SETTLE - POP_PEAK));
+        }
+        if (it.ttl < FADE_OUT) {
+            const t = easeOut(1 - Math.max(0, it.ttl) / FADE_OUT);
+            s *= 1 - 0.2 * t;
+            alpha *= 1 - t;
+            rise = 0.5 * km.look.size * t;
+        }
+        const sx = km.look.spins ? Math.max(0.12, Math.abs(Math.cos(it.phase + it.age * SPIN_RATE))) : 1;
+        put(km, it.x, it.base + km.look.size * 0.5 + rise, it.y, s, sx, alpha);
     }
 
     for (let f = flying.length - 1; f >= 0; f--) {
         const fl = flying[f];
+        const km = meshes.get(fl.kind);
         fl.t += dt;
         const k = fl.t / FLY_TIME;
-        if (k >= 1) {
+        if (k >= 1 || !km) {
             flying.splice(f, 1);
             continue;
         }
         const at = playerAt(headers, pCount, fl.player);
         const tx = at ? at[0] : fl.fromX;
         const ty = at ? at[1] : fl.fromY;
-        // Eased in, so it lifts off gently and snaps into the player.
+        // Eased in: it lifts off gently and snaps into the player.
         const e = k * k;
-        pos.set(
+        put(
+            km,
             fl.fromX + (tx - fl.fromX) * e,
-            fl.fromH + (FLY_TARGET_Y - fl.fromH) * e + Math.sin(Math.PI * k) * FLY_ARC,
-            fl.fromY + (ty - fl.fromY) * e
+            fl.fromH + (FLY_TARGET_Y - fl.fromH) * e,
+            fl.fromY + (ty - fl.fromY) * e,
+            1 - 0.7 * e,
+            1,
+            1 - 0.4 * e
         );
-        euler.set(fl.pitch, fl.yaw + k * Math.PI * 3, fl.roll);
-        quat.setFromEuler(euler);
-        scl.setScalar(fl.scale * (1 - 0.75 * e));
-        matrix.compose(pos, quat, scl);
-        skulls.setMatrixAt(n++, matrix);
     }
 
-    skulls.count = n;
-    skulls.instanceMatrix.needsUpdate = true;
-    shadows.count = s;
-    shadows.instanceMatrix.needsUpdate = true;
+    for (const km of meshes.values()) {
+        km.mesh.count = km.n;
+        km.mesh.instanceMatrix.needsUpdate = true;
+        km.opacity.needsUpdate = true;
+    }
 }

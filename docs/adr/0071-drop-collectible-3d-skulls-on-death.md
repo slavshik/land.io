@@ -10,6 +10,8 @@ Amends [39. Death reads on the kill, not on the clip: the grace period is silent
 
 Amends [40. The trail and the zone clear away together, on one timer, and the skull is white](0040-the-trail-and-the-zone-clear-away-together-on-one-timer-and-the-skull-is-white.md)
 
+Amended by [73. Show collectibles as flat icons and drop coins on kills](0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)
+
 ## Context
 
 The player wanted collectibles: items lying on the field that players pick

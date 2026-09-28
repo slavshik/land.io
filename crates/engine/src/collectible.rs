@@ -1,18 +1,14 @@
-//! Collectibles: things lying on the field that a living player picks up by
-//! touching them, for points. The first is the skull a death drops.
+//! Collectibles: pickups lying on the field that a living player takes by
+//! touching them, for points. A death drops a skull where the player fell; a
+//! kill also leaves a coin on every grid cell the victim's zone held.
 //!
-//! Each one is a light physical body. It flies in hops, slides to a stop,
-//! rebounds off the field's wall and off other collectibles, and gets knocked
-//! about by players. It never pushes a player back and never kills anyone.
-//!
-//! The world stays 2D. Height is a hop timer (`air`, `hop`): a hop is a
-//! ballistic arc of known length, so the height at any moment follows from
-//! the time left in it. The renderer draws that arc. See docs/adr/0071.
+//! They are static. A collectible stays exactly where it appeared until
+//! someone takes it or its time runs out; nothing pushes it and it pushes
+//! nothing. See docs/adr/0073.
 
 use serde::{Deserialize, Serialize};
 
 use crate::components::PLAYER_RADIUS;
-use crate::field::Field;
 
 /// What a collectible is. Everything per kind lives in the methods below, so
 /// a new kind is one more variant and one more arm in each.
@@ -21,13 +17,16 @@ use crate::field::Field;
 pub enum Kind {
     /// Dropped where a player died.
     Skull = 0,
+    /// Left on the ground of a player someone killed, one per grid cell.
+    Coin = 1,
 }
 
 impl Kind {
-    /// Body radius, world units.
+    /// Pickup radius: a player takes it when their bodies overlap.
     pub fn radius(self) -> f32 {
         match self {
-            Kind::Skull => 0.45,
+            Kind::Skull => 0.6,
+            Kind::Coin => 0.45,
         }
     }
 
@@ -35,6 +34,7 @@ impl Kind {
     pub fn value(self) -> u32 {
         match self {
             Kind::Skull => 10,
+            Kind::Coin => 1,
         }
     }
 
@@ -42,94 +42,43 @@ impl Kind {
     pub fn lifetime(self) -> f32 {
         match self {
             Kind::Skull => 30.0,
+            Kind::Coin => 30.0,
         }
     }
 }
 
-/// Downward acceleration of a hop, units/s². Shared with the renderer's arc
-/// only through `Collectible::height`, which the engine exports.
-pub const GRAVITY: f32 = 20.0;
-/// Seconds after appearing before anyone can collect it. Until then a player
-/// who touches it knocks it away instead.
-pub const PICKUP_DELAY: f32 = 0.6;
-/// A collectible higher than this is over a player's reach: no pickup, no
-/// knock. The player's cube is 1 tall.
-pub const REACH_HEIGHT: f32 = 0.6;
-/// Most collectibles on the field at once. A new one past this replaces the
-/// oldest.
-pub const MAX_COLLECTIBLES: usize = 64;
-/// Floats per collectible in the render buffer:
-/// `id, kind, x, y, angle, height, hop_phase, ttl`.
-pub const COLLECTIBLE_STRIDE: usize = 8;
+/// Seconds after appearing before anyone can take it: long enough to see it
+/// pop in.
+pub const PICKUP_DELAY: f32 = 0.3;
+/// Most collectibles on the field at once. A killed giant can leave a few
+/// hundred coins; past this, new coins are not placed.
+pub const MAX_COLLECTIBLES: usize = 4096;
+/// Floats per collectible in the render buffer: `id, kind, x, y, ttl`.
+pub const COLLECTIBLE_STRIDE: usize = 5;
 /// Floats per collect event in the render buffer:
 /// `player_id, kind, x, y, value, collectible_id`.
 pub const COLLECT_EVENT_STRIDE: usize = 6;
-
-/// Each bounce's flight time as a fraction of the last one's; the height
-/// scales by its square.
-const BOUNCE_AIR: f32 = 0.45;
-/// Horizontal speed and spin a landing keeps.
-const BOUNCE_KEEP: f32 = 0.7;
-/// A bounce shorter than this, seconds, is a landing: it stays down.
-const MIN_HOP: f32 = 0.08;
-/// Sliding friction on the ground, 1/s.
-const FRICTION: f32 = 3.0;
-/// Spin decay on the ground, 1/s.
-const SPIN_DAMP: f32 = 4.0;
-/// Slower than this, units/s, it is at rest.
-const REST_SPEED: f32 = 0.05;
-/// Normal speed kept off the wall and off another collectible.
-const RESTITUTION: f32 = 0.5;
-/// Normal speed a player's hit gives it, past the player's own: a kicked
-/// ball leaves faster than the foot.
-const KNOCK: f32 = 0.6;
+/// The farthest a player's centre can be from a collectible it touches: the
+/// body radius plus the largest `Kind::radius`.
+const MAX_REACH: f32 = PLAYER_RADIUS + 0.6;
 /// Ids wrap before f32 stops holding every integer exactly.
 const ID_WRAP: u32 = 1 << 24;
+/// Edge of a pickup-index bucket, world units. A typical game keeps ~1,200
+/// coins on the field and changes the set on about one tick in five, each
+/// change a rebuild: coarser than a grid cell keeps that rebuild cheap,
+/// while a bucket still holds only a few dozen coins.
+const BUCKET: f32 = 4.0;
 
-/// One thing lying on (or bouncing over) the field.
+/// One thing lying on the field.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Collectible {
     pub id: u32,
     pub kind: Kind,
     pub x: f32,
     pub y: f32,
-    pub vx: f32,
-    pub vy: f32,
-    /// Yaw, radians; `spin` turns it.
-    pub angle: f32,
-    pub spin: f32,
-    /// Seconds left in the current hop; 0 on the ground.
-    pub air: f32,
-    /// Whole flight time of the current hop, seconds; 0 on the ground.
-    pub hop: f32,
-    /// Seconds since it appeared.
-    pub age: f32,
-    /// Seconds before it is gone.
-    pub ttl: f32,
-}
-
-impl Collectible {
-    /// Height above the ground now. A hop of length `T` launched at
-    /// `g·T/2` is at `g·t·(T − t)/2` after `t` seconds; `T − t` is `air`.
-    pub fn height(&self) -> f32 {
-        if self.air <= 0.0 {
-            return 0.0;
-        }
-        0.5 * GRAVITY * (self.hop - self.air) * self.air
-    }
-
-    /// How far through the current hop, 0..1; 0 on the ground.
-    pub fn hop_phase(&self) -> f32 {
-        if self.air <= 0.0 || self.hop <= 0.0 {
-            return 0.0;
-        }
-        (1.0 - self.air / self.hop).clamp(0.0, 1.0)
-    }
-
-    /// Low enough for a player to touch.
-    fn within_reach(&self) -> bool {
-        self.height() < REACH_HEIGHT
-    }
+    /// When it appeared and when it goes, on `Collectibles::time`.
+    pub born: f64,
+    pub expires: f64,
 }
 
 /// A living player's body, as the collectibles see it this tick.
@@ -138,9 +87,6 @@ pub struct Body {
     pub id: u8,
     pub x: f32,
     pub y: f32,
-    /// This tick's velocity, units/s.
-    pub vx: f32,
-    pub vy: f32,
 }
 
 /// A pickup on this tick.
@@ -156,163 +102,153 @@ pub struct Collect {
 }
 
 /// Every collectible on the field, and what was picked up this tick.
-#[derive(Serialize, Deserialize, Clone)]
 pub struct Collectibles {
     pub items: Vec<Collectible>,
     next_id: u32,
+    /// Seconds simulated so far. f64, so lifetimes stay exact in a tab left
+    /// open for days.
+    pub time: f64,
+    /// The soonest `expires` among the items; nothing to sweep before it.
+    next_expiry: f64,
     /// Pickups made by the last `tick`; cleared at the start of the next.
-    #[serde(skip)]
     pub collected: Vec<Collect>,
-}
-
-impl Default for Collectibles {
-    fn default() -> Self {
-        Self::new()
-    }
+    /// Items came or went since the render buffer was last written.
+    pub changed: bool,
+    index: Buckets,
+    /// Reused by `tick`: indices of the items taken this tick.
+    taken: Vec<usize>,
 }
 
 impl Collectibles {
-    pub fn new() -> Self {
+    /// Collectibles on a world of `grid_size`² cells of `cell_size`.
+    pub fn new(grid_size: u32, cell_size: f32) -> Self {
         Self {
-            items: Vec::with_capacity(MAX_COLLECTIBLES),
+            items: Vec::new(),
             next_id: 0,
+            time: 0.0,
+            next_expiry: f64::INFINITY,
             collected: Vec::with_capacity(8),
+            changed: false,
+            index: Buckets::new(grid_size as f32 * cell_size),
+            taken: Vec::new(),
         }
     }
 
     pub fn clear(&mut self) {
         self.items.clear();
         self.collected.clear();
+        self.next_expiry = f64::INFINITY;
+        self.changed = true;
+        self.index.stale = true;
     }
 
-    /// Put a collectible at `at`, moving at `velocity`, on a hop of `hop`
-    /// seconds (0 to start on the ground). Replaces the oldest one if the
-    /// field is full.
-    pub fn spawn(&mut self, kind: Kind, at: [f32; 2], velocity: [f32; 2], hop: f32, angle: f32) {
+    /// Put a collectible at `(x, y)`. False, placing nothing, when the field
+    /// already holds `MAX_COLLECTIBLES`.
+    pub fn spawn(&mut self, kind: Kind, x: f32, y: f32) -> bool {
         if self.items.len() >= MAX_COLLECTIBLES {
-            let oldest = self
-                .items
-                .iter()
-                .enumerate()
-                .max_by(|a, b| a.1.age.total_cmp(&b.1.age))
-                .map(|(i, _)| i);
-            if let Some(i) = oldest {
-                self.items.swap_remove(i);
-            }
+            return false;
         }
         let id = self.next_id;
         self.next_id = (self.next_id + 1) % ID_WRAP;
-        let r = unit(id);
-        self.items.push(Collectible {
-            id,
-            kind,
-            x: at[0],
-            y: at[1],
-            vx: velocity[0],
-            vy: velocity[1],
-            angle,
-            spin: (r * 2.0 - 1.0) * 9.0,
-            air: hop.max(0.0),
-            hop: hop.max(0.0),
-            age: 0.0,
-            ttl: kind.lifetime(),
-        });
+        let expires = self.time + f64::from(kind.lifetime());
+        self.items.push(Collectible { id, kind, x, y, born: self.time, expires });
+        self.next_expiry = self.next_expiry.min(expires);
+        self.changed = true;
+        self.index.stale = true;
+        true
     }
 
-    /// A skull thrown out of a player who died at `(x, y)` heading `angle`
-    /// at `speed`: it pops up and carries some of that speed forward, turned
-    /// a little to one side so no two land the same.
-    pub fn drop_skull(&mut self, x: f32, y: f32, angle: f32, speed: f32) {
-        let r = unit(self.next_id.wrapping_mul(2).wrapping_add(1));
-        let heading = angle + (r * 2.0 - 1.0) * 0.6;
-        let v = speed * 0.3 + 1.0;
-        self.spawn(Kind::Skull, [x, y], [heading.cos() * v, heading.sin() * v], 0.55, angle);
+    /// The skull a player who died at `(x, y)` leaves. A death always shows:
+    /// on a full field it replaces whatever would have gone soonest.
+    pub fn drop_skull(&mut self, x: f32, y: f32) {
+        if self.items.len() >= MAX_COLLECTIBLES {
+            let soonest = self
+                .items
+                .iter()
+                .enumerate()
+                .min_by(|a, b| a.1.expires.total_cmp(&b.1.expires))
+                .map(|(i, _)| i);
+            if let Some(i) = soonest {
+                self.items.swap_remove(i);
+            }
+        }
+        self.spawn(Kind::Skull, x, y);
     }
 
-    /// Advance every collectible by `dt`, then let `bodies` knock them about
-    /// or collect them. Pickups land in `collected`.
-    pub fn tick(&mut self, dt: f32, field: &Field, bodies: &[Body]) {
+    /// Advance the clock by `dt`, let expired items go, then give each body
+    /// every ready item it touches. Pickups land in `collected`; when two
+    /// players touch one on the same tick, the first in `bodies` gets it.
+    pub fn tick(&mut self, dt: f32, bodies: &[Body]) {
         self.collected.clear();
-        self.items.retain(|c| c.ttl > dt);
-        for c in &mut self.items {
-            step(c, dt);
-            hold_inside(c, field);
+        self.time += f64::from(dt);
+        if self.time >= self.next_expiry {
+            self.expire();
         }
-        self.separate(field);
-        self.touch(bodies, field);
-    }
-
-    /// Push overlapping collectibles apart, equal mass, trading the speed
-    /// along the line between them.
-    fn separate(&mut self, field: &Field) {
-        let n = self.items.len();
-        for i in 0..n {
-            for j in (i + 1)..n {
-                let (a, b) = pair_mut(&mut self.items, i, j);
-                if !a.within_reach() || !b.within_reach() {
-                    continue;
-                }
-                let reach = a.kind.radius() + b.kind.radius();
-                let (dx, dy) = (b.x - a.x, b.y - a.y);
-                let d2 = dx * dx + dy * dy;
-                if d2 >= reach * reach {
-                    continue;
-                }
-                let d = d2.sqrt();
-                let (nx, ny) = if d > 1e-6 { (dx / d, dy / d) } else { (1.0, 0.0) };
-                let push = (reach - d) * 0.5;
-                a.x -= nx * push;
-                a.y -= ny * push;
-                b.x += nx * push;
-                b.y += ny * push;
-                let closing = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-                if closing < 0.0 {
-                    let j = -(1.0 + RESTITUTION) * closing * 0.5;
-                    a.vx -= nx * j;
-                    a.vy -= ny * j;
-                    b.vx += nx * j;
-                    b.vy += ny * j;
-                }
-                hold_inside(a, field);
-                hold_inside(b, field);
-            }
+        if self.items.is_empty() || bodies.is_empty() {
+            return;
         }
-    }
+        if self.index.stale {
+            self.index.rebuild(&self.items);
+        }
 
-    /// Players touching a collectible: collect it if it is ready, otherwise
-    /// knock it away. First player in order wins a tie.
-    fn touch(&mut self, bodies: &[Body], field: &Field) {
+        let ready = self.time - f64::from(PICKUP_DELAY);
+        let mut taken = std::mem::take(&mut self.taken);
+        taken.clear();
         for body in bodies {
-            let mut i = 0;
-            while i < self.items.len() {
-                let c = &mut self.items[i];
-                let reach = PLAYER_RADIUS + c.kind.radius();
-                let (dx, dy) = (c.x - body.x, c.y - body.y);
-                let d2 = dx * dx + dy * dy;
-                if d2 >= reach * reach || !c.within_reach() {
-                    i += 1;
-                    continue;
+            let (c0, c1, r0, r1) = self.index.buckets_near(body.x, body.y);
+            for row in r0..=r1 {
+                for col in c0..=c1 {
+                    for &i in self.index.items_in(col, row) {
+                        let i = i as usize;
+                        let c = &self.items[i];
+                        if c.born > ready || taken.contains(&i) {
+                            continue;
+                        }
+                        let reach = PLAYER_RADIUS + c.kind.radius();
+                        let (dx, dy) = (c.x - body.x, c.y - body.y);
+                        if dx * dx + dy * dy >= reach * reach {
+                            continue;
+                        }
+                        taken.push(i);
+                        self.collected.push(Collect {
+                            id: c.id,
+                            player: body.id,
+                            kind: c.kind,
+                            x: c.x,
+                            y: c.y,
+                            value: c.kind.value(),
+                        });
+                    }
                 }
-                if c.age >= PICKUP_DELAY {
-                    self.collected.push(Collect {
-                        id: c.id,
-                        player: body.id,
-                        kind: c.kind,
-                        x: c.x,
-                        y: c.y,
-                        value: c.kind.value(),
-                    });
-                    self.items.swap_remove(i);
-                    continue;
-                }
-                knock(c, body, dx, dy, d2.sqrt(), reach);
-                hold_inside(c, field);
-                i += 1;
             }
         }
+        if !taken.is_empty() {
+            // Highest index first, so no swap_remove moves an item that is
+            // itself still waiting to go.
+            taken.sort_unstable_by(|a, b| b.cmp(a));
+            for &i in &taken {
+                self.items.swap_remove(i);
+            }
+            self.changed = true;
+            self.index.stale = true;
+        }
+        self.taken = taken;
     }
 
-    /// Flat render data: `COLLECTIBLE_STRIDE` floats each.
+    /// Drop every item whose time is up, and find the next to go.
+    fn expire(&mut self) {
+        let now = self.time;
+        let before = self.items.len();
+        self.items.retain(|c| c.expires > now);
+        if self.items.len() != before {
+            self.changed = true;
+            self.index.stale = true;
+        }
+        self.next_expiry = self.items.iter().map(|c| c.expires).fold(f64::INFINITY, f64::min);
+    }
+
+    /// Flat render data: `COLLECTIBLE_STRIDE` floats each, `ttl` in seconds
+    /// from now.
     pub fn write_render(&self, out: &mut Vec<f32>) {
         out.clear();
         for c in &self.items {
@@ -321,10 +257,7 @@ impl Collectibles {
                 c.kind as u8 as f32,
                 c.x,
                 c.y,
-                c.angle,
-                c.height(),
-                c.hop_phase(),
-                c.ttl,
+                (c.expires - self.time) as f32,
             ]);
         }
     }
@@ -345,95 +278,92 @@ impl Collectibles {
     }
 }
 
-/// One step of flight or slide.
-fn step(c: &mut Collectible, dt: f32) {
-    c.age += dt;
-    c.ttl -= dt;
-    c.x += c.vx * dt;
-    c.y += c.vy * dt;
-    c.angle += c.spin * dt;
-    if c.air > 0.0 {
-        c.air -= dt;
-        if c.air <= 0.0 {
-            // Landed: bounce lower, or stay down.
-            c.vx *= BOUNCE_KEEP;
-            c.vy *= BOUNCE_KEEP;
-            c.spin *= BOUNCE_KEEP;
-            let next = c.hop * BOUNCE_AIR;
-            if next >= MIN_HOP {
-                c.hop = next;
-                c.air = (next + c.air).max(0.0);
-            } else {
-                c.hop = 0.0;
-                c.air = 0.0;
-            }
+/// Items bucketed into `BUCKET`-sized squares with a counting sort, rebuilt
+/// only after the set changes. A pickup then looks at the few buckets round a
+/// player instead of every item: a killed giant can leave hundreds of coins.
+struct Buckets {
+    /// Buckets along each side.
+    size: u32,
+    bucket: f32,
+    half: f32,
+    /// Buckets either side of a player's bucket that it can reach into.
+    span: u32,
+    /// `order[start[b]..start[b + 1]]` are the items in bucket `b`.
+    start: Vec<u32>,
+    order: Vec<u32>,
+    /// Reused by `rebuild`: the next free slot in each bucket's run.
+    cursor: Vec<u32>,
+    stale: bool,
+}
+
+impl Buckets {
+    fn new(world: f32) -> Self {
+        let size = (world / BUCKET).ceil().max(1.0) as u32;
+        let buckets = (size * size) as usize;
+        Self {
+            size,
+            bucket: BUCKET,
+            half: world * 0.5,
+            span: (MAX_REACH / BUCKET).ceil().max(1.0) as u32,
+            start: vec![0; buckets + 1],
+            order: Vec::new(),
+            cursor: Vec::with_capacity(buckets),
+            stale: true,
         }
-        return;
     }
-    let damp = (-FRICTION * dt).exp();
-    c.vx *= damp;
-    c.vy *= damp;
-    if c.vx * c.vx + c.vy * c.vy < REST_SPEED * REST_SPEED {
-        c.vx = 0.0;
-        c.vy = 0.0;
-    }
-    c.spin *= (-SPIN_DAMP * dt).exp();
-}
 
-/// Keep the whole body inside the field, rebounding off the wall.
-fn hold_inside(c: &mut Collectible, field: &Field) {
-    let r = c.kind.radius();
-    if field.contains(c.x, c.y, r) {
-        return;
+    /// The bucket holding `(x, y)`, clamped to the world, as `(col, row)`.
+    fn bucket_of(&self, x: f32, y: f32) -> (u32, u32) {
+        let last = self.size.saturating_sub(1) as f32;
+        let col = ((x + self.half) / self.bucket).floor().clamp(0.0, last);
+        let row = ((y + self.half) / self.bucket).floor().clamp(0.0, last);
+        (col as u32, row as u32)
     }
-    let (x, y) = field.clamp(c.x, c.y, r);
-    let (nx, ny) = (x - c.x, y - c.y);
-    let len = (nx * nx + ny * ny).sqrt();
-    c.x = x;
-    c.y = y;
-    if len < 1e-6 {
-        return;
-    }
-    let (nx, ny) = (nx / len, ny / len);
-    let vn = c.vx * nx + c.vy * ny;
-    if vn < 0.0 {
-        c.vx -= (1.0 + RESTITUTION) * vn * nx;
-        c.vy -= (1.0 + RESTITUTION) * vn * ny;
-    }
-}
 
-/// A player's body hit `c`: move it out to touching and send it off at the
-/// player's speed along the hit, plus `KNOCK` of the closing speed. The
-/// sideways part of the player's motion sets it spinning.
-fn knock(c: &mut Collectible, body: &Body, dx: f32, dy: f32, d: f32, reach: f32) {
-    let (nx, ny) = if d > 1e-6 { (dx / d, dy / d) } else { (1.0, 0.0) };
-    c.x = body.x + nx * reach;
-    c.y = body.y + ny * reach;
-    let closing = (c.vx - body.vx) * nx + (c.vy - body.vy) * ny;
-    if closing < 0.0 {
-        let j = -(1.0 + KNOCK) * closing;
-        c.vx += nx * j;
-        c.vy += ny * j;
-        c.spin += (nx * body.vy - ny * body.vx) * 2.0;
+    fn slot(&self, x: f32, y: f32) -> usize {
+        let (col, row) = self.bucket_of(x, y);
+        (row * self.size + col) as usize
     }
-}
 
-/// Two distinct elements of a slice, both mutable. `i < j`.
-fn pair_mut<T>(items: &mut [T], i: usize, j: usize) -> (&mut T, &mut T) {
-    let (head, tail) = items.split_at_mut(j);
-    (&mut head[i], &mut tail[0])
-}
+    fn rebuild(&mut self, items: &[Collectible]) {
+        self.start.fill(0);
+        for c in items {
+            let s = self.slot(c.x, c.y);
+            self.start[s + 1] += 1;
+        }
+        for i in 1..self.start.len() {
+            self.start[i] += self.start[i - 1];
+        }
+        let buckets = self.start.len() - 1;
+        self.cursor.clear();
+        self.cursor.extend_from_slice(&self.start[..buckets]);
+        self.order.clear();
+        self.order.resize(items.len(), 0);
+        for (i, c) in items.iter().enumerate() {
+            let s = self.slot(c.x, c.y);
+            self.order[self.cursor[s] as usize] = i as u32;
+            self.cursor[s] += 1;
+        }
+        self.stale = false;
+    }
 
-/// A number in `[0, 1)` from `seed`, the same every time: the engine stays
-/// deterministic. A murmur3 finaliser.
-fn unit(seed: u32) -> f32 {
-    let mut h = seed.wrapping_add(0x9e37_79b9);
-    h ^= h >> 16;
-    h = h.wrapping_mul(0x85eb_ca6b);
-    h ^= h >> 13;
-    h = h.wrapping_mul(0xc2b2_ae35);
-    h ^= h >> 16;
-    (h >> 8) as f32 / (1u32 << 24) as f32
+    /// The block of buckets a player at `(x, y)` can reach into:
+    /// `(first_col, last_col, first_row, last_row)`, inclusive.
+    fn buckets_near(&self, x: f32, y: f32) -> (u32, u32, u32, u32) {
+        let (col, row) = self.bucket_of(x, y);
+        let last = self.size.saturating_sub(1);
+        (
+            col.saturating_sub(self.span),
+            (col + self.span).min(last),
+            row.saturating_sub(self.span),
+            (row + self.span).min(last),
+        )
+    }
+
+    fn items_in(&self, col: u32, row: u32) -> &[u32] {
+        let s = (row * self.size + col) as usize;
+        &self.order[self.start[s] as usize..self.start[s + 1] as usize]
+    }
 }
 
 #[cfg(test)]

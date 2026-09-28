@@ -176,8 +176,14 @@ impl Game {
         self.engine.render_buf.kill_data(idx as usize).len() as u32
     }
 
+    /// Has the collectibles buffer changed since last check? Consumes the
+    /// signal, like `grid_dirty`.
+    pub fn collectibles_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.engine.collectibles_dirty)
+    }
+
     /// Pointer to the collectibles buffer: `collectible_stride` floats each,
-    /// `id, kind, x, y, angle, height, hop_phase, ttl`.
+    /// `id, kind, x, y, ttl`.
     pub fn collectibles_ptr(&self) -> *const f32 {
         self.engine.render_buf.collectibles.as_ptr()
     }

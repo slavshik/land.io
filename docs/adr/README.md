@@ -72,3 +72,4 @@
 * [70. Spawn at the most open cell inside the field](0070-spawn-at-the-most-open-cell-inside-the-field.md)
 * [71. Drop collectible 3D skulls on death](0071-drop-collectible-3d-skulls-on-death.md)
 * [72. Organize code by feature on a layered core](0072-organize-code-by-feature-on-a-layered-core.md)
+* [73. Show collectibles as flat icons and drop coins on kills](0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)

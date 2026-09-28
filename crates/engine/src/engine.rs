@@ -68,8 +68,13 @@ pub struct GameEngine {
     body_scratch: Vec<(Entity, f32, f32, bool)>,
     /// Cells a spawn may use, rebuilt when the field changes. See `spawn_fits`.
     spawn_fits: Vec<bool>,
-    /// Skulls and anything else lying on the field. See `collectible.rs`.
+    /// Skulls, coins and anything else lying on the field. See
+    /// `collectible.rs`.
     pub collectibles: Collectibles,
+    /// The collectibles buffer was rewritten since the worker last took it.
+    /// Consumed like `grid_dirty`: the set changes only on a drop, a pickup
+    /// or an expiry, so the worker sends it only then.
+    pub collectibles_dirty: bool,
     /// Reused by `tick_collectibles`: the living players' bodies.
     collect_bodies: Vec<Body>,
 }
@@ -94,6 +99,7 @@ impl GameEngine {
 
         let mut render_buf = RenderBuffer::new();
         render_buf.ensure_capacity(1);
+        let collectibles = Collectibles::new(grid.size, grid.cell_size);
 
         Self {
             #[cfg(not(target_arch = "wasm32"))]
@@ -109,7 +115,8 @@ impl GameEngine {
             zone_resync_cursor: 0,
             body_scratch: Vec::new(),
             spawn_fits: fits,
-            collectibles: Collectibles::new(),
+            collectibles,
+            collectibles_dirty: true,
             collect_bodies: Vec::new(),
         }
     }

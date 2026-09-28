@@ -24,8 +24,8 @@ pub struct RenderBuffer {
     /// Per-player kill lists: ids of the players this life has killed, oldest
     /// first. A copy of `PlayerState::kills`.
     pub kill_buffers: Vec<Vec<u8>>,
-    /// Every collectible on the field, `COLLECTIBLE_STRIDE` floats each. See
-    /// `Collectibles::write_render`.
+    /// Every collectible on the field, `COLLECTIBLE_STRIDE` floats each,
+    /// rewritten only when the set changes. See `Collectibles::write_render`.
     pub collectibles: Vec<f32>,
     /// Pickups on this tick, `COLLECT_EVENT_STRIDE` floats each; empty on
     /// every other tick.

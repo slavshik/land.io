@@ -49,7 +49,11 @@ export interface FrameState {
     grooves: Float32Array | null;
     /** Kill lists, sliced per player by `P.killsOffset`/`P.killsLen`. */
     kills: Uint8Array | null;
-    /** Every collectible on the field, `COLLECTIBLE_STRIDE` floats each. */
+    /**
+     * Every collectible on the field, `COLLECTIBLE_STRIDE` floats each: the
+     * latest set the worker sent. Kept across frames, because the worker
+     * sends it only when it changes; a new array means a new set.
+     */
     collectibles: Float32Array | null;
     /** Debug `?waypoints` only: `[id, kind, x, y]` quads, else null. */
     waypoints: Float32Array | null;
@@ -108,7 +112,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState, onFrame:
             frame.trails = msg.trails ?? null;
             frame.grooves = msg.grooves ?? null;
             frame.kills = msg.kills ?? null;
-            frame.collectibles = msg.collectibles ?? null;
+            if (msg.collectibles) frame.collectibles = msg.collectibles;
             frame.waypoints = msg.waypoints ?? null;
 
             // Accumulate zone and capture data

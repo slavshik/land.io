@@ -50,25 +50,20 @@ export const PLAYER_HEADER = 20;
 /**
  * One collectible in the frame's `collectibles` buffer, straight from the
  * engine (`Collectibles::write_render`). The engine's `collectible_stride()`
- * must equal `COLLECTIBLE_STRIDE`; the worker checks at start-up.
+ * must equal `COLLECTIBLE_STRIDE`; the worker checks at start-up. The buffer
+ * is the whole set, sent only on frames where it changed.
  */
 export const enum C {
     id = 0,
-    /** 0 = skull. */
+    /** 0 = skull, 1 = coin. */
     kind = 1,
     x = 2,
     y = 3,
-    /** Yaw in game angle terms, radians. */
-    angle = 4,
-    /** Height above the ground, world units. */
-    height = 5,
-    /** How far through its current hop, 0..1; 0 on the ground. */
-    hopPhase = 6,
-    /** Seconds before it is gone. */
-    ttl = 7
+    /** Seconds before it is gone, as of the frame that carried it. */
+    ttl = 4
 }
 
-export const COLLECTIBLE_STRIDE = 8;
+export const COLLECTIBLE_STRIDE = 5;
 
 /** One pickup in the frame's `collects` buffer (`Collectibles::write_events`). */
 export const enum E {

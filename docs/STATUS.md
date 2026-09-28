@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-29 — Flat skulls and coins
+
+- [x] Made collectibles static, redrew the skull as the original SVG icon, and added coins dropped on a killed player's grid cells ([ADR 73](adr/0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)); passed 310 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Feature-sliced code layout
 
 - [x] Reorganized web code into `app/features/core/shared` with lint-enforced layers, and split `engine.rs` into per-system modules with `territory/` and `probes/` folders ([ADR 72](adr/0072-organize-code-by-feature-on-a-layered-core.md)); passed 308 Rust tests, native/WASM Clippy, unchanged render-buffer checksums, WASM/web/debug builds, and 41 Chromium regressions. Web lint keeps its five pre-existing errors.

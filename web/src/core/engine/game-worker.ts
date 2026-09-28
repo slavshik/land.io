@@ -240,11 +240,11 @@ function doTick(dt: number) {
     if (grooveSlice) transferables.push(grooveSlice.buffer);
     if (killsSlice) transferables.push(killsSlice.buffer);
 
-    // Collectibles: at most a few hundred floats, so copied whole every
-    // frame. Pickups exist only on the tick they happened.
-    const colLen = game.collectibles_len();
-    const collectibles = colLen > 0
-        ? new Float32Array(memory.buffer, game.collectibles_ptr(), colLen).slice()
+    // Collectibles: the whole set, but only on a tick that changed it. It can
+    // be thousands of coins, and most ticks change nothing. Pickups exist
+    // only on the tick they happened.
+    const collectibles = game.collectibles_dirty()
+        ? new Float32Array(memory.buffer, game.collectibles_ptr(), game.collectibles_len()).slice()
         : null;
     if (collectibles) transferables.push(collectibles.buffer);
     const evLen = game.collect_events_len();
