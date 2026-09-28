@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { playerColor } from "../../colors";
+import { P } from "../../frame-layout";
+import { ownerAt } from "../../owner-grid";
 
 /**
  * Celebration when the human closes a loop: a fountain of small cubes in its
@@ -143,5 +146,121 @@ export function captureBurstSystem(scene: THREE.Scene, dt: number) {
             piece.mesh.rotation.z += piece.sz * dt;
             piece.mesh.scale.setScalar(PIECE_SIZE * popScale(age / POP) * (1 - fade * 0.6));
         }
+    }
+}
+
+/*
+ * Cut sparks: while the human drives across someone else's zone, it throws a
+ * steady trickle of small cubes in that zone's colour, as if chipping it.
+ * Much smaller than a capture burst: four tiny pieces every `SPARK_EVERY`
+ * seconds, short-lived, shrinking out rather than fading, so every spark of
+ * one colour shares one cached material and nothing is allocated per spark
+ * once the pool is warm.
+ */
+const SPARK_EVERY = 0.08;
+const SPARK_PIECES = 4;
+const SPARK_SIZE = 0.25;
+/** Mixed toward white, or a spark vanishes against the zone it came from. */
+const SPARK_LIGHTEN = 0.35;
+const SPARK_LIFE = 0.55;
+const SPARK_SPEED_MIN = 1.5;
+const SPARK_SPEED_MAX = 3.2;
+const SPARK_LIFT_MIN = 3.5;
+const SPARK_LIFT_MAX = 5.5;
+/** Zone slabs stand 0.75 tall; sparks leave from, and land on, their top. */
+const SPARK_START_Y = 0.85;
+const SPARK_FLOOR_Y = 0.75 + SPARK_SIZE * 0.5;
+
+interface Spark {
+    mesh: THREE.Mesh;
+    vx: number;
+    vy: number;
+    vz: number;
+    sx: number;
+    sz: number;
+    t: number;
+}
+
+const sparks: Spark[] = [];
+const sparkMats = new Map<number, THREE.MeshLambertMaterial>();
+let sparkTimer = 0;
+let lastX = NaN;
+let lastY = NaN;
+
+function sparkMaterial(color: number): THREE.MeshLambertMaterial {
+    let mat = sparkMats.get(color);
+    if (!mat) {
+        const c = new THREE.Color(color).lerp(new THREE.Color(0xffffff), SPARK_LIGHTEN);
+        mat = new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.25 });
+        sparkMats.set(color, mat);
+    }
+    return mat;
+}
+
+function spawnCutSpark(scene: THREE.Scene, x: number, y: number, color: number) {
+    const mat = sparkMaterial(color);
+    for (let i = 0; i < SPARK_PIECES; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const speed = SPARK_SPEED_MIN + Math.random() * (SPARK_SPEED_MAX - SPARK_SPEED_MIN);
+        const mesh = takeMesh(scene, mat);
+        mesh.position.set(x, SPARK_START_Y, y);
+        mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        mesh.scale.setScalar(SPARK_SIZE);
+        sparks.push({
+            mesh,
+            vx: Math.cos(a) * speed,
+            vy: SPARK_LIFT_MIN + Math.random() * (SPARK_LIFT_MAX - SPARK_LIFT_MIN),
+            vz: Math.sin(a) * speed,
+            sx: (Math.random() * 2 - 1) * SPIN,
+            sz: (Math.random() * 2 - 1) * SPIN,
+            t: 0
+        });
+    }
+}
+
+/**
+ * Throw sparks while the human (header index 0) is moving over another
+ * player's zone, and advance the live ones. Runs every render frame.
+ */
+export function cutSparkSystem(scene: THREE.Scene, headers: Float32Array, dt: number) {
+    if (headers.length > P.alive && headers[P.alive] > 0) {
+        const x = headers[P.x];
+        const y = headers[P.y];
+        const moved = x !== lastX || y !== lastY;
+        lastX = x;
+        lastY = y;
+        const owner = ownerAt(x, y);
+        sparkTimer -= dt;
+        if (moved && owner !== 0 && owner !== headers[P.id] && sparkTimer <= 0) {
+            spawnCutSpark(scene, x, y, playerColor(owner));
+            sparkTimer = SPARK_EVERY;
+        }
+    }
+
+    for (let i = sparks.length - 1; i >= 0; i--) {
+        const spark = sparks[i];
+        spark.t += dt;
+        if (spark.t >= SPARK_LIFE) {
+            scene.remove(spark.mesh);
+            meshPool.push(spark.mesh);
+            // Swap-remove: order does not matter.
+            sparks[i] = sparks[sparks.length - 1];
+            sparks.pop();
+            continue;
+        }
+        spark.vy += GRAVITY * dt;
+        const p = spark.mesh.position;
+        p.x += spark.vx * dt;
+        p.y += spark.vy * dt;
+        p.z += spark.vz * dt;
+        if (p.y < SPARK_FLOOR_Y) {
+            p.y = SPARK_FLOOR_Y;
+            spark.vy = -spark.vy * BOUNCE;
+            spark.vx *= FRICTION;
+            spark.vz *= FRICTION;
+        }
+        spark.mesh.rotation.x += spark.sx * dt;
+        spark.mesh.rotation.z += spark.sz * dt;
+        spark.mesh.scale.setScalar(SPARK_SIZE * (1 - spark.t / SPARK_LIFE));
     }
 }

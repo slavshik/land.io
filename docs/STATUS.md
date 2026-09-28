@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Tiled floor and cut sparks
+
+- [x] Replaced the uncommitted asphalt floor with translucent blue tiles ([ADR 68](adr/0068-render-the-field-as-translucent-blue-tiles.md)) and added sparks while cutting foreign zones ([ADR 69](adr/0069-throw-sparks-while-cutting-through-a-zone.md)); passed the web build, 39 Chromium regressions with five regenerated floor baselines, and screenshot checks. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Remove sphere wireframe
 
 - [x] Removed the outer sphere's wireframe while retaining its star texture ([ADR 67](adr/0067-remove-the-outer-sphere-wireframe.md)); passed the web build, five Chromium rendering regressions, and a mobile visual check. Web lint retains its five pre-existing errors.

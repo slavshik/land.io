@@ -1,11 +1,8 @@
 import * as THREE from "three";
 import { createStarSphere, skyRadius } from "./sky";
 
-const FIELD_COLOR = 0x2a2a4a;
-/** How much the field tints the sky seen through it. */
-const FIELD_OPACITY = 0.18;
-const GRID_FINE = 0x8a8ac8;
-const GRID_COARSE = 0xb4b4f0;
+/** Canvas pixels per tile edge; the texture holds a 2×2 checker. */
+const TILE_PX = 128;
 const BACKGROUND_COLOR = 0x1a1a2e;
 const WALL_COLOR = 0x6a6a9e;
 /** Tall enough to read as a wall over a zone's edge, low enough not to hide a cube behind it. */
@@ -49,51 +46,46 @@ function wallGeometry(flat: ArrayLike<number>, height: number): THREE.BufferGeom
 }
 
 /**
- * Grid lines every `step` across the world, clipped to a convex game-space
- * outline, as world-space line segments at height `y`. Clipped here rather
- * than covered with a mask outside the field, because the field is see-through
- * and a mask would hide the sky.
+ * A 2×2 checker of glassy blue tiles, close in tone, each with a faint bevel
+ * and a grout edge, all translucent so the stars show through. Painted once.
  */
-function gridLinesInField(outline: ArrayLike<number>, half: number, step: number, y: number): THREE.BufferGeometry {
-    const n = outline.length / 2;
-    /** The span of the outline along the line `axis = c` (0: x = c, 1: y = c). */
-    const span = (axis: 0 | 1, c: number): [number, number] | null => {
-        let lo = Infinity;
-        let hi = -Infinity;
-        for (let i = 0; i < n; i++) {
-            const j = (i + 1) % n;
-            const a0 = outline[2 * i + axis], a1 = outline[2 * j + axis];
-            const b0 = outline[2 * i + 1 - axis], b1 = outline[2 * j + 1 - axis];
-            if (c < Math.min(a0, a1) || c > Math.max(a0, a1)) continue;
-            if (a0 === a1) {
-                // The edge lies along the line itself: all of it counts.
-                lo = Math.min(lo, b0, b1);
-                hi = Math.max(hi, b0, b1);
-                continue;
-            }
-            const b = b0 + ((b1 - b0) * (c - a0)) / (a1 - a0);
-            lo = Math.min(lo, b);
-            hi = Math.max(hi, b);
+function paintTiles(): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = TILE_PX * 2;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return canvas;
+    const t = TILE_PX;
+    for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 2; col++) {
+            const x = col * t;
+            const y = row * t;
+            const light = (row + col) % 2 === 0;
+            ctx.fillStyle = light ? "rgba(96, 102, 190, 0.2)" : "rgba(64, 68, 150, 0.14)";
+            ctx.fillRect(x, y, t, t);
+            // Bevel: lit top-left edge, shaded bottom-right edge.
+            ctx.fillStyle = "rgba(200, 205, 255, 0.08)";
+            ctx.fillRect(x + 3, y + 3, t - 6, 5);
+            ctx.fillRect(x + 3, y + 3, 5, t - 6);
+            ctx.fillStyle = "rgba(0, 0, 20, 0.12)";
+            ctx.fillRect(x + 3, y + t - 8, t - 6, 5);
+            ctx.fillRect(x + t - 8, y + 3, 5, t - 6);
+            // Grout, half on each tile so neighbours share one line.
+            ctx.strokeStyle = "rgba(180, 185, 245, 0.35)";
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x + 1.5, y + 1.5, t - 3, t - 3);
         }
-        return hi > lo ? [lo, hi] : null;
-    };
-    const pts: number[] = [];
-    const lines = Math.round((half * 2) / step);
-    for (let k = 0; k <= lines; k++) {
-        const c = -half + k * step;
-        const vx = span(0, c);
-        if (vx) pts.push(c, y, vx[0], c, y, vx[1]);
-        const hz = span(1, c);
-        if (hz) pts.push(hz[0], y, c, hz[1], y, c);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    return geo;
+    return canvas;
 }
 
 export class Renderer {
     readonly scene: THREE.Scene;
     readonly renderer: THREE.WebGLRenderer;
+    /**
+     * Resolves once everything seen through the floor is drawn: the tiles are
+     * painted at start-up, the star map loads (or fails) asynchronously.
+     */
+    readonly fieldTextureReady: Promise<void>;
     private readonly gridSize: number;
     private readonly cellSize: number;
 
@@ -145,20 +137,35 @@ export class Renderer {
             ? field
             : [-half, -half, half, -half, half, half, -half, half];
         // The whole game, camera included, sits inside a star-textured sphere,
-        // seen below through the field.
+        // visible beyond the field walls.
         const radius = skyRadius(half);
-        this.scene.add(createStarSphere(radius, this.renderer));
+        const stars = createStarSphere(radius, this.renderer);
+        this.scene.add(stars.mesh);
 
-        // The field is a faint tinted glass: it reads as a floor, but the sky
-        // shows through. No depth write, so it never hides the sky or lines.
+        // The SVG outline still defines the floor: see-through checker tiles,
+        // one per grid cell, with the star sphere showing through. UVs use
+        // world coordinates, so tiles line up with the cells on any level.
         const fieldGeo = new THREE.ShapeGeometry(shapeFromGamePoints(outline));
+        const positions = fieldGeo.getAttribute("position");
+        const uv = fieldGeo.getAttribute("uv");
+        const period = 2 * cellSize;
+        for (let i = 0; i < uv.count; i++) {
+            uv.setXY(i, positions.getX(i) / period, positions.getY(i) / period);
+        }
         fieldGeo.rotateX(-Math.PI / 2);
+        const tiles = new THREE.CanvasTexture(paintTiles());
+        tiles.colorSpace = THREE.SRGBColorSpace;
+        tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
+        // Mipmaps plus modest anisotropy keep the grout lines stable at the
+        // camera's grazing angle on mobile GPUs.
+        tiles.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
         this.scene.add(new THREE.Mesh(fieldGeo, new THREE.MeshBasicMaterial({
-            color: FIELD_COLOR,
+            map: tiles,
             transparent: true,
-            opacity: FIELD_OPACITY,
+            // Never hides the sky, trails or zones drawn after it.
             depthWrite: false
         })));
+        this.fieldTextureReady = stars.ready;
 
         // A low wall along the edge: it no longer kills, it stops you.
         const wall = new THREE.Mesh(
@@ -166,16 +173,6 @@ export class Renderer {
             new THREE.MeshLambertMaterial({ color: WALL_COLOR, side: THREE.DoubleSide })
         );
         this.scene.add(wall);
-
-        // Grid lines, clipped to the field: half-cell subdivisions faint, full
-        // model cells brighter. Translucent, so the sky glows between them.
-        const gridLines = (step: number, y: number, color: number, opacity: number) =>
-            new THREE.LineSegments(
-                gridLinesInField(outline, half, step, y),
-                new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
-            );
-        this.scene.add(gridLines(cellSize / 2, 0.01, GRID_FINE, 0.25));
-        this.scene.add(gridLines(cellSize, 0.015, GRID_COARSE, 0.55));
 
         // Zone territory — one quad per owned grid cell, behind `?cells`.
         //

@@ -17,7 +17,7 @@ function snapshotTest(fixtureName: string, screenshotName: string) {
         });
 
         await page.evaluate((snap: any) => {
-            (window as any).__loadSnapshot(snap);
+            return (window as any).__loadSnapshot(snap);
         }, snapshot);
 
         await page.waitForTimeout(500);

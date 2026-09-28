@@ -6,6 +6,8 @@ Date: 2026-09-28
 
 Accepted
 
+Amended by [68. Render the field as translucent blue tiles](0068-render-the-field-as-translucent-blue-tiles.md)
+
 Amends [47. The field is a convex polygon and its edge is a wall you slide along](0047-the-field-is-a-convex-polygon-and-its-edge-is-a-wall-you-slide-along.md)
 
 ## Context

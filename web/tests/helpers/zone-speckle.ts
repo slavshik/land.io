@@ -181,7 +181,7 @@ export async function measureOwnershipSwing(
                         p.transform.prev_x += dx;
                     }
                 }
-                (window as any).__loadSnapshot(s);
+                return (window as any).__loadSnapshot(s);
             },
             [snapshot, (i - steps / 2) * stepWorldUnits] as [unknown, number]
         );
@@ -227,7 +227,7 @@ export async function measureDepthFlicker(
                         p.transform.prev_x += dx;
                     }
                 }
-                (window as any).__loadSnapshot(s);
+                return (window as any).__loadSnapshot(s);
             },
             [snapshot, i * stepWorldUnits] as [unknown, number]
         );

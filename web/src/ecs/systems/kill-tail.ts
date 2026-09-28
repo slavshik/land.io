@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { PlayerData, Position, Steering } from "../components";
 import { playerColor } from "../../colors";
 import { P, PLAYER_HEADER } from "../../frame-layout";
+import { ownerAt } from "../../owner-grid";
 
 /**
  * Kill tail: every player a life has killed follows it as a small cube in the
@@ -64,29 +65,9 @@ interface TailCube {
     base: number;
 }
 
-/**
- * Zone ownership per grid cell, the same buffer the renderer's grid draws
- * from, for asking whether a cube is over territory. Presentation only.
- */
-let ownerCells: Uint8Array | null = null;
-let gridSize = 0;
-let cellSize = 1;
-
-/** Hand the tail the latest ownership grid. Call whenever the grid changes. */
-export function setKillTailGrid(cells: Uint8Array, size: number, cell: number) {
-    ownerCells = cells;
-    gridSize = size;
-    cellSize = cell;
-}
-
 /** Is world point `x, y` inside anyone's zone, going by the grid? */
 function overZone(x: number, y: number): boolean {
-    if (!ownerCells) return false;
-    const half = gridSize * cellSize * 0.5;
-    const col = Math.floor((x + half) / cellSize);
-    const row = Math.floor((y + half) / cellSize);
-    if (col < 0 || row < 0 || col >= gridSize || row >= gridSize) return false;
-    return ownerCells[row * gridSize + col] !== 0;
+    return ownerAt(x, y) !== 0;
 }
 
 interface Tail {

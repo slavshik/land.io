@@ -33,7 +33,9 @@ The worker scales normalized points and passes them to Rust `set_field`.
 Rust owns validity, movement, wall sliding, spawns, and playable area. The
 renderer builds vertical quads from the accepted polygon; the floor and
 minimap use those same points. SVG is never parsed during simulation ticks.
+The floor is a translucent blue checker, one tile per grid cell, through
+which the star sphere shows ([ADR 68](adr/0068-render-the-field-as-translucent-blue-tiles.md)).
 
 Concave levels or holes will need changes to collision projection, territory
-clipping, spawn placement, and grid-line clipping; changing an SVG alone does
+clipping and spawn placement; changing an SVG alone does
 not enable them. See [ADR 66](adr/0066-load-field-walls-from-level-svg-assets.md).

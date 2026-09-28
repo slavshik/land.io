@@ -17,8 +17,8 @@ import {
     cubeRenderSystem,
     killTailSyncSystem,
     killTailRenderSystem,
-    setKillTailGrid,
     captureBurstSystem,
+    cutSparkSystem,
     spawnCaptureBurst,
     trailRenderSystem,
     setTrailWeaveEnabled,
@@ -36,6 +36,7 @@ import { initBugReport } from "./bug-report";
 import { triggerBugReport } from "./ui/bug-report-button";
 import { updateNameTags } from "./ui/name-tags";
 import { pendingCaptureBursts } from "./capture-events";
+import { setOwnerGrid } from "./owner-grid";
 import { gamePaused } from "./game-pause";
 import { lobbyPhase, setJoinHandler } from "./lobby";
 import { endLife, startLife } from "./life-stats";
@@ -292,6 +293,7 @@ async function start() {
         for (const b of pendingCaptureBursts) spawnCaptureBurst(scene, b.worldX, b.worldY, b.color, b.gain);
         pendingCaptureBursts.length = 0;
         captureBurstSystem(scene, renderDt);
+        cutSparkSystem(scene, frame.headers, renderDt);
         // Advanced last, after the two renderers above have read it: the first
         // frame of a death then draws whole, and no frame draws a fade that has
         // already finished. Captured ground rises on the same terms.
@@ -309,7 +311,7 @@ async function start() {
 
         if (frame.pendingGridData) {
             renderer.updateZoneGrid(frame.pendingGridData);
-            setKillTailGrid(frame.pendingGridData, gridSize, cellSize);
+            setOwnerGrid(frame.pendingGridData, gridSize, cellSize);
             frame.pendingGridData = null;
         }
 
@@ -403,7 +405,7 @@ async function startSnapshotMode(
         renderer.render(followCam.camera);
     }
 
-    (window as any).__loadSnapshot = (snapshot: GameSnapshot) => {
+    (window as any).__loadSnapshot = async (snapshot: GameSnapshot) => {
         gridSize = snapshot.grid.size;
         cellSize = snapshot.grid.cell_size;
 
@@ -424,6 +426,7 @@ async function startSnapshotMode(
         const gridData = new Uint8Array(snapshot.grid.cells);
         renderer.updateZoneGrid(gridData);
 
+        await renderer.fieldTextureReady;
         renderOnce();
     };
 
