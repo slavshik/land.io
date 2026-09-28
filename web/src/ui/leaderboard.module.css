@@ -1,19 +1,15 @@
-/* Candy panel, top-right; top-left and compact on phones. */
+/* Cream card, top-right; top-left and compact on phones. */
 .board {
     position: fixed;
-    top: 24px;
-    right: 24px;
+    top: 26px;
+    right: 26px;
     z-index: 25;
-    width: 292px;
+    width: 288px;
     box-sizing: border-box;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    background: var(--panel);
-    border: 4px solid var(--ink);
-    border-radius: 24px;
-    box-shadow: inset 0 -6px 0 var(--panel-inset), 0 7px 0 var(--ink);
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 5px;
+    box-shadow: 7px 7px 0 var(--ink);
     pointer-events: none;
 }
 
@@ -21,118 +17,114 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0 4px 2px;
+    padding: 7px 12px 5px;
+    background-color: var(--red);
+    background-image: radial-gradient(rgba(17, 16, 24, 0.28) 1.4px, transparent 1.7px);
+    background-size: 6px 6px;
+    border-bottom: 3px solid var(--ink);
 }
 
 .title {
-    font: 20px var(--font-display);
-    color: #fff;
+    font: 24px var(--font-display);
+    letter-spacing: 0.04em;
+    color: var(--cream);
+    text-shadow: 2px 2px 0 var(--ink);
 }
 
 .count {
-    font: 900 13px var(--font-body);
-    color: var(--muted);
+    font: 700 12px var(--font-body);
+    letter-spacing: 0.08em;
+    color: var(--cream);
 }
 
 .rows {
     margin: 0;
-    padding: 0;
+    padding: 4px 10px 8px;
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 8px;
 }
 
 .row {
-    position: relative;
-    height: 38px;
-    box-sizing: border-box;
-    border: 3px solid var(--ink);
-    border-radius: 14px;
-    background: var(--row);
-    overflow: hidden;
-    display: flex;
+    display: grid;
+    grid-template-columns: 24px 14px minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
-    padding: 0 10px 0 4px;
-}
-
-.you {
-    border-color: #fff;
-    animation: you-bump 1.2s ease-in-out infinite;
-}
-
-.fill {
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: var(--fill);
-    background: var(--c);
-    box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
-    transition: width 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.rank {
-    position: relative;
-    flex: none;
-    width: 26px;
-    height: 26px;
-    box-sizing: border-box;
-    border-radius: 50%;
-    background: var(--medal);
-    border: 3px solid var(--ink);
-    display: grid;
-    place-items: center;
-    font: 14px var(--font-display);
+    height: 38px;
+    border-bottom: 2px dashed rgba(17, 16, 24, 0.2);
     color: var(--ink);
 }
 
-.name,
-.pct {
-    position: relative;
-    color: #fff;
-    -webkit-text-stroke: 4px var(--ink);
-    paint-order: stroke fill;
-    white-space: nowrap;
+.row:last-child {
+    border-bottom: 0;
+}
+
+.rank {
+    font: 22px var(--font-display);
+}
+
+.swatch {
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    border: 2px solid var(--ink);
+    background: var(--c);
 }
 
 .name {
-    flex: 1;
-    min-width: 0;
-    font: 900 16px var(--font-body);
+    font: 700 15px var(--font-body);
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .pct {
-    font: 18px var(--font-display);
+    font: 20px var(--font-display);
 }
 
-@keyframes you-bump {
+/* The human: a yellow halftone strip poking out of both sides of the card. */
+.you {
+    height: 40px;
+    margin: 3px -18px;
+    padding: 0 18px;
+    background-color: var(--yellow);
+    background-image: radial-gradient(rgba(255, 46, 77, 0.35) 1.4px, transparent 1.7px);
+    background-size: 6px 6px;
+    border: 3px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 4px 4px 0 var(--ink);
+    animation: wiggle 1.4s ease-in-out infinite;
+}
+
+@keyframes wiggle {
     0%,
     100% {
-        transform: scale(1.03);
+        transform: rotate(-1.5deg) scale(1.03);
     }
     50% {
-        transform: scale(1.07);
+        transform: rotate(1deg) scale(1.06);
     }
 }
 
 @media (max-width: 480px) {
     .board {
-        left: 12px;
+        left: 14px;
         right: auto;
-        top: 54px;
-        width: 240px;
-        padding: 8px;
-        gap: 6px;
-        border-width: 3px;
-        border-radius: 20px;
+        top: 56px;
+        width: 212px;
+        box-shadow: 5px 5px 0 var(--ink);
     }
     .head {
+        padding: 3px 8px 1px;
+    }
+    .title {
+        font-size: 16px;
+    }
+    .count {
         display: none;
     }
     .rows {
-        gap: 6px;
+        padding: 2px 8px 4px;
     }
     /* Top three, plus the human's own row wherever it ranks. */
     .row:not(.you)[data-rank="4"],
@@ -140,23 +132,31 @@
         display: none;
     }
     .row {
-        height: 30px;
-        border-radius: 11px;
+        grid-template-columns: 16px 10px minmax(0, 1fr) auto;
         gap: 6px;
-        padding: 0 8px 0 3px;
+        height: 28px;
+    }
+    .you {
+        height: 30px;
+        margin: 2px -13px;
+        padding: 0 13px;
+        box-shadow: 3px 3px 0 var(--ink);
     }
     .rank {
-        width: 20px;
-        height: 20px;
-        border-width: 2px;
-        font-size: 11px;
+        font-size: 16px;
+    }
+    .swatch {
+        width: 10px;
+        height: 10px;
     }
     .name {
-        font-size: 13px;
-        -webkit-text-stroke-width: 3px;
+        font-size: 12px;
     }
     .pct {
-        font-size: 14px;
-        -webkit-text-stroke-width: 3px;
+        font-size: 15px;
+    }
+    /* The yellow row already says it is you; the name needs the room. */
+    .youTag {
+        display: none;
     }
 }

@@ -1,8 +1,7 @@
 /*
- * The running game shows through, blurred, under a vignette. The blur is a
- * backdrop-filter, redone every frame because the canvas behind it redraws;
- * it only exists while this screen is up. Phones get a lighter blur and a flat
- * dim, as the design asks.
+ * The running game shows through, blurred, under an ink screen of cream dots.
+ * The blur is a backdrop-filter, redone every frame because the canvas behind
+ * it redraws; it exists only while this screen is up. Phones blur less.
  */
 .backdrop {
     position: fixed;
@@ -12,9 +11,11 @@
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: radial-gradient(circle at 50% 50%, rgba(20, 16, 40, 0.2), rgba(20, 16, 40, 0.75));
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
+    background-color: rgba(17, 16, 24, 0.6);
+    background-image: radial-gradient(rgba(255, 244, 220, 0.08) 2px, transparent 2.4px);
+    background-size: 11px 11px;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     pointer-events: auto;
     touch-action: manipulation;
 }
@@ -23,57 +24,103 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 36px;
+    gap: 44px;
 }
 
 .form {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 18px;
-    width: min(440px, calc(100vw - 32px));
+    gap: 26px;
+    width: min(440px, calc(100vw - 48px));
     margin: 0;
 }
 
+.field {
+    position: relative;
+    display: block;
+}
+
 .name {
+    width: 100%;
     height: 68px;
     box-sizing: border-box;
-    border: 4px solid var(--ink);
-    border-radius: 22px;
-    background: #fff;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    box-shadow: 6px 6px 0 var(--ink);
     text-align: center;
-    box-shadow: inset 0 -5px 0 var(--white-inset), 0 6px 0 var(--ink);
-    font: 900 26px var(--font-body);
+    font: 700 26px var(--font-body);
     color: var(--ink);
     caret-color: var(--red);
     outline: none;
 }
 
+.sticker {
+    position: absolute;
+    left: 12px;
+    top: -15px;
+    z-index: 1;
+    rotate: -3deg;
+    padding: 1px 8px;
+    background: var(--red);
+    border: 2px solid var(--ink);
+    font: 14px var(--font-display);
+    letter-spacing: 0.06em;
+    color: var(--cream);
+}
+
+.play {
+    height: 90px;
+    font-size: 56px;
+}
+
+.go {
+    position: absolute;
+    right: -26px;
+    top: -30px;
+    width: 64px;
+    height: 64px;
+}
+
+.goLabel {
+    rotate: -10deg;
+    font-size: 20px;
+    letter-spacing: 0;
+}
+
 .hint {
     margin: 0;
     text-align: center;
-    font: 800 15px var(--font-body);
-    color: #9f98c9;
+    font: 700 13px var(--font-body);
+    letter-spacing: 0.12em;
+    color: rgba(255, 244, 220, 0.6);
 }
 
-/* Without backdrop-filter (older browsers): dim more instead. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .backdrop {
-        background: rgba(20, 16, 40, 0.8);
+        background-color: rgba(17, 16, 24, 0.85);
     }
 }
 
 @media (max-width: 480px) {
     .backdrop {
-        background: rgba(20, 16, 40, 0.55);
         -webkit-backdrop-filter: blur(6px);
         backdrop-filter: blur(6px);
     }
     .column {
-        gap: 32px;
+        gap: 36px;
     }
     .name {
-        height: 60px;
+        height: 62px;
+        font-size: 24px;
+    }
+    .play {
+        height: 80px;
+        font-size: 48px;
+    }
+    .go {
+        right: -12px;
     }
     .hint {
         display: none;

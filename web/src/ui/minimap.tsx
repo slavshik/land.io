@@ -4,14 +4,14 @@ import { useEffect, useRef } from "preact/hooks";
 import { getCamera } from "../camera";
 import { P } from "../frame-layout";
 import { minimapZones } from "../minimap-data";
-import { hex } from "./candy-color";
+import { hex } from "./hex-color";
 import styles from "./minimap.module.css";
 
 /**
- * A plan of the field in a candy panel: every zone in its owner's colour with
- * an ink outline, the ground the camera sees as a dashed frame, and a pulsing
- * dot for the human. Canvas 2D, redrawn on its own slow clock rather than
- * every frame; the pulse is CSS.
+ * A plan of the field on a cream card: every zone in its owner's colour with
+ * an ink outline, the ground the camera sees as a dashed cream frame, and a
+ * yellow diamond for the human. Canvas 2D, redrawn on its own slow clock
+ * rather than every frame; the pulse is CSS.
  *
  * Orientation matches the main camera, which looks along +z from -z: screen
  * up is +y in game space and screen right is -x.
@@ -20,7 +20,7 @@ import styles from "./minimap.module.css";
 export const minimapVisible = signal(true);
 
 const REDRAW_MS = 100;
-const INK = "#1b1633";
+const INK = "#111018";
 
 let canvas: HTMLCanvasElement | null = null;
 let youDot: HTMLDivElement | null = null;
@@ -70,7 +70,7 @@ export function updateMinimap(headers: Float32Array) {
 
     // Territories.
     ctx.lineJoin = "round";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.6;
     ctx.strokeStyle = INK;
     for (const { poly, color } of minimapZones.values()) {
         if (poly.length < 6) continue;
@@ -99,11 +99,10 @@ export function updateMinimap(headers: Float32Array) {
             n++;
         }
         if (n === 4) {
-            ctx.setLineDash([5, 4]);
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
-            ctx.beginPath();
-            ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 8);
-            ctx.stroke();
+            ctx.setLineDash([4, 3]);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = "#fff4dc";
+            ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
             ctx.setLineDash([]);
         }
     }
@@ -135,6 +134,7 @@ export function Minimap() {
     if (!minimapVisible.value) return null;
     return (
         <div className={styles.minimap} data-testid="minimap">
+            <span className={styles.tab}>MAP</span>
             <div className={styles.field}>
                 <canvas ref={canvasRef} className={styles.canvas} />
                 <div ref={dotRef} className={styles.you} style="display: none" />

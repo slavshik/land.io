@@ -1,8 +1,7 @@
 import {render} from "preact";
-import "@fontsource/lilita-one/400.css";
-import "@fontsource/nunito/800.css";
-import "@fontsource/nunito/900.css";
-import "./candy.css";
+import "@fontsource/anton/400.css";
+import "@fontsource/space-grotesk/700.css";
+import "./pop.css";
 import {App} from "./App";
 
 export function mountUI(autoplay = false) {

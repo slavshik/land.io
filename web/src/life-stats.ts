@@ -5,6 +5,8 @@ export interface GameOver {
     /** `cut`: another player killed it; `self`: its own trail. */
     cause: "cut" | "self";
     killerName: string;
+    /** The killer's colour, `0xRRGGBB`, to highlight its name. */
+    killerColor: number;
     /** Largest field fraction held during the life, 0..1. */
     bestShare: number;
     kills: number;
@@ -31,10 +33,11 @@ export function noteKill() {
 }
 
 /** Close the life and publish its summary. `killerName` is null for a self-kill. */
-export function endLife(killerName: string | null) {
+export function endLife(killerName: string | null, killerColor = 0) {
     gameOver.value = {
         cause: killerName ? "cut" : "self",
         killerName: killerName ?? "",
+        killerColor,
         bestShare: life.bestShare,
         kills: life.kills,
         aliveMs: performance.now() - life.startedAt

@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Pop Print HUD
+
+- [x] Replaced the Candy look with the Pop Print design across the HUD ([ADR 65](adr/0065-restyle-the-hud-as-pop-print.md)); passed the web build, 35 Chromium regressions, and desktop/mobile screenshot checks against the mock. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Candy HUD
 
 - [x] Restyled the HUD from the Candy design: start screen, name tags with crown, leaderboard, Canvas 2D minimap, capture popup, kill banner with combo, game over card ([ADR 64](adr/0064-restyle-the-hud-as-the-candy-design.md)); passed 292 Rust tests, native/WASM Clippy, WASM/web builds, 35 Chromium regressions, and desktop/mobile screenshot checks against the mock. Web lint keeps its five pre-existing errors.

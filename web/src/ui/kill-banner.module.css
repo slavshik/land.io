@@ -1,104 +1,143 @@
+/* Top centre; at the bottom on phones, clear of the HUD. */
 .banner {
     position: fixed;
     left: 50%;
-    top: 28px;
+    top: 30px;
     z-index: 30;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 10px 24px 12px 12px;
-    background: #fff;
-    border: 4px solid var(--ink);
-    border-radius: 24px;
-    box-shadow: inset 0 -6px 0 var(--white-inset), 0 7px 0 var(--ink);
     pointer-events: none;
-    white-space: nowrap;
     opacity: 0;
-    animation: banner 3.6s ease-out forwards;
+    animation: banner-in 3.6s ease-out forwards;
 }
 
-.icon {
-    width: 48px;
-    height: 48px;
-    box-sizing: border-box;
-    border-radius: 16px;
-    background: var(--red);
+.inner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    rotate: -2deg;
+}
+
+.ko {
+    z-index: 1;
+    flex: none;
+    width: 86px;
+    height: 86px;
+}
+
+.koLabel {
+    font-size: 28px;
+}
+
+.box {
+    margin-left: -34px;
+    padding: 8px 26px 8px 46px;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--yellow);
+    background-image: radial-gradient(rgba(255, 46, 77, 0.35) 1.4px, transparent 1.7px);
+    background-size: 6px 6px;
     border: 3px solid var(--ink);
-    box-shadow: inset 0 -4px 0 var(--red-dk);
-    display: grid;
-    place-items: center;
-    font: 22px var(--font-display);
-    color: #fff;
+    border-radius: 4px;
+    box-shadow: 6px 6px 0 var(--ink);
 }
 
 .title {
-    font: 30px/1.05 var(--font-display);
-    color: var(--red);
-    -webkit-text-stroke: 5px var(--ink);
-    paint-order: stroke fill;
+    font: 42px/1 var(--font-display);
+    color: var(--ink);
+    text-shadow: 3px 3px 0 var(--cyan);
 }
 
 .sub {
-    font: 900 16px var(--font-body);
+    font: 700 13px var(--font-body);
+    letter-spacing: 0.1em;
     color: var(--ink);
+    white-space: nowrap;
+    text-transform: uppercase;
 }
 
 /* Pinned over the banner's top-right corner, overlapping on purpose. */
 .combo {
     position: absolute;
-    right: -34px;
-    top: -22px;
-    padding: 4px 12px 6px;
-    background: var(--yellow);
-    border: 3px solid var(--ink);
-    border-radius: 14px;
-    box-shadow: inset 0 -4px 0 var(--yellow-dk), 0 4px 0 var(--ink);
-    font: 22px var(--font-display);
-    color: #fff;
-    -webkit-text-stroke: 4px var(--ink);
-    paint-order: stroke fill;
-    animation: combo 0.8s ease-in-out infinite;
+    right: -40px;
+    top: -34px;
+    width: 74px;
+    height: 74px;
+    animation: combo-pulse 0.8s ease-in-out infinite;
 }
 
-@keyframes banner {
+.comboStar {
+    width: 100%;
+    height: 100%;
+}
+
+.comboLabel {
+    rotate: 10deg;
+    font-size: 26px;
+}
+
+@keyframes banner-in {
     0% {
-        transform: translate(-50%, -50px) scale(0.5);
+        transform: translate(-50%, -70px) scale(0.6);
         opacity: 0;
     }
-    9% {
-        transform: translate(-50%, 0) scale(1.12);
+    8% {
+        transform: translate(-50%, 8px) scale(1.08);
         opacity: 1;
     }
-    15% {
+    14% {
         transform: translate(-50%, 0) scale(1);
     }
-    72% {
+    76% {
         transform: translate(-50%, 0) scale(1);
         opacity: 1;
     }
-    82%,
+    86%,
     100% {
-        transform: translate(-50%, -24px) scale(0.9);
+        transform: translate(-50%, -30px) scale(0.94);
         opacity: 0;
     }
 }
 
-@keyframes combo {
+@keyframes combo-pulse {
     0%,
     100% {
-        transform: rotate(-8deg) scale(1);
+        transform: scale(1);
     }
     50% {
-        transform: rotate(-4deg) scale(1.14);
+        transform: scale(1.16);
     }
 }
 
 @media (max-width: 480px) {
-    /* Below the leaderboard and minimap. */
     .banner {
-        top: 212px;
+        top: auto;
+        bottom: 52px;
     }
-    .comboWord {
-        display: none;
+    .ko {
+        width: 62px;
+        height: 62px;
+    }
+    .koLabel {
+        font-size: 22px;
+    }
+    .box {
+        margin-left: -24px;
+        padding: 5px 18px 5px 32px;
+        box-shadow: 5px 5px 0 var(--ink);
+    }
+    .title {
+        font-size: 30px;
+        text-shadow: 2px 2px 0 var(--cyan);
+    }
+    .sub {
+        font-size: 11px;
+    }
+    .combo {
+        right: -22px;
+        top: -22px;
+        width: 48px;
+        height: 48px;
+    }
+    .comboLabel {
+        font-size: 18px;
     }
 }

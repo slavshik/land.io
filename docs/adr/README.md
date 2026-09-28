@@ -64,3 +64,4 @@
 * [62. Deal names from a pool and show name bubbles](0062-deal-names-from-a-pool-and-show-name-bubbles.md)
 * [63. Put the game inside a sphere seen through the field](0063-put-the-game-inside-a-sphere-seen-through-the-field.md)
 * [64. Restyle the HUD as the Candy design](0064-restyle-the-hud-as-the-candy-design.md)
+* [65. Restyle the HUD as Pop Print](0065-restyle-the-hud-as-pop-print.md)

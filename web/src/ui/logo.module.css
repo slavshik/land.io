@@ -1,32 +1,29 @@
+.wrap {
+    animation: jitter 2.4s ease-in-out infinite;
+}
+
 .logo {
     margin: 0;
-    display: flex;
-    gap: 2px;
-    font: 128px/1 var(--font-display);
-    -webkit-text-stroke: 10px var(--ink);
-    paint-order: stroke fill;
-    text-shadow: 0 10px 0 var(--ink);
+    rotate: -4deg;
+    font: 190px/0.9 var(--font-display);
+    color: var(--cream);
+    text-shadow: 6px 6px 0 var(--red), 12px 12px 0 var(--cyan), 18px 18px 0 var(--ink);
+    white-space: nowrap;
 }
 
-.logo span {
-    display: inline-block;
-    animation: letter 1.8s ease-in-out infinite;
-}
-
-@keyframes letter {
+@keyframes jitter {
     0%,
     100% {
-        transform: translateY(0) rotate(var(--r));
+        transform: translateY(0);
     }
     50% {
-        transform: translateY(-12px) rotate(calc(var(--r) * -1));
+        transform: translateY(-8px);
     }
 }
 
 @media (max-width: 480px) {
     .logo {
-        font-size: 76px;
-        -webkit-text-stroke-width: 7px;
-        text-shadow: 0 7px 0 var(--ink);
+        font-size: 100px;
+        text-shadow: 4px 4px 0 var(--red), 8px 8px 0 var(--cyan), 12px 12px 0 var(--ink);
     }
 }

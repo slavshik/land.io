@@ -52,7 +52,7 @@ test("play joins the running game and death leads back to the lobby", async ({ p
     // The game over card, naming the cause, and no automatic respawn.
     const over = page.getByTestId("game-over");
     await expect(over).toBeVisible({ timeout: 4000 });
-    await expect(over).toContainText("OOPS!");
+    await expect(over).toContainText("OOPS.");
     await expect(over).toContainText("Kills");
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as any).__alive)).toBe(false);

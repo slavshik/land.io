@@ -4,14 +4,18 @@ import { worldToScreen } from "./world-to-screen";
 import styles from "./capture-popups.module.css";
 
 const ANIMATION_DURATION = 3000; // ms, matches the CSS animation
-/** Above the human's name tag: the tag's own height and lift, plus 76px. */
+/** The text sits above the human's name tag: the tag's height and lift, plus 76px. */
 const LIFT = 136;
 /** Gap between popups that are up at the same time. */
 const STACK = 40;
 
-/** "+3.1%" over the spot the human closed its loop, popping then floating up. */
+/**
+ * "+3.1%" over the human after a capture, popping then floating up, with a
+ * halftone star flashing out from the cube.
+ */
 function CapturePopup({ event, slot }: { event: CaptureEvent; slot: number }) {
-    const ref = useRef<HTMLDivElement>(null);
+    const textRef = useRef<HTMLDivElement>(null);
+    const flashRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const timeout = setTimeout(() => removeCapture(event.id), ANIMATION_DURATION);
@@ -22,13 +26,16 @@ function CapturePopup({ event, slot }: { event: CaptureEvent; slot: number }) {
     useEffect(() => {
         let raf: number;
         function updatePos() {
-            if (!ref.current) return;
+            const text = textRef.current;
+            const flash = flashRef.current;
+            if (!text || !flash) return;
             const pos = worldToScreen(event.worldX, event.worldY);
+            const display = pos ? "" : "none";
+            text.style.display = display;
+            flash.style.display = display;
             if (pos) {
-                ref.current.style.transform = `translate3d(${pos.x}px, ${pos.y - LIFT - slot * STACK}px, 0)`;
-                ref.current.style.display = "";
-            } else {
-                ref.current.style.display = "none";
+                text.style.transform = `translate3d(${pos.x}px, ${pos.y - LIFT - slot * STACK}px, 0)`;
+                flash.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
             }
             raf = requestAnimationFrame(updatePos);
         }
@@ -37,11 +44,18 @@ function CapturePopup({ event, slot }: { event: CaptureEvent; slot: number }) {
     }, [event.worldX, event.worldY, slot]);
 
     return (
-        <div ref={ref} className={styles.popupPos}>
-            <div className={styles.popup} data-testid="capture-popup">
-                +{formatShare(event.gain)}
+        <>
+            <div ref={flashRef} className={styles.pos}>
+                <div className={styles.flash}>
+                    <i />
+                </div>
             </div>
-        </div>
+            <div ref={textRef} className={styles.pos}>
+                <div className={styles.popup} data-testid="capture-popup">
+                    +{formatShare(event.gain)}
+                </div>
+            </div>
+        </>
     );
 }
 

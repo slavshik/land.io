@@ -40,6 +40,7 @@ import { gamePaused } from "./game-pause";
 import { lobbyPhase, setJoinHandler } from "./lobby";
 import { endLife, startLife } from "./life-stats";
 import { botName } from "./names";
+import { playerColor } from "./colors";
 import { minimapVisible, setMinimapWorld, updateMinimap } from "./ui/minimap";
 import { P, PLAYER_HEADER } from "./frame-layout";
 
@@ -213,7 +214,8 @@ async function start() {
             } else if (phase === "playing" && !frame.alive) {
                 if (lobbyTimer < 0) {
                     lobbyTimer = GAME_OVER_DELAY;
-                    endLife(frame.killedBy > 0 ? botName(frame.killedBy) : null);
+                    const killer = frame.killedBy;
+                    endLife(killer > 0 ? botName(killer) : null, playerColor(killer));
                 }
                 lobbyTimer -= renderDt;
                 if (lobbyTimer <= 0) {

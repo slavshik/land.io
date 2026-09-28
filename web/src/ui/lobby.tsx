@@ -2,6 +2,7 @@ import { useRef } from "preact/hooks";
 import { joinGame, lobbyPhase } from "../lobby";
 import { MAX_NAME_LENGTH, playerName, setPlayerName } from "../names";
 import { Logo } from "./logo";
+import { Star } from "./star";
 import styles from "./lobby.module.css";
 import buttons from "./buttons.module.css";
 
@@ -22,23 +23,31 @@ export function Lobby() {
             <div className={styles.column}>
                 <Logo />
                 <form className={styles.form} onSubmit={play}>
-                    <input
-                        ref={input}
-                        className={styles.name}
-                        type="text"
-                        placeholder="Your name"
-                        defaultValue={playerName.value}
-                        maxLength={MAX_NAME_LENGTH}
-                        autoComplete="off"
-                        enterKeyHint="go"
-                        aria-label="Your name"
-                        data-testid="lobby-name"
-                    />
-                    <button className={`${buttons.btn} ${buttons.play}`} type="submit" data-testid="lobby-play">
-                        <span className={buttons.gloss} />
-                        <span className={buttons.label}>PLAY</span>
+                    <label className={styles.field}>
+                        <span className={styles.sticker}>YOUR NAME</span>
+                        <input
+                            ref={input}
+                            className={styles.name}
+                            type="text"
+                            defaultValue={playerName.value}
+                            maxLength={MAX_NAME_LENGTH}
+                            autoComplete="off"
+                            enterKeyHint="go"
+                            aria-label="Your name"
+                            data-testid="lobby-name"
+                        />
+                    </label>
+                    <button
+                        className={`${buttons.btn} ${buttons.primary} ${styles.play}`}
+                        type="submit"
+                        data-testid="lobby-play"
+                    >
+                        <span className={buttons.text}>PLAY</span>
+                        <Star points={14} color="var(--cyan)" spin className={styles.go} labelClass={styles.goLabel}>
+                            GO!
+                        </Star>
                     </button>
-                    <p className={styles.hint}>or press Enter</p>
+                    <p className={styles.hint}>PRESS ENTER</p>
                 </form>
             </div>
         </div>

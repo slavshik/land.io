@@ -17,90 +17,85 @@
 }
 
 .tag {
-    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    animation: bob 2.2s ease-in-out infinite;
+    animation: tag-bob 2s ease-in-out infinite;
 }
 
-.pill {
+/* Black label, cream edge, a stripe and an offset shadow in the player colour. */
+.label {
     position: relative;
-    padding: 5px 16px 7px;
-    border: 3px solid var(--ink);
-    border-radius: 999px;
-    background: var(--c);
-    box-shadow: inset 0 -4px 0 var(--c-dk), 0 4px 0 var(--ink);
+    rotate: -3deg;
+    padding: 2px 9px 0;
+    background: var(--ink);
+    color: var(--cream);
+    border: 2px solid var(--cream);
+    border-bottom: 4px solid var(--c);
+    border-radius: 3px;
+    box-shadow: 3px 3px 0 var(--c);
+    font: 16px/1.2 var(--font-display);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     white-space: nowrap;
 }
 
-.text {
-    position: relative;
-    font: 17px/1.2 var(--font-display);
-    color: #fff;
-    -webkit-text-stroke: 4px var(--ink);
-    paint-order: stroke fill;
+.you .label {
+    padding: 3px 11px 1px;
+    border-bottom-width: 5px;
+    box-shadow: 4px 4px 0 var(--c);
+    font-size: 19px;
 }
 
-.you .text {
-    font-size: 20px;
+.crowned .label {
+    padding-left: 22px;
 }
 
-.gloss {
+.point {
+    width: 14px;
+    height: 9px;
+    margin-top: 2px;
+    background: var(--cream);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* The leader's spinning "1" star on the label's top-left corner. */
+.star {
     position: absolute;
-    left: 10px;
-    right: 10px;
-    top: 3px;
-    height: 32%;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.4);
+    left: -18px;
+    top: -16px;
+    width: 36px;
+    height: 36px;
+    --c: var(--yellow);
 }
 
-.tail {
-    width: 12px;
-    height: 12px;
-    margin-top: -8px;
-    background: var(--c-dk);
-    border-right: 3px solid var(--ink);
-    border-bottom: 3px solid var(--ink);
-    transform: rotate(45deg);
+.starLabel {
+    font-size: 16px;
+    color: var(--ink);
+    text-shadow: none;
 }
 
-/* The leader's crown, a clipped polygon sitting over the pill. */
-.crown {
-    position: absolute;
-    left: 50%;
-    top: -24px;
-    width: 28px;
-    height: 20px;
-    background: var(--yellow);
-    border: 3px solid var(--ink);
-    clip-path: polygon(0 100%, 0 20%, 25% 55%, 50% 0, 75% 55%, 100% 20%, 100% 100%);
-    animation: crown 1.6s ease-in-out infinite;
+.starLabel::before {
+    content: "1";
 }
 
-@keyframes bob {
+@keyframes tag-bob {
     0%,
     100% {
         transform: translateY(0);
     }
     50% {
-        transform: translateY(-6px);
-    }
-}
-
-@keyframes crown {
-    0%,
-    100% {
-        transform: translateX(-50%) rotate(-10deg);
-    }
-    50% {
-        transform: translateX(-50%) rotate(10deg) translateY(-2px);
+        transform: translateY(-5px);
     }
 }
 
 @media (max-width: 480px) {
-    .you .text {
-        font-size: 18px;
+    .label {
+        font-size: 13px;
+        padding: 1px 7px 0;
+    }
+    .you .label {
+        font-size: 16px;
+        padding: 2px 9px 0;
     }
 }

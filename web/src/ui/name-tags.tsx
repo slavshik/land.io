@@ -2,12 +2,14 @@ import { useEffect, useRef } from "preact/hooks";
 import { P, PLAYER_HEADER } from "../frame-layout";
 import { leaderId } from "../leaderboard";
 import { botName, displayName } from "../names";
-import { darken, hex } from "./candy-color";
+import { hex } from "./hex-color";
+import { starStyles } from "./star";
 import { worldToScreen } from "./world-to-screen";
 import styles from "./name-tags.module.css";
 
 /**
- * A candy name bubble over every living player, with a crown on the leader.
+ * A black print label over every living player, with a spinning "1" star on
+ * the leader.
  *
  * The render loop moves them each frame (`updateNameTags`), so they are plain
  * DOM owned here rather than Preact state: a rerender per frame is what the
@@ -18,7 +20,7 @@ import styles from "./name-tags.module.css";
 interface Tag {
     el: HTMLDivElement;
     text: HTMLSpanElement;
-    crown: HTMLDivElement;
+    star: HTMLDivElement;
     name: string;
     color: number;
     you: boolean;
@@ -26,10 +28,10 @@ interface Tag {
     shown: boolean;
 }
 
-/** How far a tag's tail tip sits above the cube's projected centre, px. */
+/** How far a tag's pointer tip sits above the cube's projected centre, px. */
 const TAG_LIFT = 12;
 /** Bob period (matches the CSS), for spreading tags out of step. */
-const BOB_S = 2.2;
+const BOB_S = 2;
 
 let container: HTMLDivElement | null = null;
 const tags: Tag[] = [];
@@ -50,15 +52,23 @@ function tagAt(i: number): Tag | null {
         const tag = div(styles.tag, el);
         // Out of step with its neighbours, so the field does not bob as one.
         tag.style.animationDelay = `${-((tags.length * 0.37) % BOB_S)}s`;
-        const crown = div(styles.crown, tag);
-        crown.style.display = "none";
-        const pill = div(styles.pill, tag);
-        div(styles.gloss, pill);
+        const label = div(styles.label, tag);
+        // The leader's star: the same layered starburst as `<Star>`, built by hand.
+        const star = div(`${starStyles.star} ${starStyles.ten} ${starStyles.spin} ${styles.star}`, label);
+        star.style.display = "none";
+        for (const layer of [starStyles.ink, starStyles.fill]) {
+            const i = document.createElement("i");
+            i.className = layer;
+            star.appendChild(i);
+        }
+        const one = document.createElement("span");
+        // The "1" is CSS content, so the tag's text stays just the name.
+        one.className = `${starStyles.label} ${styles.starLabel}`;
+        star.appendChild(one);
         const text = document.createElement("span");
-        text.className = styles.text;
-        pill.appendChild(text);
-        div(styles.tail, tag);
-        tags.push({ el, text, crown, name: "", color: -1, you: false, crowned: false, shown: false });
+        label.appendChild(text);
+        div(styles.point, tag);
+        tags.push({ el, text, star, name: "", color: -1, you: false, crowned: false, shown: false });
     }
     return tags[i];
 }
@@ -96,12 +106,12 @@ export function updateNameTags(headers: Float32Array, pCount: number) {
         const color = headers[h + P.color];
         if (color !== tag.color) {
             tag.el.style.setProperty("--c", hex(color));
-            tag.el.style.setProperty("--c-dk", hex(darken(color)));
             tag.color = color;
         }
         const crowned = id === leader;
         if (crowned !== tag.crowned) {
-            tag.crown.style.display = crowned ? "" : "none";
+            tag.star.style.display = crowned ? "" : "none";
+            tag.el.classList.toggle(styles.crowned, crowned);
             tag.crowned = crowned;
         }
         tag.el.style.transform = `translate3d(${pos.x}px, ${pos.y - TAG_LIFT}px, 0) translate(-50%, -100%)`;

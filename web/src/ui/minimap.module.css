@@ -1,29 +1,30 @@
-/* Bottom-right; top-right and small on phones. */
+/* Cream card, bottom-right; top-right and small on phones. */
 .minimap {
     position: fixed;
-    right: 24px;
-    bottom: 28px;
+    right: 26px;
+    bottom: 26px;
     z-index: 25;
-    width: 208px;
-    height: 208px;
+    width: 200px;
+    height: 200px;
     box-sizing: border-box;
-    background: var(--panel);
-    border: 4px solid var(--ink);
-    border-radius: 28px;
-    box-shadow: inset 0 -6px 0 var(--panel-inset), 0 7px 0 var(--ink);
-    overflow: hidden;
+    padding: 8px;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 5px;
+    box-shadow: 7px 7px 0 var(--ink);
     pointer-events: none;
 }
 
 .field {
-    position: absolute;
-    inset: 10px;
-    border-radius: 18px;
-    background-color: var(--field);
-    background-image: linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-    background-size: 17px 17px;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    border: 2px solid var(--ink);
     overflow: hidden;
+    background-color: var(--world);
+    background-image: radial-gradient(rgba(255, 244, 220, 0.1) 1px, transparent 1.3px);
+    background-size: 6px 6px;
 }
 
 .canvas {
@@ -33,61 +34,72 @@
     height: 100%;
 }
 
-/* The human: a point placed in JS; the ring and the dot hang off it. */
+.tab {
+    position: absolute;
+    left: 10px;
+    top: -16px;
+    z-index: 1;
+    rotate: -4deg;
+    padding: 2px 9px;
+    background: var(--ink);
+    font: 15px var(--font-display);
+    letter-spacing: 0.06em;
+    color: var(--yellow);
+}
+
+/* The human: a point placed in JS; the pulse and the diamond hang off it. */
 .you {
     position: absolute;
     width: 0;
     height: 0;
 }
 
-/* A red ring pulsing out from under the dot. */
 .you::before,
 .you::after {
     content: "";
     position: absolute;
     left: 0;
     top: 0;
-    border-radius: 50%;
 }
 
 .you::before {
     width: 14px;
     height: 14px;
-    background: var(--red);
-    animation: pulse 1.4s ease-out infinite;
+    border-radius: 50%;
+    background: var(--yellow);
+    animation: pulse-dot 1.2s ease-out infinite;
 }
 
 .you::after {
     width: 10px;
     height: 10px;
-    background: #fff;
-    border: 3px solid var(--ink);
-    transform: translate(-50%, -50%);
+    background: var(--yellow);
+    border: 2px solid var(--ink);
+    transform: translate(-50%, -50%) rotate(45deg);
 }
 
-@keyframes pulse {
+@keyframes pulse-dot {
     0% {
-        transform: translate(-50%, -50%) scale(0.6);
+        transform: translate(-50%, -50%) scale(0.5);
         opacity: 0.9;
     }
     100% {
-        transform: translate(-50%, -50%) scale(2.8);
+        transform: translate(-50%, -50%) scale(3);
         opacity: 0;
     }
 }
 
 @media (max-width: 480px) {
     .minimap {
-        right: 12px;
-        top: 54px;
+        right: 16px;
+        top: 56px;
         bottom: auto;
-        width: 108px;
-        height: 108px;
-        border-width: 3px;
-        border-radius: 22px;
+        width: 112px;
+        height: 112px;
+        padding: 5px;
+        box-shadow: 5px 5px 0 var(--ink);
     }
-    .field {
-        inset: 7px;
-        border-radius: 15px;
+    .tab {
+        display: none;
     }
 }

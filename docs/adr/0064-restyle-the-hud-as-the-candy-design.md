@@ -6,6 +6,8 @@ Date: 2026-09-28
 
 Accepted
 
+Amended by [65. Restyle the HUD as Pop Print](0065-restyle-the-hud-as-pop-print.md)
+
 Amends [61. Start in a lobby over a running bot game](0061-start-in-a-lobby-over-a-running-bot-game.md)
 
 Amends [62. Deal names from a pool and show name bubbles](0062-deal-names-from-a-pool-and-show-name-bubbles.md)

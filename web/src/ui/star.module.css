@@ -1,0 +1,48 @@
+.star {
+    position: relative;
+}
+
+.star > i {
+    position: absolute;
+    inset: 0;
+    clip-path: var(--star14);
+}
+
+.ten > i {
+    clip-path: var(--star10);
+}
+
+.shadow {
+    background: var(--ink);
+    transform: translate(5px, 5px);
+}
+
+.star > .ink {
+    inset: -3px;
+    background: var(--ink);
+}
+
+.fill {
+    background: var(--c, var(--red));
+}
+
+.spin > .ink,
+.spin > .fill {
+    animation: spin 6s linear infinite;
+}
+
+.label {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-display);
+    color: var(--cream);
+    text-shadow: 2px 2px 0 var(--ink);
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
