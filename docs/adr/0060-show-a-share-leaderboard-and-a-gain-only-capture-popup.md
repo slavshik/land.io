@@ -6,6 +6,8 @@ Date: 2026-09-28
 
 Accepted
 
+Amended by [62. Deal names from a pool and show name bubbles](0062-deal-names-from-a-pool-and-show-name-bubbles.md)
+
 Amends [46. The captured share is computed in the engine and shown as a one-shot popup over the human](0046-the-captured-share-is-computed-in-the-engine-and-shown-as-a-one-shot-popup-over-the-human.md)
 
 ## Context

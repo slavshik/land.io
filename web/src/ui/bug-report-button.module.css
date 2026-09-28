@@ -1,7 +1,8 @@
 .button {
     position: fixed;
-    top: 12px;
-    right: 12px;
+    /* Bottom-left, clear of the leaderboard (top-right) and minimap (bottom-right). */
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
     z-index: 30;
     pointer-events: auto;
 

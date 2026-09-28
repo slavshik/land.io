@@ -8,6 +8,8 @@ Accepted
 
 Amends [61. Start in a lobby over a running bot game](0061-start-in-a-lobby-over-a-running-bot-game.md)
 
+Amends [60. Show a share leaderboard and a gain-only capture popup](0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)
+
 ## Context
 
 ADR 61 gave bots names from a list inside `names.ts`, left a first-time
@@ -37,6 +39,8 @@ a light blur behind the lobby.
   fading over 1.1 s. It is queued with the capture popup and drained by the
   render loop. Bot captures get no burst, for the same reason they get no
   popup (ADR 46).
+- The bug-report button moves to the bottom-left corner, clear of the
+  minimap, and the leaderboard takes the top-right corner itself.
 
 ## Consequences
 
