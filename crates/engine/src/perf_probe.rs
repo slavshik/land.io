@@ -270,6 +270,9 @@ fn render_buffer_checksum() {
                 feed(*v, &mut h);
             }
         }
+        for v in engine.render_buf.collectibles.iter().chain(&engine.render_buf.collect_events) {
+            feed(*v, &mut h);
+        }
     }
 
     println!("\nrender_buffer_checksum bots={bots} ticks={ticks}");
