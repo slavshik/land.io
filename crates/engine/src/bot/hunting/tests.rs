@@ -2,7 +2,7 @@ use super::*;
 use crate::bot::BotAI;
 use crate::components::Steering;
 use crate::engine::GameEngine;
-use crate::zone::Zone;
+use crate::territory::zone::Zone;
 use std::f32::consts::FRAC_PI_2;
 
 const HOME: [[f32; 2]; 4] = [[-10.0, -10.0], [10.0, -10.0], [10.0, 10.0], [-10.0, 10.0]];

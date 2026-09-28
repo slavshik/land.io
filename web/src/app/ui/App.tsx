@@ -1,0 +1,26 @@
+import {Joystick} from "../../features/controls";
+import {ScoreChip} from "../../features/collectibles";
+import {Leaderboard} from "../../features/leaderboard";
+import {BugReportButton} from "../../features/bug-report";
+import {UrlParamsHelp} from "../../features/url-help";
+import {Lobby, GameOver, lobbyPhase} from "../../features/lobby";
+import {NameTags} from "../../features/players";
+import {Minimap} from "../../features/minimap";
+import {KillBanner} from "../../features/kills";
+
+export function App({ autoplay = false }: { autoplay?: boolean }) {
+    return (
+        <>
+            {!autoplay && lobbyPhase.value === "playing" && <Joystick />}
+            <NameTags />
+            <Leaderboard />
+            {lobbyPhase.value === "playing" && <ScoreChip />}
+            <Minimap />
+            <KillBanner />
+            <Lobby />
+            <GameOver />
+            <BugReportButton />
+            <UrlParamsHelp />
+        </>
+    );
+}

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { NAME_POOL } from "../../src/name-pool";
+import { NAME_POOL } from "../../src/core/identity/name-pool";
 
 /**
  * A first visit finds a name from the pool already in the lobby's field, and

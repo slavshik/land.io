@@ -3,23 +3,11 @@ mod collectible;
 mod components;
 mod engine;
 mod field;
-#[cfg(test)]
-mod perf_probe;
 mod geometry;
-mod grid;
+#[cfg(test)]
+mod probes;
 mod render_buffer;
-mod trail;
-#[cfg(test)]
-mod trail_overlap_probe;
-#[cfg(test)]
-mod groove_probe;
-#[cfg(test)]
-mod bot_quality_probe;
-mod zone;
-#[cfg(test)]
-mod zone_overlap_probe;
-#[cfg(test)]
-mod zone_size_probe;
+mod territory;
 
 use wasm_bindgen::prelude::*;
 

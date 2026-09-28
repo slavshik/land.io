@@ -2,7 +2,7 @@
 
 use crate::components::{PlayerState, Transform, PLAYER_RADIUS};
 use crate::field::Field;
-use crate::trail::Trail;
+use crate::territory::trail::Trail;
 use hecs::{Entity, World};
 
 const CUBE_SIZE: f32 = 2.0 * PLAYER_RADIUS;

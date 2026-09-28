@@ -20,8 +20,8 @@
  * ribbon that swung between a full-width band and a hairline wedge.
  */
 import { test, expect } from "@playwright/test";
-import { buildGrooveRibbon, GROOVE_STRIDE } from "../../src/ecs/systems/groove-ribbon";
-import { computeGroove } from "../../src/ecs/systems/snapshot-loader";
+import { buildGrooveRibbon, GROOVE_STRIDE } from "../../src/features/trails/groove-ribbon";
+import { computeGroove } from "../../src/core/ecs/snapshot-loader";
 
 const HALF_WIDTH = 0.5 / (1 - 0.3 * 0.5); // GROOVE_HALF_WIDTH in trail-render.ts
 const SPEED = 8.0; // PLAYER_SPEED

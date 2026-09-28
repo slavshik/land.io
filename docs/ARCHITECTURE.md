@@ -22,7 +22,8 @@ separate debugging path that renders saved JSON without starting the worker.
 
 ## Engine and boundary
 
-`crates/engine/src/engine.rs` owns the authoritative 2D simulation using `hecs`.
+`crates/engine/src/engine.rs` owns the authoritative 2D simulation using `hecs`;
+its systems live one per file under `engine/`.
 Territories are polygons plus grid ownership; trails have width and per-cell
 ranges. The field is a convex polygon. Players are equal-mass discs that push
 one another; field and body contact do not kill, but trails still do.
@@ -30,7 +31,7 @@ Collectibles (`collectible.rs`), such as the skull a death drops, are light
 bodies that players knock about and pick up for score; the renderer draws them
 from a flat buffer with a one-tick pickup-event buffer beside it.
 
-Levels supply their field through an SVG asset (`web/src/level-field.ts`).
+Levels supply their field through an SVG asset (`web/src/core/engine/level-field.ts`).
 The browser samples its closed outline once; the worker scales it to the
 grid and Rust validates it. The accepted outline drives both collision and the
 3D fence, ground, and minimap. The default asset is circular; see
@@ -48,16 +49,54 @@ list in documentation.
 these through typed array views, refreshing views when memory changes. Those
 reads are zero-copy; the complete worker-to-main-thread path is not. The worker
 packs data into frame buffers and transfers ArrayBuffers with `postMessage`.
-`web/src/frame-layout.ts` defines the shared player-header layout.
+`web/src/core/engine/frame-layout.ts` defines the shared player-header layout.
 
 `grid_dirty()` and `zone_dirty(idx)` consume update signals. The bridge queues
-zone and capture updates until the renderer applies them, and the engine
+zone and capture updates until the renderer applies them, then hands each frame
+to `app/frame-events.ts`, which feeds the features that keep their own state
+(leaderboard, minimap, life stats, pickups). The engine
 periodically re-offers zones to recover from missed updates (ADR 42). Keep these
 semantics when changing buffering or frame scheduling.
 
 The main thread mirrors render state in `bitecs`; Three.js maps 2D coordinates
 into the 3D scene. Preact supplies the HTML overlay, with event-driven or
 throttled updates rather than a UI rerender for every tick.
+
+## Code organization
+
+Both halves are organized by gameplay feature, with a shared kernel below. The
+rules and the reasons are in ADR 72.
+
+```text
+crates/engine/src/
+  lib.rs            wasm-bindgen boundary (Game)
+  engine.rs         GameEngine state and the tick order
+  engine/           one impl block per system: roster, movement, capture,
+                    trail_hits, life, bots, collectibles, level, render,
+                    snapshot; tests/ one module per rule
+  territory/        grid index, trails, zone polygons
+  bot.rs, bot/      bot AI and hunting
+  collectible.rs    collectible kinds and physics
+  components.rs, field.rs, geometry.rs, render_buffer.rs
+  probes/           test-only diagnostics
+
+web/src/
+  app/              main.ts (entry, loop), frame-events.ts, snapshot-mode.ts,
+                    ui/ (App root, global tokens), debug/ (dev-only tools)
+  features/<slice>/ render systems + HUD + state for one feature, public
+                    API in index.ts: players, trails, zones, death, kills,
+                    collectibles, leaderboard, minimap, lobby, controls,
+                    bug-report, url-help
+  core/             engine/ (worker, bridge, frame layout, owner grid, level
+                    field), ecs/ (world, components, sync, snapshot loader),
+                    scene/ (renderer, camera, sky), identity/ (names, colours)
+  shared/           config/ (URL params), lib/, ui/ (buttons, star), types/
+```
+
+Imports point down only: `app → features → core → shared`. A feature reaches
+another feature only through its `index.ts`; `eslint.config.js` enforces both.
+A new gameplay feature (a new collectible, say) is a new slice, or a new file in
+one, plus its wiring in `app/main.ts` and `app/ui/App.tsx`.
 
 ## Cross-origin isolation
 

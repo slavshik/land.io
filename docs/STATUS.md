@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Feature-sliced code layout
+
+- [x] Reorganized web code into `app/features/core/shared` with lint-enforced layers, and split `engine.rs` into per-system modules with `territory/` and `probes/` folders ([ADR 72](adr/0072-organize-code-by-feature-on-a-layered-core.md)); passed 308 Rust tests, native/WASM Clippy, unchanged render-buffer checksums, WASM/web/debug builds, and 41 Chromium regressions. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Collectible skulls
 
 - [x] Added engine collectibles and turned the death skull into a 3D, physical, collectible item with a score HUD chip ([ADR 71](adr/0071-drop-collectible-3d-skulls-on-death.md)); passed 308 Rust tests, native/WASM Clippy, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.

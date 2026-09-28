@@ -71,3 +71,4 @@
 * [69. Throw sparks while cutting through a zone](0069-throw-sparks-while-cutting-through-a-zone.md)
 * [70. Spawn at the most open cell inside the field](0070-spawn-at-the-most-open-cell-inside-the-field.md)
 * [71. Drop collectible 3D skulls on death](0071-drop-collectible-3d-skulls-on-death.md)
+* [72. Organize code by feature on a layered core](0072-organize-code-by-feature-on-a-layered-core.md)

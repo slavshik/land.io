@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { C, COLLECTIBLE_STRIDE, P } from "../../src/frame-layout";
+import { C, COLLECTIBLE_STRIDE, P } from "../../src/core/engine/frame-layout";
 
 /**
  * Three skulls lying in front of the human, in the engine's buffer layout,

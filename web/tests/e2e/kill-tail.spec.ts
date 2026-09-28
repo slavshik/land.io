@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { P } from "../../src/frame-layout";
+import { P } from "../../src/core/engine/frame-layout";
 
 // Victims 2 (teal) and 5 (green): the only green things in a game with no
 // bots, whose one zone is the human's red-pink.

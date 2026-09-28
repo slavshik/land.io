@@ -9,7 +9,7 @@ pub(crate) mod hunting;
 use crate::engine::{PLAYER_SPEED, ROTATE_SPEED};
 use crate::field::Field;
 use crate::geometry;
-use crate::trail::Trail;
+use crate::territory::trail::Trail;
 use std::f32::consts::{PI, TAU};
 
 const ENCLOSE_AFTER_TIMID: f32 = 4.0;
