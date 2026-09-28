@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Lobby and bot names
+
+- [x] Added the start-screen lobby over a running bot game and named bots ([ADR 61](adr/0061-start-in-a-lobby-over-a-running-bot-game.md)); passed 291 Rust tests, native/WASM Clippy, WASM/web builds, 33 Chromium regressions, and a mobile screenshot check. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Share leaderboard
 
 - [x] Added the top-right share leaderboard and a gain-only capture popup ([ADR 60](adr/0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)); passed the web build, 32 Chromium regressions, and a mobile screenshot check. Web lint keeps its five pre-existing errors.

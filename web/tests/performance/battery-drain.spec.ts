@@ -11,7 +11,7 @@ import {
 test("60-minute battery drain benchmark", async ({ page }) => {
     test.setTimeout(70 * 60 * 1000); // 70 min timeout
 
-    await page.goto("/");
+    await page.goto("/?play");
 
     await startBatteryLogging(page, 30_000); // every 30 sec
     await injectFpsCounter(page);

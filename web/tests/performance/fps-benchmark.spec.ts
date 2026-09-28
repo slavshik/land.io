@@ -5,7 +5,7 @@ import { injectFpsCounter, getFpsLog } from "../helpers/metrics-collector";
 test("FPS stays above 30 during gameplay", async ({ page }) => {
     test.setTimeout(5 * 60 * 1000); // 5 min
 
-    await page.goto("/");
+    await page.goto("/?play");
     await injectFpsCounter(page);
 
     // Bot plays for 2 minutes

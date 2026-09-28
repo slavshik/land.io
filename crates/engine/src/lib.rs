@@ -74,6 +74,11 @@ impl Game {
         self.engine.field.points.iter().flat_map(|p| [p[0], p[1]]).collect()
     }
 
+    /// Take the human out of play without a death (the lobby), until `respawn`.
+    pub fn leave(&mut self) {
+        self.engine.leave();
+    }
+
     /// Respawn the human player after death
     pub fn respawn(&mut self) {
         self.engine.respawn();

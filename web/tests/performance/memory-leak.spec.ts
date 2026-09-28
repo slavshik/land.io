@@ -6,7 +6,7 @@ import { takeHeapSnapshot, diffHeapSnapshots, formatHeapReport } from "../helper
 test("no significant memory leak during gameplay", async ({ page }) => {
     test.setTimeout(5 * 60 * 1000);
 
-    await page.goto("/?bots=30");
+    await page.goto("/?play&bots=30");
     // Let game settle before measuring
     await page.waitForTimeout(3000);
 

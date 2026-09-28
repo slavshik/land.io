@@ -6,6 +6,7 @@
  *   { type: "tick", dt: number }    — main thread drives tick rate via rAF
  *   { type: "input", angle: number }
  *   { type: "respawn" }
+ *   { type: "leave" }                — park the human (the lobby) until respawn
  *   { type: "addBot" }
  *
  * Messages OUT:
@@ -297,6 +298,9 @@ function handleMessage(e: MessageEvent) {
             break;
         case "respawn":
             game?.respawn();
+            break;
+        case "leave":
+            game?.leave();
             break;
         case "addBot":
             game?.add_bot();

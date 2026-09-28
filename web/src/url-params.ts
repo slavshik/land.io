@@ -5,6 +5,8 @@ export interface GameParams {
     preserveBuffer?: boolean;
     /** Let bot AI steer and respawn the camera-followed main player. */
     autoplay?: boolean;
+    /** Skip the lobby: play at once and respawn automatically on death. */
+    play?: boolean;
     /** Snapshot mode: skip worker, wait for __loadSnapshot() call */
     snapshotMode?: boolean;
     /** Weave overlapping trails into a two-colour checker instead of letting one win. */
@@ -54,6 +56,11 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
         description: "Bot AI steers and respawns your player; the joystick is hidden."
     },
     {
+        usage: "play",
+        key: "play",
+        description: "Skip the start screen: play at once and respawn automatically after dying."
+    },
+    {
         usage: "snapshot",
         key: "snapshot",
         description: "Skip the simulation and wait for a snapshot passed to window.__loadSnapshot(). Used by render tests."
@@ -95,6 +102,7 @@ export function parseGameParams(): GameParams {
         cellSize: optionalClampFloat(search.get("cellSize"), 1, 20),
         preserveBuffer: search.has("preserveBuffer"),
         autoplay: search.has("autoplay"),
+        play: search.has("play"),
         snapshotMode: search.has("snapshot"),
         weave: search.has("weave"),
         cells: __DEBUG__ && search.has("cells"),

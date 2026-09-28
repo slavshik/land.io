@@ -9,8 +9,9 @@ import { beginDeathFade } from "./death-fade";
 const playerQuery = defineQuery([Position, PlayerData]);
 
 /**
- * Liveness on the previous simulation frame, per entity. Seeded alive, because
- * `GameWorld.ensurePlayer` creates entities alive.
+ * Liveness on the previous simulation frame, per entity. Seeded from the first
+ * frame an entity is seen in: the human starts parked in the lobby, dead
+ * without ever having died, and must not burst on arrival.
  */
 const prevAlive = new Map<number, boolean>();
 
@@ -29,7 +30,7 @@ export function deathDetectionSystem(world: GameWorld, scene: THREE.Scene) {
 
     for (const eid of entities) {
         const alive = PlayerData.alive[eid] > 0;
-        const was = prevAlive.get(eid) ?? true;
+        const was = prevAlive.get(eid) ?? alive;
         prevAlive.set(eid, alive);
 
         if (alive || !was) continue;

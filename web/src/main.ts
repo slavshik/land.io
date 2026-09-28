@@ -32,8 +32,14 @@ import { initSentry } from "./sentry";
 import { initBugReport } from "./bug-report";
 import { triggerBugReport } from "./ui/bug-report-button";
 import { gamePaused } from "./game-pause";
+import { lobbyPhase, setJoinHandler } from "./lobby";
+import { P, PLAYER_HEADER } from "./frame-layout";
 
 const RESPAWN_DELAY = 1.0;
+/** Seconds between the human's death and the lobby: long enough to see it. */
+const LOBBY_DELAY = 1.5;
+/** How fast the lobby camera eases toward the player it follows, per second. */
+const LOBBY_CAMERA_EASE = 3;
 
 // Prevent pull-to-refresh / pull-to-close in Telegram WebView
 document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
@@ -60,6 +66,16 @@ async function start() {
     attachWorkerHandlers(worker, frame);
 
     const { gridSize, cellSize, field } = await waitForReady(worker, gameParams);
+
+    // The start screen shows over a game already under way: the human is
+    // parked until Play. Autoplay and `?play` skip it.
+    const useLobby = !gameParams.autoplay && !gameParams.play;
+    if (useLobby) {
+        worker.postMessage({ type: "leave" });
+        setJoinHandler(() => worker.postMessage({ type: "respawn" }));
+    } else {
+        lobbyPhase.value = "playing";
+    }
 
     const renderer = new Renderer(
         canvas,
@@ -129,6 +145,10 @@ async function start() {
 
     // --- Game loop ---
     let respawnTimer = -1;
+    let lobbyTimer = -1;
+    /** The player the lobby camera follows, until it dies. */
+    let lobbyFollowId = -1;
+    let camReady = false;
     const timer = new THREE.Timer();
 
     // Real time that has elapsed but not yet been handed to the simulation.
@@ -176,8 +196,22 @@ async function start() {
             worker.postMessage({ type: "tick", dt });
         }
 
-        // Autoplay uses the engine's bot respawn timer.
-        if (!gameParams.autoplay && !frame.alive) {
+        // Lobby: Play respawns the human; dying sends it back to the lobby.
+        if (useLobby) {
+            const phase = lobbyPhase.value;
+            if (phase === "joining" && frame.alive) {
+                lobbyPhase.value = "playing";
+            } else if (phase === "playing" && !frame.alive) {
+                if (lobbyTimer < 0) lobbyTimer = LOBBY_DELAY;
+                lobbyTimer -= renderDt;
+                if (lobbyTimer <= 0) {
+                    lobbyTimer = -1;
+                    lobbyPhase.value = "lobby";
+                }
+            }
+        } else if (!gameParams.autoplay && !frame.alive) {
+            // `?play`: respawn automatically. Autoplay uses the engine's bot
+            // respawn timer.
             if (respawnTimer < 0) respawnTimer = RESPAWN_DELAY;
             respawnTimer -= dt;
             if (respawnTimer <= 0) {
@@ -263,6 +297,18 @@ async function start() {
         if (camTarget) {
             camVec.set(camTarget.x, 0, camTarget.y);
             followCam.update(camVec);
+            camReady = true;
+        } else if (useLobby && lobbyPhase.value === "lobby") {
+            // Watch the game: follow a bot, easing across when it changes.
+            const [pick, x, y] = lobbyFocus(frame.headers, frame.pCount, lobbyFollowId);
+            if (pick >= 0) {
+                lobbyFollowId = pick;
+                const k = camReady ? 1 - Math.exp(-LOBBY_CAMERA_EASE * renderDt) : 1;
+                camVec.x += (x - camVec.x) * k;
+                camVec.z += (y - camVec.z) * k;
+                followCam.update(camVec);
+                camReady = true;
+            }
         }
 
         if (__DEBUG__) fpsMeter?.mark("render");
@@ -281,6 +327,30 @@ async function start() {
     }
 
     loop();
+}
+
+/**
+ * Who the lobby camera watches: `currentId` while it lives, else the alive
+ * bot with the most ground. Returns `[id, x, y]`, or id -1 when none is alive.
+ */
+function lobbyFocus(headers: Float32Array, pCount: number, currentId: number): [number, number, number] {
+    let best = -1;
+    let bestShare = -1;
+    for (let i = 1; i < pCount; i++) {
+        const h = i * PLAYER_HEADER;
+        if (headers[h + P.alive] <= 0) continue;
+        if (headers[h + P.id] === currentId) {
+            best = i;
+            break;
+        }
+        if (headers[h + P.zoneShare] > bestShare) {
+            bestShare = headers[h + P.zoneShare];
+            best = i;
+        }
+    }
+    if (best < 0) return [-1, 0, 0];
+    const h = best * PLAYER_HEADER;
+    return [headers[h + P.id], headers[h + P.x], headers[h + P.y]];
 }
 
 async function startSnapshotMode(

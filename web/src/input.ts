@@ -1,4 +1,5 @@
 import {signal} from "@preact/signals";
+import {isTyping} from "./typing";
 
 export type Vec2 = [x: number, y: number];
 
@@ -24,6 +25,7 @@ function update() {
 }
 
 document.addEventListener("keydown", e => {
+    if (isTyping(e)) return;
     keys.add(e.code);
     update();
 });

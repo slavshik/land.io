@@ -1,5 +1,5 @@
 import {signal} from "@preact/signals";
-import {useRef} from "preact/hooks";
+import {useEffect, useRef} from "preact/hooks";
 import type {Vec2} from "../input";
 import styles from "./joystick.module.css";
 
@@ -14,6 +14,12 @@ export function Joystick() {
     const startPos = useRef<Vec2>([0, 0]);
     const baseRef = useRef<HTMLDivElement>(null);
     const knobRef = useRef<HTMLDivElement>(null);
+
+    // Hidden mid-drag (back to the lobby): let go, so the next life does not
+    // start steering from a stale direction.
+    useEffect(() => () => {
+        joystickDirection.value = [0, 0];
+    }, []);
 
     function onPointerDown(e: PointerEvent) {
         if (pointerId.current !== -1) return;

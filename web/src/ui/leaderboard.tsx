@@ -6,7 +6,7 @@ function hex(color: number): string {
     return `#${color.toString(16).padStart(6, "0")}`;
 }
 
-/** Top players by field share, with the human's own row always last. */
+/** Top players by field share, with the human's own row last while playing. */
 export function Leaderboard() {
     const rows = leaderboard.value;
     if (rows.length === 0) return null;
@@ -21,7 +21,7 @@ export function Leaderboard() {
                 >
                     <span className={styles.rank}>{row.rank}</span>
                     <span className={styles.share}>{formatShare(row.share)}</span>
-                    <span className={styles.name}>{row.isYou ? "You" : `Bot ${row.id}`}</span>
+                    <span className={styles.name}>{row.name}</span>
                 </li>
             ))}
         </ol>

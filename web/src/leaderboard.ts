@@ -1,5 +1,6 @@
 import { signal } from "@preact/signals";
 import { P, PLAYER_HEADER } from "./frame-layout";
+import { botName, displayName } from "./names";
 
 /** One row of the top-right standings. */
 export interface LeaderboardRow {
@@ -9,6 +10,7 @@ export interface LeaderboardRow {
     /** Fraction (0..1) of the field this player holds. */
     share: number;
     color: number;
+    name: string;
     /** The camera-followed player (header index 0). */
     isYou: boolean;
 }
@@ -31,14 +33,19 @@ export function updateLeaderboard(headers: Float32Array, pCount: number) {
     if (now - lastRefresh < REFRESH_MS) return;
     lastRefresh = now;
 
+    // Only players on the field: the dead, and the human in the lobby, hold
+    // nothing and have no place.
     const all: LeaderboardRow[] = [];
     for (let i = 0; i < pCount; i++) {
         const h = i * PLAYER_HEADER;
+        if (headers[h + P.alive] <= 0) continue;
+        const id = headers[h + P.id];
         all.push({
-            id: headers[h + P.id],
+            id,
             rank: 0,
             share: headers[h + P.zoneShare],
             color: headers[h + P.color],
+            name: i === 0 ? displayName() : botName(id),
             isYou: i === 0
         });
     }

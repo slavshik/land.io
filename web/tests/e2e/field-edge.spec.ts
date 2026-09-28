@@ -24,7 +24,7 @@ for (const field of ["", "circle"]) {
             };
         });
         // Pinned to a 150-unit world so 12s of driving presses the wall.
-        await page.goto(`/?bots=0&gridSize=30&cellSize=5${field ? `&field=${field}` : ""}`);
+        await page.goto(`/?play&bots=0&gridSize=30&cellSize=5${field ? `&field=${field}` : ""}`);
         await page.waitForTimeout(1500);
 
         const pos = () => page.evaluate(() => {

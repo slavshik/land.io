@@ -1110,6 +1110,20 @@ impl GameEngine {
         self.set_zone_dirty(idx);
     }
 
+    /// Take the human out of play without a death: no zone, no trail, not
+    /// alive. The lobby parks it here until `respawn`. Autoplay's player is a
+    /// bot and is left alone.
+    pub fn leave(&mut self) {
+        let Some(&entity) = self.player_entities.first() else {
+            return;
+        };
+        if self.world.get::<&HumanPlayer>(entity).is_err() {
+            return;
+        }
+        self.kill_entity(entity, 0);
+        self.update_render_buffer();
+    }
+
     /// Respawn the human player (first entity).
     pub fn respawn(&mut self) {
         if self.player_entities.is_empty() {
@@ -1764,6 +1778,38 @@ mod dead_human_tests {
         assert!(zone.points.is_empty(), "a dead human must not regain a zone");
         let t = engine.world.get::<&Transform>(human).unwrap();
         assert_eq!((t.x, t.y), human_pos, "a dead human must not move");
+    }
+
+    /// The lobby parks the human with `leave` while the bots play on, and
+    /// Play brings it in with `respawn`.
+    #[test]
+    fn leave_parks_the_human_until_respawn() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.add_bot();
+        engine.leave();
+
+        let human = engine.player_entities[0];
+        assert!(!engine.world.get::<&PlayerState>(human).unwrap().alive);
+        assert!(engine.world.get::<&Zone>(human).unwrap().points.is_empty());
+        assert_eq!(engine.render_buf.players[3], 0.0, "render buffer must say dead");
+        for _ in 0..60 {
+            engine.tick(0.016);
+        }
+        assert!(!engine.world.get::<&PlayerState>(human).unwrap().alive);
+
+        engine.respawn();
+        assert!(engine.world.get::<&PlayerState>(human).unwrap().alive);
+        assert!(engine.world.get::<&Zone>(human).unwrap().points.len() >= 3);
+    }
+
+    /// Autoplay's main player is a bot; `leave` must not strand it.
+    #[test]
+    fn leave_ignores_autoplay() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.enable_autoplay();
+        engine.leave();
+        let human = engine.player_entities[0];
+        assert!(engine.world.get::<&PlayerState>(human).unwrap().alive);
     }
 }
 

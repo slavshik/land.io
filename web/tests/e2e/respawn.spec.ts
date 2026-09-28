@@ -28,7 +28,7 @@ test("bots keep moving while the human is dead", async ({ page }) => {
         };
     });
 
-    await page.goto("/?bots=10&gridSize=30");
+    await page.goto("/?play&bots=10&gridSize=30");
     await page.waitForTimeout(2500);
 
     const spin = ["KeyW", "KeyD", "KeyS", "KeyA"];

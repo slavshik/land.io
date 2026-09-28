@@ -52,4 +52,7 @@
     margin-left: auto;
     padding-left: 6px;
     font-weight: 600;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }

@@ -4,14 +4,17 @@ import {CapturePopups} from "./capture-popups";
 import {Leaderboard} from "./leaderboard";
 import {BugReportButton} from "./bug-report-button";
 import {UrlParamsHelp} from "./url-params-help";
+import {Lobby} from "./lobby";
+import {lobbyPhase} from "../lobby";
 
 export function App({ autoplay = false }: { autoplay?: boolean }) {
     return (
         <>
-            {!autoplay && <Joystick />}
+            {!autoplay && lobbyPhase.value === "playing" && <Joystick />}
             <DeathSkulls />
             <CapturePopups />
             <Leaderboard />
+            <Lobby />
             <BugReportButton />
             <UrlParamsHelp />
         </>

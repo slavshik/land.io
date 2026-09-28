@@ -6,6 +6,8 @@ Date: 2026-09-22
 
 Accepted
 
+Amended by [61. Start in a lobby over a running bot game](0061-start-in-a-lobby-over-a-running-bot-game.md)
+
 Resolves an issue left open by [42. A zone is re-offered on a rotation, because `zone_dirty` is an edge and a lost update was permanent](0042-a-zone-is-re-offered-on-a-rotation-because-zone-dirty-is-an-edge-and-a-lost-update-was-permanent.md)
 
 ## Context

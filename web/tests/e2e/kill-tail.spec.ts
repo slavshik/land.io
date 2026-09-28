@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
 test("the kill tail stays visible over the player's own territory", async ({ page }) => {
     // The human stands still at spawn, in the middle of its own zone: the
     // tail lies entirely over opaque territory.
-    await page.goto("/?bots=0&preserveBuffer");
+    await page.goto("/?play&bots=0&preserveBuffer");
     await expect
         .poll(() => page.evaluate(countGreenPixels), { timeout: 10_000 })
         .toBeGreaterThan(200);

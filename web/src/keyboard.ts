@@ -1,3 +1,5 @@
+import { isTyping } from "./typing";
+
 interface KeyboardActions {
     toggleMinimap: () => void;
     requestSnapshot: () => void;
@@ -10,7 +12,7 @@ interface KeyboardActions {
  */
 export function bindKeyboard(actions: KeyboardActions) {
     window.addEventListener("keydown", e => {
-        if (e.repeat) return;
+        if (e.repeat || isTyping(e)) return;
 
         switch (e.key.toLowerCase()) {
             case "m":
@@ -32,7 +34,7 @@ export function bindKeyboard(actions: KeyboardActions) {
  */
 export function bindDevKeyboard(actions: { toggleRays: () => void }) {
     window.addEventListener("keydown", e => {
-        if (e.repeat) return;
+        if (e.repeat || isTyping(e)) return;
         if (e.key.toLowerCase() === "r") {
             actions.toggleRays();
         }

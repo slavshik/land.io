@@ -79,7 +79,7 @@ test("autoplay leaves respawn scheduling to the engine", async ({ page }) => {
 });
 
 test("without autoplay the main player waits for manual input", async ({ page }) => {
-    await page.goto("/?bots=0");
+    await page.goto("/?play&bots=0");
     await expect.poll(() => page.evaluate(() => window.autoplayProbe.headers.length)).toBeGreaterThan(0);
     await expect(page.getByTestId("joystick")).toHaveCount(1);
     await page.waitForTimeout(300);

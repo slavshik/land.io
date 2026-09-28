@@ -20,7 +20,7 @@ test("simulation keeps pace with real time under load", async ({ page }) => {
         if (t.includes("simRatio")) perfLines.push(t);
     });
 
-    await page.goto("/?bots=30");
+    await page.goto("/?play&bots=30");
     await page.waitForTimeout(3000);
 
     // Short by default so it can live in CI; raise locally when hunting a stall.

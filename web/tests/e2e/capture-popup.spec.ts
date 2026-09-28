@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
  */
 test("a capture shows the share popup", async ({ page }) => {
     test.setTimeout(30_000);
-    await page.goto("/?bots=0&gridSize=30");
+    await page.goto("/?play&bots=0&gridSize=30");
     await page.waitForTimeout(1500);
 
     // Out of the spawn circle, round, and back in. The popup lives ~1.2s, so

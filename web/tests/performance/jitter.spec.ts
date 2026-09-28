@@ -45,7 +45,7 @@ async function driveBot(page: Page, durationMs: number, seed = 42) {
 test("frame pacing under load", async ({ page }) => {
     test.setTimeout(5 * 60 * 1000);
 
-    await page.goto(process.env.JITTER_URL ?? "/?bots=25");
+    await page.goto(process.env.JITTER_URL ?? "/?play&bots=25");
     await page.waitForTimeout(4000);
 
     // Discard startup (shader compile, mesh allocation) before measuring.
