@@ -6,6 +6,8 @@ Date: 2026-09-26
 
 Accepted
 
+Amended by [58. Drive bot loops through two waypoints](0058-drive-bot-loops-through-two-waypoints.md)
+
 Amended by [52. Restore territory-bound bot hunting](0052-restore-territory-bound-bot-hunting.md).
 
 Amends [35. Bots close loops by turning at a constant rate](0035-bots-close-loops-by-turning-at-a-constant-rate-not-by-following-a-waypoints.md)

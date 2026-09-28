@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Two-waypoint bot loops
+
+- [x] Replaced the bot loop curl with two waypoints ([ADR 58](adr/0058-drive-bot-loops-through-two-waypoints.md)); passed 289 Rust tests, native/WASM Clippy, WASM/production/debug web builds, 31 Chromium regressions, the 510-second bot quality probe, and a debug-overlay screenshot check.
+
 ## 2026-09-28 — Bot waypoint debug cubes
 
 - [x] Added the debug-only `?waypoints` overlay ([ADR 57](adr/0057-show-bot-waypoints-as-debug-cubes.md)); passed 288 Rust tests, native/WASM Clippy, WASM/production/debug web builds, 31 Chromium regressions, and a debug-build screenshot check.

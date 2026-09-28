@@ -6,6 +6,8 @@ Date: 2026-09-14
 
 Accepted
 
+Amended by [58. Drive bot loops through two waypoints](0058-drive-bot-loops-through-two-waypoints.md)
+
 Amended by [38. Each bot gets a `boldness` trait, because one set of constants makes one bot](0038-each-bot-gets-a-boldness-trait-because-one-set-of-constants-makes-one-bot.md)
 
 Amended by [51. Vary bot departures and enclosure curves](0051-vary-bot-departures-and-enclosure-curves.md)

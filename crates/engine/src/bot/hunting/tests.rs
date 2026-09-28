@@ -212,7 +212,6 @@ fn hunts_preserve_escape_enclosure_and_wall_priority() {
     departed.start(10.0, 0.0);
     steer(&mut ai.hunt, &engine, hunter, 0.0);
     ai.steer_outside(
-        0.017,
         12.0,
         0.0,
         0.0,
@@ -227,7 +226,6 @@ fn hunts_preserve_escape_enclosure_and_wall_priority() {
     ai.hunt.cooldown = 0.0;
     steer(&mut ai.hunt, &engine, hunter, 0.0);
     let heading = ai.steer_outside(
-        0.017,
         12.0,
         0.0,
         0.0,

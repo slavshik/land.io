@@ -6,6 +6,8 @@ Date: 2026-09-28
 
 Accepted
 
+Amended by [58. Drive bot loops through two waypoints](0058-drive-bot-loops-through-two-waypoints.md)
+
 ## Context
 
 Bots steer by angle and keep no explicit path, which makes the loop and

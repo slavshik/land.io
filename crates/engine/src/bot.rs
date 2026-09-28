@@ -1,7 +1,8 @@
-//! Seeded bot steering: choose a departure, drive out, then curl home with a
-//! different reach and curvature each excursion. Nearby ray hits can interrupt
-//! expansion; escaping a clipped trail and wall avoidance take priority.
-//! Every steering choice made outside home avoids the bot's own trail.
+//! Seeded bot steering: choose a departure, then drive a two-waypoint loop —
+//! out to a turn point, across to a second one, and back home — with a
+//! different reach, width and corner each excursion. Nearby ray hits can
+//! interrupt expansion; escaping a clipped trail and wall avoidance take
+//! priority. Every steering choice made outside home avoids the bot's own trail.
 
 pub(crate) mod hunting;
 
@@ -13,25 +14,20 @@ use std::f32::consts::{PI, TAU};
 
 const ENCLOSE_AFTER_TIMID: f32 = 4.0;
 const ENCLOSE_AFTER_BOLD: f32 = 9.0;
-const TURN_RATE_TIMID: f32 = 3.2;
-const TURN_RATE_BOLD: f32 = 2.0;
 const EXCURSION_JITTER: f32 = 0.4;
-/// How far ahead the loop curve is checked against the bot's own trail.
+/// A waypoint counts as reached within this distance, or once passed.
+const WAYPOINT_ARRIVE: f32 = 1.0;
+/// How far ahead the steered heading is checked against the bot's own trail.
 const TRAIL_LOOKAHEAD: f32 = 3.0;
 /// Nearest home points tried when choosing a trail-clear route back.
 const HOME_CANDIDATES: usize = 8;
 const PREDICT_STEP: f32 = 0.05;
 const PREDICT_STEPS: usize = 40;
 
-/// A bounded, smoothly changing curve, sampled once per excursion. Keeping
-/// both rates positive preserves a single turn direction and compact loops.
+/// Per-excursion ranges, sampled once on leaving home.
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(default)]
 struct LoopShape {
-    start_rate: f32,
-    end_rate: f32,
-    sweep: f32,
-    curling: bool,
     home_ray: f32,
     wall_margin: f32,
 }
@@ -39,10 +35,6 @@ struct LoopShape {
 impl Default for LoopShape {
     fn default() -> Self {
         Self {
-            start_rate: 2.6,
-            end_rate: 2.6,
-            sweep: 0.0,
-            curling: false,
             home_ray: 14.0,
             wall_margin: 0.15,
         }
@@ -56,7 +48,7 @@ pub struct BotAI {
     pub respawn_timer: f32,
 
     /// 0 = timid, 1 = bold. Fixed per bot, drawn from its seed. Sets how far it
-    /// ventures before turning back. Curvature also has independent variation.
+    /// ventures before turning. Loop width and corners also vary independently.
     #[serde(default)]
     pub boldness: f32,
 
@@ -69,29 +61,29 @@ pub struct BotAI {
     /// the bot's own trail. Head home by a trail-clear route instead.
     #[serde(default)]
     returning: bool,
-    /// Debug waypoints: where the loop is planned to start curling, and the
-    /// point currently steered at (home, a hunt, or an escape). Each clears
-    /// once reached or abandoned. Read only by `GameEngine::bot_waypoints`.
-    #[serde(default)]
-    turn_point: Option<[f32; 2]>,
+    /// The point steered at when not following the loop's waypoints: home,
+    /// a hunt, or an escape. Debug only; read by `GameEngine::bot_waypoints`.
     #[serde(default)]
     target_point: Option<[f32; 2]>,
 
     // -- Enclosure --
-    /// Which way this loop curls: +1 or -1. Random when home is behind us,
-    /// otherwise biased by geometry toward the nearby side of home.
+    /// Which way this loop turns at its first waypoint: +1 or -1. Random when
+    /// home is behind us, otherwise toward the nearby side of home.
     #[serde(default)]
     pub loop_turn: f32,
-    /// Heading advanced by the excursion curve, independent of steering lag.
-    #[serde(default)]
-    pub loop_angle: f32,
-    /// Has `loop_turn`/`loop_angle` been set for the current excursion?
+    /// Has the current excursion's plan been sampled?
     #[serde(default)]
     pub loop_armed: bool,
+    /// The excursion's two waypoints: straight out, then across.
+    #[serde(default)]
+    legs: [[f32; 2]; 2],
+    /// Index of the waypoint being driven to; 2 once both are reached.
+    #[serde(default)]
+    leg: u8,
     /// Counts excursions, so each one can jitter its reach differently.
     #[serde(default)]
     pub loop_seq: u32,
-    /// This excursion's distance from departure before curling home.
+    /// This excursion's distance from departure to its first waypoint.
     #[serde(default)]
     pub enclose_at: f32,
     #[serde(default)]
@@ -115,11 +107,11 @@ impl BotAI {
             escaping: false,
             hunt: hunting::Hunting::default(),
             returning: false,
-            turn_point: None,
             target_point: None,
             loop_turn: 1.0,
-            loop_angle: 0.0,
             loop_armed: false,
+            legs: [[0.0; 2]; 2],
+            leg: 0,
             loop_seq: 0,
             enclose_at: lerp(ENCLOSE_AFTER_TIMID, ENCLOSE_AFTER_BOLD, boldness),
             shape: LoopShape::default(),
@@ -144,27 +136,38 @@ impl BotAI {
     pub fn reset_navigation(&mut self) {
         self.escaping = false;
         self.returning = false;
-        self.turn_point = None;
         self.target_point = None;
         self.hunt.cancel();
         self.loop_armed = false;
         self.inside_heading = None;
     }
 
-    /// A hunt steered this tick. Keep the loop heading in sync with the
-    /// actual one; an attack made outside home ends the excursion's loop.
-    pub fn note_hunt(&mut self, angle: f32, outside_zone: bool) {
-        self.loop_angle = angle;
+    /// A hunt steered this tick. An attack made outside home ends the
+    /// excursion's loop; the bot then returns home once it is over.
+    pub fn note_hunt(&mut self, outside_zone: bool) {
         self.returning |= outside_zone;
         self.target_point = self.hunt.point();
-        if outside_zone {
-            self.turn_point = None;
-        }
     }
 
-    /// Debug waypoints: `[planned turn, current target]`.
-    pub fn waypoints(&self) -> [Option<[f32; 2]>; 2] {
-        [self.turn_point, self.target_point]
+    /// Loop waypoints still ahead of the bot, in order.
+    fn pending_legs(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
+        let live = self.loop_armed && !self.returning && !self.escaping;
+        self.legs
+            .iter()
+            .skip(usize::from(self.leg))
+            .copied()
+            .filter(move |_| live)
+    }
+
+    /// Debug waypoints: `[first leg, second leg, current target]`, each
+    /// `None` once reached or abandoned.
+    pub fn waypoints(&self) -> [Option<[f32; 2]>; 3] {
+        let mut legs = self.pending_legs();
+        let (a, b) = (legs.next(), legs.next());
+        match b {
+            Some(_) => [a, b, self.target_point],
+            None => [None, a, self.target_point],
+        }
     }
 
     pub fn respawn_delay(&self) -> f32 {
@@ -178,7 +181,7 @@ impl BotAI {
     }
 
     // -----------------------------------------------------------------------
-    // Enclosure: drive out, then curl back into your own territory
+    // Enclosure: drive out, across, then back into your own territory
     // -----------------------------------------------------------------------
 
     /// Steering for a bot that is outside its own zone. Returns a heading.
@@ -193,15 +196,14 @@ impl BotAI {
     ///    and take the capture rather than keep drawing.
     /// 3. **Returning** — after a hunt, or when the loop would cross its own
     ///    trail, head for the nearest home point reachable without crossing it.
-    /// 4. **Otherwise** — straight until reaching the sampled departure distance,
-    ///    then a smoothly varying turn toward home until the arc closes.
+    /// 4. **Otherwise** — drive to the first waypoint straight ahead, turn
+    ///    toward home's side to the second, then return as in case 3.
     // Eleven arguments is a real smell — the bot's view of the world wants to
     // be one context struct. That is a change to the bot's interface, left for
     // its own piece of work rather than folded into the warning cleanup.
     #[allow(clippy::too_many_arguments)]
     pub fn steer_outside(
         &mut self,
-        dt: f32,
         x: f32,
         y: f32,
         angle: f32,
@@ -224,55 +226,38 @@ impl BotAI {
                 (zone_cx, zone_cy)
             };
             self.loop_armed = false;
-            self.turn_point = None;
             self.target_point = Some([target.0, target.1]);
             return (target.1 - y).atan2(target.0 - x);
         }
         self.escaping = false;
 
-        let extent = match trail.points.first().copied() {
-            Some((sx, sy)) => ((x - sx).powi(2) + (y - sy).powi(2)).sqrt(),
-            None => 0.0,
-        };
-
         // Sample a new plan once on leaving home. Independent draws allow
-        // long narrow loops, short broad loops, and asymmetric curves.
+        // long narrow loops, short broad loops, and slanted corners.
         if !self.loop_armed {
-            self.loop_armed = true;
-            self.inside_heading = None;
-            self.loop_seq = self.loop_seq.wrapping_add(1);
-            let jitter = 1.0 + (self.sample(self.loop_seq, 1) * 2.0 - 1.0) * EXCURSION_JITTER;
-            self.enclose_at = lerp(ENCLOSE_AFTER_TIMID, ENCLOSE_AFTER_BOLD, self.boldness) * jitter;
-            let tightness = 0.5 * self.boldness + 0.5 * self.sample(0, 2);
-            let rate = lerp(TURN_RATE_TIMID, TURN_RATE_BOLD, tightness);
-            self.shape = LoopShape {
-                start_rate: rate * lerp(0.75, 1.25, self.sample(self.loop_seq, 3)),
-                end_rate: rate * lerp(0.7, 1.35, self.sample(self.loop_seq, 4)),
-                sweep: 0.0,
-                curling: false,
-                home_ray: lerp(10.0, 18.0, self.sample(self.loop_seq, 5)),
-                wall_margin: lerp(0.12, 0.18, self.sample(self.loop_seq, 6)),
-            };
-            self.loop_angle = angle;
-            let to_home = (zone_cy - y).atan2(zone_cx - x);
-            let side = (to_home - angle).sin();
-            // Either turn is reasonable when heading directly away from home.
-            // Do not let tiny floating-point differences choose every loop's side.
-            self.loop_turn = if side.abs() < 0.35 {
-                if self.sample(self.loop_seq, 7) < 0.5 {
-                    -1.0
-                } else {
-                    1.0
-                }
-            } else {
-                side.signum()
-            };
-            let reach = (self.enclose_at - extent).max(0.0);
-            self.turn_point = Some([x + angle.cos() * reach, y + angle.sin() * reach]);
+            self.plan_loop(x, y, angle, zone_cx, zone_cy, field);
         }
 
-        // 2. Own zone straight ahead — go bank the capture.
-        if zone_points.len() >= 3 {
+        // Advance past reached waypoints. Passing one counts, so steering
+        // lag at a corner never makes the bot circle back for it.
+        let mut from = trail.points.first().map_or([x, y], |p| [p.0, p.1]);
+        if self.leg == 1 {
+            from = self.legs[0];
+        }
+        while let Some(&wp) = self.legs.get(usize::from(self.leg)) {
+            let to = [wp[0] - x, wp[1] - y];
+            let leg = [wp[0] - from[0], wp[1] - from[1]];
+            if to[0].hypot(to[1]) > WAYPOINT_ARRIVE && to[0] * leg[0] + to[1] * leg[1] > 0.0 {
+                break;
+            }
+            from = wp;
+            self.leg += 1;
+        }
+        if usize::from(self.leg) >= self.legs.len() {
+            self.returning = true;
+        }
+
+        // 2. Own zone straight ahead once the loop has turned — bank it.
+        if self.leg >= 1 && zone_points.len() >= 3 {
             let end = [
                 x + angle.cos() * self.shape.home_ray,
                 y + angle.sin() * self.shape.home_ray,
@@ -286,39 +271,28 @@ impl BotAI {
             }
         }
 
-        // 3. Loop abandoned — take the nearest clear way home.
+        // 3. Loop done or abandoned — take the nearest clear way home.
         if self.returning {
-            self.turn_point = None;
             if let Some((heading, point)) = home_heading(trail, [x, y], angle, zone_points) {
                 self.target_point = Some(point);
                 return heading;
             }
         }
 
-        // Once curling starts, keep closing even when distance from the
-        // departure falls below the threshold again.
-        let heading = if !self.shape.curling && extent < self.enclose_at {
-            self.loop_angle = angle;
-            self.avoid_walls(x, y, angle, field)
-        } else {
-            self.shape.curling = true;
-            self.turn_point = None;
-            let progress = (self.shape.sweep / PI).clamp(0.0, 1.0);
-            let smooth = progress * progress * (3.0 - 2.0 * progress);
-            let turn = lerp(self.shape.start_rate, self.shape.end_rate, smooth) * dt;
-            self.shape.sweep += turn;
-            self.loop_angle += self.loop_turn * turn;
-            self.avoid_walls(x, y, self.loop_angle, field)
+        // 4. Drive to the current waypoint.
+        let heading = match self.legs.get(usize::from(self.leg)) {
+            Some(wp) => (wp[1] - y).atan2(wp[0] - x),
+            None => angle,
         };
+        let heading = self.avoid_walls(x, y, heading, field);
 
-        // 4. The loop or a wall turn would cut our own trail — go home instead.
+        // The leg or a wall turn would cut our own trail — go home instead.
         let ahead = [
             x + heading.cos() * TRAIL_LOOKAHEAD,
             y + heading.sin() * TRAIL_LOOKAHEAD,
         ];
         if !route_clear(trail, [x, y], angle, ahead) {
             self.returning = true;
-            self.turn_point = None;
             if let Some((home, point)) = home_heading(trail, [x, y], angle, zone_points) {
                 self.target_point = Some(point);
                 return home;
@@ -327,13 +301,60 @@ impl BotAI {
         heading
     }
 
+    /// Sample this excursion: reach straight ahead to the first waypoint, then
+    /// a corner of 70–110° toward home's side and a leg across to the second.
+    /// Waypoints are pulled in from walls, and the turn flips if its side has
+    /// no room.
+    fn plan_loop(&mut self, x: f32, y: f32, angle: f32, zone_cx: f32, zone_cy: f32, field: &Field) {
+        self.loop_armed = true;
+        self.inside_heading = None;
+        self.leg = 0;
+        self.loop_seq = self.loop_seq.wrapping_add(1);
+        let jitter = 1.0 + (self.sample(self.loop_seq, 1) * 2.0 - 1.0) * EXCURSION_JITTER;
+        self.enclose_at = lerp(ENCLOSE_AFTER_TIMID, ENCLOSE_AFTER_BOLD, self.boldness) * jitter;
+        self.shape = LoopShape {
+            home_ray: lerp(10.0, 18.0, self.sample(self.loop_seq, 5)),
+            wall_margin: lerp(0.12, 0.18, self.sample(self.loop_seq, 6)),
+        };
+        let to_home = (zone_cy - y).atan2(zone_cx - x);
+        let side = (to_home - angle).sin();
+        // Either turn is reasonable when heading directly away from home.
+        // Do not let tiny floating-point differences choose every loop's side.
+        self.loop_turn = if side.abs() < 0.35 {
+            if self.sample(self.loop_seq, 7) < 0.5 {
+                -1.0
+            } else {
+                1.0
+            }
+        } else {
+            side.signum()
+        };
+
+        let margin = field.inradius() * self.shape.wall_margin;
+        let a = fit_leg(field, margin, [x, y], angle, self.enclose_at);
+        let breadth = 0.5 * self.boldness + 0.5 * self.sample(0, 2);
+        let width = self.enclose_at * lerp(0.5, 1.2, 0.5 * breadth + 0.5 * self.sample(self.loop_seq, 3));
+        let corner = lerp(1.22, 1.92, self.sample(self.loop_seq, 4));
+        let turn = self.loop_turn;
+        let across = |turn: f32| fit_leg(field, margin, a, angle + turn * corner, width);
+        let (b, flip) = (across(turn), across(-turn));
+        let len = |p: [f32; 2]| (p[0] - a[0]).hypot(p[1] - a[1]);
+        // Prefer home's side; flip only when a wall leaves it much less room.
+        let b = if len(b) < 0.5 * width && len(flip) > len(b) {
+            self.loop_turn = -turn;
+            flip
+        } else {
+            b
+        };
+        self.legs = [a, b];
+    }
+
     /// Choose a new exit heading once after capturing. Hold it while crossing
     /// home so the bot travels purposefully instead of wobbling every tick.
     pub fn steer_inside(&mut self, x: f32, y: f32, angle: f32, field: &Field) -> f32 {
         self.loop_armed = false;
         self.escaping = false;
         self.returning = false;
-        self.turn_point = None;
         self.target_point = None;
         let heading = match self.inside_heading {
             Some(heading) => heading,
@@ -386,6 +407,21 @@ pub fn zone_centroid(points: &[[f32; 2]]) -> (f32, f32) {
     }
     let n = points.len() as f32;
     (cx / n, cy / n)
+}
+
+/// The point `length` from `from` along `angle`, shortened until it lies at
+/// least `margin` inside the field. Collapses to `from` when there is no room.
+fn fit_leg(field: &Field, margin: f32, from: [f32; 2], angle: f32, length: f32) -> [f32; 2] {
+    let (sin, cos) = angle.sin_cos();
+    let mut length = length;
+    for _ in 0..6 {
+        let p = [from[0] + cos * length, from[1] + sin * length];
+        if field.contains(p[0], p[1], margin) {
+            return p;
+        }
+        length *= 0.6;
+    }
+    from
 }
 
 /// Replay the engine's smoothed turn from `angle` toward `target` and report

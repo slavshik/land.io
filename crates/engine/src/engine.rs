@@ -304,7 +304,7 @@ impl GameEngine {
     }
 
     /// Debug: every live bot's waypoints as flat `[id, kind, x, y]` quads,
-    /// kind 0 = planned turn, 1 = current target. Not on the per-frame path.
+    /// kind 0 = pending loop waypoint, 1 = current target. Not on the per-frame path.
     pub fn bot_waypoints(&self, out: &mut Vec<f32>) {
         out.clear();
         for &entity in &self.player_entities {
@@ -317,9 +317,10 @@ impl GameEngine {
             if !state.alive {
                 continue;
             }
-            for (kind, point) in ai.waypoints().into_iter().enumerate() {
+            for (i, point) in ai.waypoints().into_iter().enumerate() {
                 if let Some([x, y]) = point {
-                    out.extend_from_slice(&[f32::from(state.id), kind as f32, x, y]);
+                    let kind = if i < 2 { 0.0 } else { 1.0 };
+                    out.extend_from_slice(&[f32::from(state.id), kind, x, y]);
                 }
             }
         }
@@ -398,11 +399,10 @@ impl GameEngine {
             };
             let target_angle = if let Some(heading) = hunt_angle {
                 // The attack invalidates the loop plan; return home once it ends.
-                ai.note_hunt(angle, outside_zone);
+                ai.note_hunt(outside_zone);
                 heading
             } else if outside_zone {
                 ai.steer_outside(
-                    dt,
                     x,
                     y,
                     angle,

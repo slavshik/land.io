@@ -11,7 +11,7 @@ export interface GameParams {
     weave?: boolean;
     /** Debug: mark every grid cell the grid says is owned. Shows grid/polygon divergence. */
     cells?: boolean;
-    /** Debug: draw each bot's planned turn point and steering target as cubes. */
+    /** Debug: draw each bot's loop waypoints and steering target as cubes. */
     waypoints?: boolean;
     /** Field shape. Absent = the square world; "circle" = a disc filling it. */
     field?: "circle";
@@ -75,7 +75,7 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
                   usage: "waypoints",
                   key: "waypoints",
                   description:
-                      "Debug: show each bot's planned turn point (faint cube) and steering target (stronger cube); each vanishes once reached."
+                      "Debug: show each bot's two loop waypoints (faint cubes) and its home or hunt target (stronger cube); each vanishes once reached."
               }
           ]
         : [])

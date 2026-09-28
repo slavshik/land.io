@@ -3,13 +3,13 @@ import { playerColor } from "../../colors";
 
 /**
  * Debug overlay (`?waypoints`): one transparent cell-sized cube per bot
- * waypoint — its planned turn point, and the point it is steering at
- * (home, a hunt, or an escape). The engine clears each once reached, so a
- * cube vanishes on the frame the bot gets there.
+ * waypoint — the loop's two waypoints still ahead, and the point it is
+ * steering at otherwise (home, a hunt, or an escape). The engine clears each
+ * once reached, so a cube vanishes on the frame the bot gets there.
  */
 
 const MAX_PER_KIND = 128;
-// Turn points are fainter than targets, so the two read apart.
+// Loop waypoints are fainter than targets, so the two read apart.
 const OPACITY = [0.2, 0.4];
 
 let meshes: THREE.InstancedMesh[] = [];
