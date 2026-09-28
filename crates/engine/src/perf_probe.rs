@@ -80,10 +80,9 @@ fn tick_probe() {
             .and_then(|&e| engine.world.get::<&PlayerState>(e).ok().map(|s| s.alive))
             .unwrap_or(false);
         if !human_alive {
-            // Timed separately: respawn runs Grid::spawn_position, which scans
-            // candidate cells and rejects any without a clear 13x13 area. As the
-            // map fills up more candidates fail, and past a point it falls
-            // through to a second full scan. Neither probe was measuring it.
+            // Timed separately: respawn runs Grid::spawn_position_where, one
+            // distance transform over the grid plus a scan. Neither probe was
+            // measuring it.
             let r = Instant::now();
             engine.respawn();
             respawn_us.push(r.elapsed().as_micros());

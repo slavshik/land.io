@@ -588,12 +588,9 @@ fn spawn_position_returns_the_origin_for_a_zero_sized_grid() {
 }
 
 #[test]
-fn spawn_position_abandons_separation_once_the_map_is_crowded() {
-    // HAZARD, asserted as observed behaviour. When no cell has a clear
-    // exclusion square, the fallback takes ANY unowned, untrailed cell — with
-    // no distance check at all. On a busy map this is how two zones end up
-    // overlapping, and zone.rs resolves that silently, last-writer-wins.
-    // See Leads in docs/TEST-LEDGER.md.
+fn spawn_position_takes_the_last_free_cell_once_the_map_is_crowded() {
+    // When no cell has a clear exclusion square, the fallback takes the most
+    // open free cell. With one free cell left, that is the one, hemmed in.
     let mut g = prod_grid();
     for row in 0..g.size {
         for col in 0..g.size {
@@ -761,4 +758,44 @@ fn get_cells_line_emits_only_cells_inside_the_grid() {
         assert!(col < 10 && row < 10, "cell ({col},{row}) is off the grid");
     }
     assert_eq!(cells.last(), Some(&(2, 0)));
+}
+
+#[test]
+fn spawn_position_where_prefers_the_most_open_cell_when_crowded() {
+    // Two free pockets, neither wide enough for the exclusion square: the
+    // spawn goes to the roomier one, whatever the seed.
+    let mut g = prod_grid();
+    for row in 0..g.size {
+        for col in 0..g.size {
+            g.set(col, row, 1);
+        }
+    }
+    for row in 20..23 {
+        for col in 20..23 {
+            g.set(col, row, 0);
+        }
+    }
+    for row in 60..69 {
+        for col in 60..69 {
+            g.set(col, row, 0);
+        }
+    }
+    for seed in 0..20u32 {
+        let (x, y) = g.spawn_position_where(seed, &[]).expect("free cells exist");
+        assert_eq!(g.world_to_cell(x, y), Some((64, 64)), "seed {seed} missed the roomy pocket's centre");
+    }
+}
+
+#[test]
+fn spawn_position_where_only_uses_allowed_cells() {
+    let g = prod_grid();
+    let n = g.size as usize;
+    // Allow a single cell, well inside the grid.
+    let mut fits = vec![false; n * n];
+    fits[g.idx(40, 55)] = true;
+    for seed in 0..10u32 {
+        let (x, y) = g.spawn_position_where(seed, &fits).expect("one allowed cell");
+        assert_eq!(g.world_to_cell(x, y), Some((40, 55)));
+    }
+    assert_eq!(g.spawn_position_where(3, &vec![false; n * n]), None, "nothing allowed");
 }

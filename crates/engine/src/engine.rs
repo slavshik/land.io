@@ -34,23 +34,35 @@ pub struct PlayerSnapshot {
     pub is_human: bool,
 }
 
-/// Where to put a new player: somewhere the grid says is clear of zones and
-/// trails, with the whole starting circle inside the field.
+/// Where to put a new player: a cell the grid says is clear of zones and
+/// trails, restricted to `fits` (cells whose whole starting circle is inside
+/// the field; see `spawn_fits`). On a crowded map the grid falls back to the
+/// most open allowed cell. The field's centre is used only when no allowed
+/// cell is free at all.
 ///
-/// The grid's own scan already keeps clear of the grid's edge, which is all a
-/// square field needs, so the first candidate is taken there and spawns are
-/// unchanged. A smaller field (a circle inside the square) rejects the corners,
-/// and further seeds are tried; the field's centre is the last resort.
-fn spawn_point(grid: &Grid, field: &Field, seed: u32) -> (f32, f32) {
+/// This used to try 64 grid picks and fall back to the centre whenever none
+/// landed inside the field. On a round field with ~20 bots the only cells
+/// clear enough were in the corners outside the circle, so several bots
+/// spawned on the centre, on top of each other, and killed each other.
+fn spawn_point(grid: &Grid, field: &Field, fits: &[bool], seed: u32) -> (f32, f32) {
+    grid.spawn_position_where(seed, fits).unwrap_or_else(|| {
+        let c = field.centroid();
+        (c[0], c[1])
+    })
+}
+
+/// Per grid cell: is a starting zone centred there wholly inside `field`?
+fn spawn_fits(grid: &Grid, field: &Field) -> Vec<bool> {
     let need = zone::INITIAL_ZONE_RADIUS + EDGE_MARGIN;
-    for k in 0..64u32 {
-        let (x, y) = grid.spawn_position(seed.wrapping_add(k.wrapping_mul(0x9E37_79B9)));
-        if field.contains(x, y, need) {
-            return (x, y);
+    let n = grid.size;
+    let mut fits = Vec::with_capacity((n * n) as usize);
+    for row in 0..n {
+        for col in 0..n {
+            let (x, y) = grid.cell_to_world(col, row);
+            fits.push(field.contains(x, y, need));
         }
     }
-    let c = field.centroid();
-    (c[0], c[1])
+    fits
 }
 
 pub const DEFAULT_GRID_SIZE: u32 = 100;
@@ -91,6 +103,8 @@ pub struct GameEngine {
     zone_resync_cursor: usize,
     /// Reused by `resolve_body_collisions`: (entity, x, y, pushed).
     body_scratch: Vec<(Entity, f32, f32, bool)>,
+    /// Cells a spawn may use, rebuilt when the field changes. See `spawn_fits`.
+    spawn_fits: Vec<bool>,
 }
 
 impl GameEngine {
@@ -98,7 +112,8 @@ impl GameEngine {
         let mut world = World::new();
         let mut grid = Grid::new(grid_size, cell_size);
         let field = Field::square(grid.world_extent() * 0.5);
-        let (sx, sy) = spawn_point(&grid, &field, 0);
+        let fits = spawn_fits(&grid, &field);
+        let (sx, sy) = spawn_point(&grid, &field, &fits, 0);
 
         let player_zone = zone::create_initial_zone(&mut grid, sx, sy, 1);
         let entity = world.spawn((
@@ -126,6 +141,7 @@ impl GameEngine {
             zone_dirty_flags: vec![true],
             zone_resync_cursor: 0,
             body_scratch: Vec::new(),
+            spawn_fits: fits,
         }
     }
 
@@ -175,7 +191,7 @@ impl GameEngine {
         self.spawn_counter += 1;
         let idx = self.player_entities.len();
         let id = (idx + 1) as u8;
-        let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
+        let (sx, sy) = spawn_point(&self.grid, &self.field, &self.spawn_fits, self.spawn_counter);
         let bot_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
 
         let entity = self.world.spawn((
@@ -441,7 +457,7 @@ impl GameEngine {
     /// Respawn a bot with a fresh zone and navigation state.
     fn respawn_bot(&mut self, entity: Entity, idx: usize) {
         self.spawn_counter += 1;
-        let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
+        let (sx, sy) = spawn_point(&self.grid, &self.field, &self.spawn_fits, self.spawn_counter);
         let id = self.world.get::<&PlayerState>(entity).unwrap().id;
 
         {
@@ -1151,7 +1167,7 @@ impl GameEngine {
             return;
         }
         self.spawn_counter += 1;
-        let (sx, sy) = spawn_point(&self.grid, &self.field, self.spawn_counter);
+        let (sx, sy) = spawn_point(&self.grid, &self.field, &self.spawn_fits, self.spawn_counter);
 
         let id = self.world.get::<&PlayerState>(entity).unwrap().id;
 
@@ -1201,6 +1217,7 @@ impl GameEngine {
             return false;
         };
         self.field = field;
+        self.spawn_fits = spawn_fits(&self.grid, &self.field);
 
         // Every zone may now hang over the edge, so everyone starts again.
         for &entity in &self.player_entities {
@@ -2334,3 +2351,41 @@ mod kill_tests {
 
 #[cfg(test)]
 mod autoplay_tests;
+
+#[cfg(test)]
+mod spawn_tests {
+    use super::*;
+
+    fn spawns(engine: &GameEngine) -> Vec<(f32, f32)> {
+        engine
+            .player_entities
+            .iter()
+            .map(|&p| {
+                let t = engine.world.get::<&Transform>(p).unwrap();
+                (t.x, t.y)
+            })
+            .collect()
+    }
+
+    /// Regression: on a round field with ~20+ bots, the old picker ran out of
+    /// clear cells inside the circle and put the rest on the field's centre,
+    /// on top of each other. Up to the URL maximum of 50 bots, every starting
+    /// zone must now be separate and inside the field.
+    #[test]
+    fn many_bots_on_a_round_field_spawn_apart() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        assert!(engine.set_field_circle(64));
+        for _ in 0..50 {
+            engine.add_bot();
+        }
+        let pos = spawns(&engine);
+        let need = zone::INITIAL_ZONE_RADIUS + EDGE_MARGIN;
+        for (i, &(x, y)) in pos.iter().enumerate() {
+            assert!(engine.field.contains(x, y, need), "player {i} spawned with its zone outside the field");
+            for &(u, w) in &pos[i + 1..] {
+                let d = ((x - u).powi(2) + (y - w).powi(2)).sqrt();
+                assert!(d >= 2.0 * zone::INITIAL_ZONE_RADIUS, "two players spawned {d} apart");
+            }
+        }
+    }
+}

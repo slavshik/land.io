@@ -377,6 +377,12 @@ specifically — it is the obvious next ledger.
   actually ships before deciding whether to (a) shrink `clear_radius` progressively instead of
   giving up, or (b) accept the overlap and make `create_initial_zone` refuse rather than
   silently overwrite.
+
+  **Update (2026-09-28): reproduced and fixed** ([ADR 70](adr/0070-spawn-at-the-most-open-cell-inside-the-field.md)).
+  On the round field, 20+ bots exhausted the clear cells inside the circle, and the engine
+  put the rest on the field's centre, on top of each other. `spawn_position_where` now
+  keeps spawns inside the field and falls back to the most open free cell;
+  `many_bots_on_a_round_field_spawn_apart` covers 50 bots.
 - **Duplicate axis-ordering idiom may exist elsewhere.** The `on_segment` bug came from
   hand-rolling a containment test instead of comparing per-axis min/max. When covering
   `grid.rs` and `bot.rs`, grep for similar hand-rolled bounding-box checks

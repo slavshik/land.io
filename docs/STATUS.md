@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Spawn overlap fix
+
+- [x] Stopped bots spawning on top of each other on the round field ([ADR 70](adr/0070-spawn-at-the-most-open-cell-inside-the-field.md)); passed 296 Rust tests, native/WASM Clippy, WASM/web builds, and 39 Chromium regressions.
+
 ## 2026-09-28 — Tiled floor and cut sparks
 
 - [x] Replaced the uncommitted asphalt floor with translucent blue tiles ([ADR 68](adr/0068-render-the-field-as-translucent-blue-tiles.md)) and added sparks while cutting foreign zones ([ADR 69](adr/0069-throw-sparks-while-cutting-through-a-zone.md)); passed the web build, 39 Chromium regressions with five regenerated floor baselines, and screenshot checks. Web lint keeps its five pre-existing errors.

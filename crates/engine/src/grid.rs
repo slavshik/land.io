@@ -76,71 +76,119 @@ impl Grid {
         x >= -half && x <= half && y >= -half && y <= half
     }
 
-    /// Pick a spawn position (center of a random-ish free cell, but deterministic for now).
+    /// Pick a spawn position anywhere on the grid. See `spawn_position_where`.
+    #[cfg(test)]
     pub fn spawn_position(&self, seed: u32) -> (f32, f32) {
-        let total_cells = (self.size * self.size) as usize;
-        if total_cells == 0 {
-            return (0.0, 0.0);
-        }
-
-        // Initial zone covers ~2 cells radius; require a margin from edges and other zones.
-        // Use size/8 (min 6) to keep spawns away from corners on any grid size.
-        let clear_radius: i32 = (self.size as i32 / 8).max(6);
-        let start_idx = (Self::mix_seed(seed) as usize) % total_cells;
-
-        // Deterministic cell-first scan: no world-space guessing.
-        for offset in 0..total_cells {
-            let idx = (start_idx + offset) % total_cells;
-            let col = (idx as u32) % self.size;
-            let row = (idx as u32) / self.size;
-
-            if self.is_spawn_area_free(col, row, clear_radius) {
-                return self.cell_to_world(col, row);
-            }
-        }
-
-        // Fallback: any free non-trail cell, still deterministic.
-        for offset in 0..total_cells {
-            let idx = (start_idx + offset) % total_cells;
-            if self.cells[idx] == 0 && self.trail_cells[idx] == 0 {
-                let col = (idx as u32) % self.size;
-                let row = (idx as u32) / self.size;
-                return self.cell_to_world(col, row);
-            }
-        }
-
-        (0.0, 0.0)
+        self.spawn_position_where(seed, &[]).unwrap_or((0.0, 0.0))
     }
 
-    /// Returns true if all cells in a square radius are free of zone ownership and trail occupancy.
-    /// Also rejects cells too close to the map edge to avoid corner spawns.
-    fn is_spawn_area_free(&self, col: u32, row: u32, cell_radius: i32) -> bool {
-        let cx = col as i32;
-        let cy = row as i32;
-        let size = self.size as i32;
-
-        // Reject cells too close to the edge — the entire radius must fit on the grid.
-        if cx - cell_radius < 0
-            || cx + cell_radius >= size
-            || cy - cell_radius < 0
-            || cy + cell_radius >= size
-        {
-            return false;
+    /// Pick a spawn position: the centre of a free cell, deterministic per
+    /// seed, and only where `fits[idx]` is true (an empty `fits` allows every
+    /// cell; the engine uses it to keep the starting zone inside the field).
+    ///
+    /// First choice is a cell whose whole `clear_radius` square is on the grid
+    /// and free of zones and trails, taking the first one in scan order from a
+    /// seeded start. When the map is too crowded for that, it takes the most
+    /// open free cell instead (largest clearance), again from the seeded
+    /// start, so spawns degrade to "as far apart as possible" rather than to
+    /// one shared point. `None` only when no allowed cell is free at all.
+    ///
+    /// One distance transform over the grid, O(cells), instead of testing a
+    /// square around every candidate.
+    pub fn spawn_position_where(&self, seed: u32, fits: &[bool]) -> Option<(f32, f32)> {
+        let total_cells = (self.size * self.size) as usize;
+        if total_cells == 0 {
+            return None;
         }
+        let allowed = |idx: usize| fits.is_empty() || fits.get(idx).copied().unwrap_or(false);
 
-        for dr in -cell_radius..=cell_radius {
-            for dc in -cell_radius..=cell_radius {
-                let nc = cx + dc;
-                let nr = cy + dr;
+        // Size/8 (min 6) keeps spawns away from corners on any grid size.
+        let clear_radius = (self.size / 8).max(6).min(u32::from(u16::MAX - 2)) as u16;
+        let open = self.openness();
+        let start_idx = (Self::mix_seed(seed) as usize) % total_cells;
+        let scan = |want: u16| {
+            (0..total_cells)
+                .map(|offset| (start_idx + offset) % total_cells)
+                .find(|&idx| open[idx] != u16::MAX && open[idx] >= want && allowed(idx))
+        };
 
-                let i = self.idx(nc as u32, nr as u32);
-                if self.cells[i] != 0 || self.trail_cells[i] != 0 {
-                    return false;
-                }
+        let idx = match scan(clear_radius) {
+            Some(idx) => idx,
+            None => {
+                let best = (0..total_cells)
+                    .filter(|&idx| open[idx] != u16::MAX && allowed(idx))
+                    .map(|idx| open[idx])
+                    .max()?;
+                scan(best)?
+            }
+        };
+        let col = (idx as u32) % self.size;
+        let row = (idx as u32) / self.size;
+        Some(self.cell_to_world(col, row))
+    }
+
+    /// Per cell, the largest `r` such that the `r`-cell square around it is
+    /// on the grid and free of zones and trails; `u16::MAX` marks an occupied
+    /// cell. A two-pass Chebyshev distance transform to the nearest occupied
+    /// cell, capped by the distance to the grid edge.
+    fn openness(&self) -> Vec<u16> {
+        let n = self.size as usize;
+        let mut d = vec![u16::MAX - 1; n * n];
+        for (i, v) in d.iter_mut().enumerate() {
+            if self.cells[i] != 0 || self.trail_cells[i] != 0 {
+                *v = 0;
             }
         }
-
-        true
+        let at = |r: usize, c: usize| r * n + c;
+        for r in 0..n {
+            for c in 0..n {
+                let mut m = d[at(r, c)];
+                if c > 0 {
+                    m = m.min(d[at(r, c - 1)].saturating_add(1));
+                }
+                if r > 0 {
+                    m = m.min(d[at(r - 1, c)].saturating_add(1));
+                    if c > 0 {
+                        m = m.min(d[at(r - 1, c - 1)].saturating_add(1));
+                    }
+                    if c + 1 < n {
+                        m = m.min(d[at(r - 1, c + 1)].saturating_add(1));
+                    }
+                }
+                d[at(r, c)] = m;
+            }
+        }
+        for r in (0..n).rev() {
+            for c in (0..n).rev() {
+                let mut m = d[at(r, c)];
+                if c + 1 < n {
+                    m = m.min(d[at(r, c + 1)].saturating_add(1));
+                }
+                if r + 1 < n {
+                    m = m.min(d[at(r + 1, c)].saturating_add(1));
+                    if c + 1 < n {
+                        m = m.min(d[at(r + 1, c + 1)].saturating_add(1));
+                    }
+                    if c > 0 {
+                        m = m.min(d[at(r + 1, c - 1)].saturating_add(1));
+                    }
+                }
+                d[at(r, c)] = m;
+            }
+        }
+        for r in 0..n {
+            for c in 0..n {
+                let i = at(r, c);
+                if d[i] == 0 {
+                    d[i] = u16::MAX;
+                    continue;
+                }
+                // Free for `d - 1` cells around, and the square must fit.
+                let edge = r.min(c).min(n - 1 - r).min(n - 1 - c) as u16;
+                d[i] = (d[i] - 1).min(edge);
+            }
+        }
+        d
     }
 
     #[inline]
