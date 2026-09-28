@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * Closing a loop on your own zone pops "+gain% → total%" over the human.
+ * Closing a loop on your own zone pops "+gain%" over the human.
  * No bots, so nothing can cut the loop short.
  */
 test("a capture shows the share popup", async ({ page }) => {
@@ -27,7 +27,7 @@ test("a capture shows the share popup", async ({ page }) => {
     }
 
     expect(text, "no popup after closing the loop").not.toBeNull();
-    expect(text).toMatch(/^\+(<)?\d+\.\d%→\d+\.\d%$/);
+    expect(text).toMatch(/^\+(<)?\d+\.\d%$/);
     // One-shot: gone once the animation has run.
     await expect(page.getByTestId("capture-popup")).toHaveCount(0, { timeout: 3000 });
 });

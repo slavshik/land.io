@@ -16,29 +16,14 @@
 
 /* Inner element: CSS animation lifts it above the cube, pops it and fades it */
 .popup {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
     white-space: nowrap;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(10, 12, 24, 0.72);
     color: #fff;
-    font: 700 15px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font: 800 22px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
     font-variant-numeric: tabular-nums;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
     opacity: 0;
     transform: translate(-50%, -120%) scale(0.6);
     animation: capture-popup 1200ms ease-out forwards;
-}
-
-.gain {
-    color: #7dff9a;
-}
-
-.arrow {
-    opacity: 0.6;
-    font-weight: 400;
 }
 
 @keyframes capture-popup {

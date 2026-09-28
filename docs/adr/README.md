@@ -59,3 +59,4 @@
 * [57. Show bot waypoints as debug cubes](0057-show-bot-waypoints-as-debug-cubes.md)
 * [58. Drive bot loops through two waypoints](0058-drive-bot-loops-through-two-waypoints.md)
 * [59. Default to a 100-cell grid of 2-unit cells](0059-default-to-a-100-cell-grid-of-2-unit-cells.md)
+* [60. Show a share leaderboard and a gain-only capture popup](0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)

@@ -1,0 +1,53 @@
+import { signal } from "@preact/signals";
+import { P, PLAYER_HEADER } from "./frame-layout";
+
+/** One row of the top-right standings. */
+export interface LeaderboardRow {
+    id: number;
+    /** 1-based place by field share. */
+    rank: number;
+    /** Fraction (0..1) of the field this player holds. */
+    share: number;
+    color: number;
+    /** The camera-followed player (header index 0). */
+    isYou: boolean;
+}
+
+/** Rows shown above the human's own row. */
+export const LEADERBOARD_TOP = 3;
+
+/**
+ * The leaders, then the human if it is not among them. Preact reads this
+ * signal; it is refreshed at most every `REFRESH_MS`, not every tick.
+ */
+export const leaderboard = signal<LeaderboardRow[]>([]);
+
+const REFRESH_MS = 250;
+let lastRefresh = -Infinity;
+
+/** Rebuild the standings from a frame header, throttled. */
+export function updateLeaderboard(headers: Float32Array, pCount: number) {
+    const now = performance.now();
+    if (now - lastRefresh < REFRESH_MS) return;
+    lastRefresh = now;
+
+    const all: LeaderboardRow[] = [];
+    for (let i = 0; i < pCount; i++) {
+        const h = i * PLAYER_HEADER;
+        all.push({
+            id: headers[h + P.id],
+            rank: 0,
+            share: headers[h + P.zoneShare],
+            color: headers[h + P.color],
+            isYou: i === 0
+        });
+    }
+    // Ties keep header order, so the list does not shuffle between equals.
+    all.sort((a, b) => b.share - a.share);
+    all.forEach((row, i) => (row.rank = i + 1));
+
+    const rows = all.slice(0, LEADERBOARD_TOP);
+    const you = all.find(r => r.isYou);
+    if (you && you.rank > LEADERBOARD_TOP) rows.push(you);
+    leaderboard.value = rows;
+}

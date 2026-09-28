@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Share leaderboard
+
+- [x] Added the top-right share leaderboard and a gain-only capture popup ([ADR 60](adr/0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)); passed the web build, 32 Chromium regressions, and a mobile screenshot check. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — 100×2 default grid
 
 - [x] Changed the default grid to 100 cells of 2 units ([ADR 59](adr/0059-default-to-a-100-cell-grid-of-2-unit-cells.md)); passed 289 Rust tests, native/WASM Clippy, WASM/web builds, 31 Chromium regressions, and the bot quality and perf probes.

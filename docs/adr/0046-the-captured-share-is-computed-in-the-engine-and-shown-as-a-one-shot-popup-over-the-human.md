@@ -6,6 +6,8 @@ Date: 2026-09-22
 
 Accepted
 
+Amended by [60. Show a share leaderboard and a gain-only capture popup](0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)
+
 ## Context
 
 The player wanted to see how much of the map a capture won them: a small popup

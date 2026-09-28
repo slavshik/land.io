@@ -1,6 +1,7 @@
 import type { GameParams } from "./url-params";
 import { P, PLAYER_HEADER } from "./frame-layout";
 import { emitCapture } from "./capture-events";
+import { updateLeaderboard } from "./leaderboard";
 
 export interface FrameState {
     ready: boolean;
@@ -124,14 +125,10 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                     // autoplay. Only its captures get a popup.
                     const gain = msg.headers[h + P.captureShare];
                     if (i === 0 && gain > 0) {
-                        emitCapture(
-                            msg.headers[h + P.x],
-                            msg.headers[h + P.y],
-                            gain,
-                            msg.headers[h + P.zoneShare]
-                        );
+                        emitCapture(msg.headers[h + P.x], msg.headers[h + P.y], gain);
                     }
                 }
+                updateLeaderboard(msg.headers, msg.pCount);
             }
 
             if (msg.gridDirty && msg.gridData) {

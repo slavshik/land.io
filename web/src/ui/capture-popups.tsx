@@ -5,7 +5,7 @@ import styles from "./capture-popups.module.css";
 
 const ANIMATION_DURATION = 1200; // ms, matches the CSS animation
 
-/** "+3.1% → 12.4%" over the spot the human closed its loop, floating up. */
+/** "+3.1%" over the spot the human closed its loop, floating up. */
 function CapturePopup({ event }: { event: CaptureEvent }) {
     const ref = useRef<HTMLDivElement>(null);
 
@@ -35,9 +35,7 @@ function CapturePopup({ event }: { event: CaptureEvent }) {
     return (
         <div ref={ref} className={styles.popupPos}>
             <div className={styles.popup} data-testid="capture-popup">
-                <span className={styles.gain}>+{formatShare(event.gain)}</span>
-                <span className={styles.arrow}>→</span>
-                <span className={styles.total}>{formatShare(event.total)}</span>
+                +{formatShare(event.gain)}
             </div>
         </div>
     );

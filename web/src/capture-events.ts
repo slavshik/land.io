@@ -7,8 +7,6 @@ export interface CaptureEvent {
     worldY: number;
     /** Fraction of the field this capture added, 0..1. */
     gain: number;
-    /** Fraction of the field the human holds after it, 0..1. */
-    total: number;
 }
 
 /** Popups on screen. Preact reads this signal reactively. */
@@ -16,8 +14,8 @@ export const captureEvents = signal<CaptureEvent[]>([]);
 
 let nextId = 0;
 
-export function emitCapture(worldX: number, worldY: number, gain: number, total: number) {
-    const evt: CaptureEvent = { id: nextId++, worldX, worldY, gain, total };
+export function emitCapture(worldX: number, worldY: number, gain: number) {
+    const evt: CaptureEvent = { id: nextId++, worldX, worldY, gain };
     captureEvents.value = [...captureEvents.value, evt];
 }
 

@@ -1,0 +1,55 @@
+/* Sits left of the bug-report button, which owns the top-right corner. */
+.board {
+    position: fixed;
+    top: 12px;
+    right: 64px;
+    z-index: 25;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    pointer-events: none;
+    font: 700 14px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 132px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--row-color);
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    white-space: nowrap;
+}
+
+/* The human's row: set apart from the leaders above it. */
+.you {
+    margin-top: 6px;
+    outline: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+.row:first-child.you {
+    margin-top: 0;
+}
+
+.rank {
+    opacity: 0.85;
+}
+
+.rank::after {
+    content: ".";
+}
+
+.name {
+    margin-left: auto;
+    padding-left: 6px;
+    font-weight: 600;
+}
