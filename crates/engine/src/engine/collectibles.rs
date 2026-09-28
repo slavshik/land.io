@@ -4,7 +4,7 @@
 
 use hecs::Entity;
 
-use crate::collectible::{Body, Kind};
+use crate::collectible::Body;
 use crate::components::*;
 
 use super::GameEngine;
@@ -48,9 +48,9 @@ impl GameEngine {
     }
 
     /// What a living player leaves when it dies: a skull where it fell and,
-    /// when someone killed it, a coin on every grid cell its zone still
-    /// held. A zone a capture swallowed whole is already the capturer's
-    /// ground by now, so that kill leaves the skull alone.
+    /// when someone killed it, coins spilled over the grid cells its zone
+    /// still held. A zone a capture swallowed whole is already the
+    /// capturer's ground by now, so that kill leaves the skull alone.
     pub(super) fn drop_loot(&mut self, entity: Entity) {
         let Ok(state) = self.world.get::<&PlayerState>(entity) else {
             return;
@@ -70,15 +70,12 @@ impl GameEngine {
         if killer == 0 || killer == id {
             return;
         }
-        let n = self.grid.size;
-        for (i, &owner) in self.grid.cells.iter().enumerate() {
-            if owner != id {
-                continue;
-            }
-            let (cx, cy) = self.grid.cell_to_world(i as u32 % n, i as u32 / n);
-            if !self.collectibles.spawn(Kind::Coin, cx, cy) {
-                break;
-            }
-        }
+        let grid = &self.grid;
+        let n = grid.size;
+        let held = grid.cells.iter().enumerate().filter(|&(_, &owner)| owner == id).map(|(i, _)| {
+            let (cx, cy) = grid.cell_to_world(i as u32 % n, i as u32 / n);
+            (i as u32, cx, cy)
+        });
+        self.collectibles.spill_coins(held, grid.cell_size, &self.field);
     }
 }

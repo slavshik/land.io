@@ -74,3 +74,4 @@
 * [72. Organize code by feature on a layered core](0072-organize-code-by-feature-on-a-layered-core.md)
 * [73. Show collectibles as flat icons and drop coins on kills](0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)
 * [74. Give collectibles depth and take them by enclosure](0074-give-collectibles-depth-and-take-them-by-enclosure.md)
+* [75. Spill a third of the coins and fly pickups to the HUD](0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)

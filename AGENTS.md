@@ -186,9 +186,9 @@ diagnostic harnesses, not part of the Chromium regression gate.
   bots (ADR 43).
 - Collectibles are static pickups: each stays where it appeared until taken or
   expired, and never moves, pushes or kills. A death drops a skull; a kill also
-  drops a coin per grid cell the victim held. A player takes one by touch, or
-  every one in the ground a capture encloses. Add new kinds through
-  `collectible::Kind` (ADRs 71, 73, 74).
+  spills coins over about a third of the grid cells the victim held. A player
+  takes one by touch, or every one in the ground a capture encloses. Add new
+  kinds through `collectible::Kind` (ADRs 71, 73–75).
 
 ## Legacy algorithm references
 

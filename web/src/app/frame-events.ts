@@ -1,7 +1,7 @@
 import { COLLECT_EVENT_STRIDE, E, P, PLAYER_HEADER } from "../core/engine/frame-layout";
 import type { FrameMessage } from "../core/engine/worker-bridge";
 import { botName } from "../core/identity/names";
-import { humanCoins, humanSkulls, pendingCollects } from "../features/collectibles";
+import { clearFlights, humanCoins, humanSkulls, launchFlight, pendingCollects } from "../features/collectibles";
 import { emitKill } from "../features/kills";
 import { updateLeaderboard } from "../features/leaderboard";
 import { noteCollected, noteKill, noteShare } from "../features/lobby";
@@ -15,8 +15,9 @@ import { emitCapture } from "../features/zones";
  * this is everything else, wired here so the engine layer knows no feature.
  */
 export function dispatchFrame(msg: FrameMessage) {
-    if (msg.collects) queueCollects(msg.collects);
     const headers = msg.headers;
+    // Header 0 is the camera-followed player, whose pickups fly to the HUD.
+    if (msg.collects) queueCollects(msg.collects, headers ? headers[P.id] : -1);
     if (!headers) return;
     let zoneOff = 0;
     for (let i = 0; i < msg.pCount; i++) {
@@ -44,16 +45,23 @@ export function dispatchFrame(msg: FrameMessage) {
 /**
  * Queue each pickup for its fly-in. Read off every message, not per applied
  * frame: a pickup exists on one tick only, and the ECS may skip a frame.
+ * `humanId`'s own pickups are in flight to the HUD from this moment, the same
+ * moment `trackHuman` raises their tallies, so a counter never shows one early.
  */
-function queueCollects(events: Float32Array) {
+function queueCollects(events: Float32Array, humanId: number) {
     for (let o = 0; o + COLLECT_EVENT_STRIDE <= events.length; o += COLLECT_EVENT_STRIDE) {
+        const player = events[o + E.player];
+        const kind = events[o + E.kind];
+        const toHud = player === humanId;
+        if (toHud) launchFlight(kind);
         pendingCollects.push({
             id: events[o + E.id],
-            player: events[o + E.player],
-            kind: events[o + E.kind],
+            player,
+            kind,
             x: events[o + E.x],
             y: events[o + E.y],
-            value: events[o + E.value]
+            value: events[o + E.value],
+            toHud
         });
     }
 }
@@ -70,6 +78,7 @@ function trackHuman(headers: Float32Array, h: number, kills: Uint8Array | null) 
     noteShare(headers[h + P.zoneShare]);
     const skulls = headers[h + P.skulls];
     const coins = headers[h + P.coins];
+    if (skulls < humanSkulls.peek() || coins < humanCoins.peek()) clearFlights();
     if (skulls !== humanSkulls.peek()) humanSkulls.value = skulls;
     if (coins !== humanCoins.peek()) humanCoins.value = coins;
     noteCollected(skulls, coins);

@@ -10,6 +10,8 @@ Amends [71. Drop collectible 3D skulls on death](0071-drop-collectible-3d-skulls
 
 Amended by [74. Give collectibles depth and take them by enclosure](0074-give-collectibles-depth-and-take-them-by-enclosure.md)
 
+Amended by [75. Spill a third of the coins and fly pickups to the HUD](0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)
+
 ## Context
 
 The player asked for three changes to ADR 71's collectibles:

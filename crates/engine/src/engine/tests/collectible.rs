@@ -56,7 +56,7 @@ fn a_death_drops_one_skull_where_the_player_fell_and_no_coins_unkilled() {
 }
 
 #[test]
-fn a_kill_leaves_a_coin_on_every_cell_the_victims_zone_held() {
+fn a_kill_spills_coins_over_some_of_the_victims_cells() {
     let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
     let (killer, _) = puppet(&mut engine);
     let (victim, idx) = puppet(&mut engine);
@@ -67,10 +67,13 @@ fn a_kill_leaves_a_coin_on_every_cell_the_victims_zone_held() {
     engine.world.get::<&mut PlayerState>(victim).unwrap().dying_killer = state(&engine, killer).id;
     engine.kill_entity(victim, idx);
 
+    let coins = count(&engine, Kind::Coin);
     assert_eq!(count(&engine, Kind::Skull), 1);
-    assert_eq!(count(&engine, Kind::Coin), cells.len());
+    assert!(coins >= 1 && coins * 2 <= cells.len(), "{coins} coins for {} cells", cells.len());
+    let half = DEFAULT_CELL_SIZE * 0.4 + 1e-4;
     for c in engine.collectibles.items.iter().filter(|c| c.kind == Kind::Coin) {
-        assert!(cells.contains(&(c.x, c.y)), "a coin off the victim's ground at {}, {}", c.x, c.y);
+        let on_ground = cells.iter().any(|&(x, y)| (c.x - x).abs() <= half && (c.y - y).abs() <= half);
+        assert!(on_ground, "a coin off the victim's ground at {}, {}", c.x, c.y);
     }
 }
 

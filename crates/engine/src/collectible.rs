@@ -1,6 +1,6 @@
 //! Collectibles: pickups lying on the field that a living player takes by
 //! touching them, for points. A death drops a skull where the player fell; a
-//! kill also leaves a coin on every grid cell the victim's zone held.
+//! kill also spills coins over the grid cells the victim's zone held.
 //!
 //! They are static. A collectible stays exactly where it appeared until
 //! someone takes it or its time runs out; nothing pushes it and it pushes
@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::components::PLAYER_RADIUS;
+use crate::field::Field;
 use crate::geometry::point_in_polygon;
 
 /// What a collectible is. Everything per kind lives in the methods below, so
@@ -19,7 +20,7 @@ use crate::geometry::point_in_polygon;
 pub enum Kind {
     /// Dropped where a player died.
     Skull = 0,
-    /// Left on the ground of a player someone killed, one per grid cell.
+    /// Spilled over the ground of a player someone killed.
     Coin = 1,
 }
 
@@ -68,6 +69,12 @@ pub const COLLECT_EVENT_STRIDE: usize = 6;
 const MAX_REACH: f32 = PLAYER_RADIUS + 0.6;
 /// Ids wrap before f32 stops holding every integer exactly.
 const ID_WRAP: u32 = 1 << 24;
+/// Share of a killed player's cells that get a coin. One per cell buried the
+/// field in coins after a big kill.
+pub const COIN_SHARE: f32 = 0.3;
+/// How far a coin may land from its cell's centre, as a share of the cell:
+/// spilled, not laid out on the grid.
+const COIN_SCATTER: f32 = 0.8;
 /// Edge of a pickup-index bucket, world units. A typical game keeps ~1,200
 /// coins on the field and changes the set on about one tick in five, each
 /// change a rebuild: coarser than a grid cell keeps that rebuild cheap,
@@ -179,6 +186,27 @@ impl Collectibles {
             }
         }
         self.spawn(Kind::Skull, x, y);
+    }
+
+    /// Spill coins over the ground a killed player held: about `COIN_SHARE`
+    /// of `cells` get one, picked at random, each at a random spot within
+    /// its cell and inside `field`. `cells` yields each held cell's index and
+    /// centre. Seeded from the id counter, so a replay spills the same way.
+    pub fn spill_coins(&mut self, cells: impl Iterator<Item = (u32, f32, f32)>, cell_size: f32, field: &Field) {
+        let seed = self.next_id.wrapping_mul(0x9e37_79b9);
+        let reach = cell_size * COIN_SCATTER;
+        for (i, cx, cy) in cells {
+            let h = seed ^ i.wrapping_mul(0x85eb_ca6b);
+            if unit(h) >= COIN_SHARE {
+                continue;
+            }
+            let x = cx + (unit(h ^ 0x68e3_1da4) - 0.5) * reach;
+            let y = cy + (unit(h ^ 0xb529_7a4d) - 0.5) * reach;
+            let (x, y) = field.clamp(x, y, Kind::Coin.radius());
+            if !self.spawn(Kind::Coin, x, y) {
+                break;
+            }
+        }
     }
 
     /// Forget last tick's pickups. The engine calls this first thing in a
@@ -318,6 +346,18 @@ impl Collectibles {
             ]);
         }
     }
+}
+
+/// A number in `[0, 1)` from `seed`, the same every time: the engine stays
+/// deterministic. A murmur3 finaliser.
+fn unit(seed: u32) -> f32 {
+    let mut h = seed.wrapping_add(0x9e37_79b9);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x85eb_ca6b);
+    h ^= h >> 13;
+    h = h.wrapping_mul(0xc2b2_ae35);
+    h ^= h >> 16;
+    (h >> 8) as f32 / (1u32 << 24) as f32
 }
 
 /// Items bucketed into `BUCKET`-sized squares with a counting sort, rebuilt

@@ -8,6 +8,8 @@ Accepted
 
 Amends [73. Show collectibles as flat icons and drop coins on kills](0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)
 
+Amended by [75. Spill a third of the coins and fly pickups to the HUD](0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)
+
 ## Context
 
 The player liked ADR 73's skulls and coins and asked for four more things:

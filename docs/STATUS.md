@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-29 — Sparser coins, pickups fly to the counter
+
+- [x] Cut kill coins to a random, scattered ~30% of the victim's cells and flew the human's pickups into their HUD counter ([ADR 75](adr/0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)); passed 314 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 42 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-29 — Thick spinning collectibles, enclosure pickups, counters
 
 - [x] Gave skulls and coins thickness, a drop-and-spin arrival, capture pickups of everything enclosed, and HUD/game over counters ([ADR 74](adr/0074-give-collectibles-depth-and-take-them-by-enclosure.md)); passed 312 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.

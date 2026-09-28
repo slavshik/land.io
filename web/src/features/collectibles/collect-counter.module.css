@@ -22,6 +22,10 @@
     gap: 8px;
 }
 
+.target {
+    display: flex;
+}
+
 .icon {
     width: 30px;
     height: 28px;

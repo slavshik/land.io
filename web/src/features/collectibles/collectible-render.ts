@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { C, COLLECTIBLE_STRIDE, P, PLAYER_HEADER } from "../../core/engine/frame-layout";
 import { ownerAt } from "../../core/engine/owner-grid";
-import { pendingCollects } from "./collect-events";
+import { worldToScreen } from "../../core/scene/world-to-screen";
+import { landFlight, pendingCollects } from "./collect-events";
+import { flyToCounter } from "./counter-flight";
 import { coinModel, skullModel } from "./models";
 
 /**
@@ -12,7 +14,10 @@ import { coinModel, skullModel } from "./models";
  * Presentation only. The engine places each item and never moves it
  * (`collectible.rs`). Here it arrives: a skull is thrown up out of the dying
  * player and a coin falls from above, both land with a small bounce and then
- * spin in place. Near the end of its life an item shrinks away.
+ * spin in place. Near the end of its life an item shrinks away. One the
+ * camera-followed player takes leaves the scene and flies across the screen
+ * into its HUD counter (`counter-flight.ts`); one a bot takes flies into
+ * the bot.
  */
 
 /** `C.kind` values; match `collectible::Kind`. */
@@ -217,28 +222,41 @@ function yawAt(it: Item, a: Arrival, look: KindLook, t: number): number {
     return it.phase + look.spin * t + Math.PI * 2 * look.airTurns * (1 - (1 - air) * (1 - air));
 }
 
-/** Start a fly-in for every pickup reported since the last frame. */
+/** Start a flight for every pickup reported since the last frame: into the
+ *  HUD for the camera-followed player's, into the taker for the rest. */
 function takePickups() {
     for (const ev of pendingCollects) {
         const it = items.get(ev.id);
+        items.delete(ev.id);
         const kind = it?.kind ?? ev.kind;
         const km = meshes?.get(kind);
-        if (!km) continue;
-        if (flying.length >= MAX_FLYING) flying.shift();
+        if (!km) {
+            if (ev.toHud) landFlight(kind);
+            continue;
+        }
         const t = Math.max(0, it?.age ?? 0);
+        const x = it?.x ?? ev.x;
+        const y = it?.y ?? ev.y;
+        const h =
+            (it?.base ?? groundAt(ev.x, ev.y)) +
+            km.look.size * km.look.aspect * 0.5 +
+            (it ? heightAt(km.arrival, km.look, t) : 0);
+        if (ev.toHud) {
+            const at = worldToScreen(x, y, h);
+            if (at) flyToCounter(kind, at.x, at.y);
+            else landFlight(kind);
+            continue;
+        }
+        if (flying.length >= MAX_FLYING) flying.shift();
         flying.push({
             kind,
             player: ev.player,
-            fromX: it?.x ?? ev.x,
-            fromY: it?.y ?? ev.y,
-            fromH:
-                (it?.base ?? groundAt(ev.x, ev.y)) +
-                km.look.size * km.look.aspect * 0.5 +
-                (it ? heightAt(km.arrival, km.look, t) : 0),
+            fromX: x,
+            fromY: y,
+            fromH: h,
             yaw: it ? yawAt(it, km.arrival, km.look, t) : 0,
             t: 0
         });
-        items.delete(ev.id);
     }
     pendingCollects.length = 0;
 }

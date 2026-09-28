@@ -1,5 +1,7 @@
 import type { ComponentChildren } from "preact";
-import { humanCoins, humanSkulls } from "./collect-events";
+import type { Signal } from "@preact/signals";
+import { humanCoins, humanSkulls, inFlight } from "./collect-events";
+import { setCounterTarget } from "./counter-flight";
 import { SKULL_PATH } from "./skull-path";
 import styles from "./collect-counter.module.css";
 
@@ -21,11 +23,21 @@ function CoinIcon() {
     );
 }
 
-/** One tally: its icon and a number that bumps when it grows. */
-function Tally({ icon, count, id }: { icon: ComponentChildren; count: number; id: string }) {
+/** `Kind` values, as `collectible::Kind`. */
+const SKULL = 0;
+const COIN = 1;
+
+/**
+ * One tally: its icon, where that kind's pickups fly to, and a number that
+ * counts each when it lands and bumps as it does.
+ */
+function Tally({ icon, total, kind, id }: { icon: ComponentChildren; total: Signal<number>; kind: number; id: string }) {
+    const count = Math.max(0, total.value - (inFlight[kind]?.value ?? 0));
     return (
         <span className={styles.tally} data-testid={id}>
-            {icon}
+            <span className={styles.target} ref={el => setCounterTarget(kind, el)}>
+                {icon}
+            </span>
             <span key={count} className={count > 0 ? styles.bump : styles.value}>
                 {count}
             </span>
@@ -35,22 +47,23 @@ function Tally({ icon, count, id }: { icon: ComponentChildren; count: number; id
 
 /**
  * Top-left: the skulls and coins this life has picked up. Rerenders only
- * when one of them changes; each number is keyed on its count, so every
- * pickup replays its bump.
+ * when a tally or a flight changes; each number is keyed on its count, so
+ * every landing replays its bump.
  */
 export function CollectCounter() {
     return (
         <div className={styles.chip}>
             <Tally
                 id="skulls"
-                count={humanSkulls.value}
+                kind={SKULL}
+                total={humanSkulls}
                 icon={
                     <svg className={styles.icon} viewBox="0 0 263 245" aria-hidden="true">
                         <path d={SKULL_PATH} fill-rule="evenodd" />
                     </svg>
                 }
             />
-            <Tally id="coins" count={humanCoins.value} icon={<CoinIcon />} />
+            <Tally id="coins" kind={COIN} total={humanCoins} icon={<CoinIcon />} />
         </div>
     );
 }

@@ -87,3 +87,39 @@ test("an empty field has no skull or coin pixels", async ({ page }) => {
     expect(await page.evaluate(countPixels, "skull")).toBeLessThan(50);
     expect(await page.evaluate(countPixels, "coin")).toBeLessThan(50);
 });
+
+test("a coin the human takes flies into the coin counter and counts when it lands", async ({ page }) => {
+    await page.addInitScript(
+        ({ px, py, pid, coins }) => {
+            const Original = window.Worker;
+            let sent = false;
+            window.Worker = class extends Original {
+                constructor(...args: ConstructorParameters<typeof Worker>) {
+                    super(...args);
+                    this.addEventListener("message", (event: MessageEvent) => {
+                        const msg = event.data;
+                        if (msg.type !== "frame" || !msg.headers || msg.pCount < 1) return;
+                        if (performance.now() < 2500) return;
+                        // One pickup by the human, then its tally from then on.
+                        if (!sent) {
+                            sent = true;
+                            msg.collects = new Float32Array([msg.headers[pid], 1, msg.headers[px] + 2, msg.headers[py] + 3, 1, 999]);
+                        }
+                        msg.headers[coins] = 1;
+                    });
+                }
+            };
+        },
+        { px: P.x, py: P.y, pid: P.id, coins: P.coins }
+    );
+    await page.goto("/?play&bots=0&preserveBuffer");
+    const inAir = () =>
+        page.evaluate(() => ({
+            flying: document.querySelectorAll("body > svg").length,
+            shown: document.querySelector("[data-testid=coins]")?.textContent
+        }));
+    await expect.poll(async () => (await inAir()).flying, { timeout: 10_000, intervals: [20] }).toBe(1);
+    expect((await inAir()).shown).toBe("0");
+    await expect(page.getByTestId("coins")).toHaveText("1", { timeout: 2000 });
+    expect((await inAir()).flying).toBe(0);
+});
