@@ -1,4 +1,4 @@
-/* Cream card, bottom-right; top-right and small on phones. */
+/* Cream card, bottom-right; small on phones. */
 .minimap {
     position: fixed;
     right: 26px;
@@ -92,8 +92,7 @@
 @media (max-width: 480px) {
     .minimap {
         right: 16px;
-        top: 56px;
-        bottom: auto;
+        bottom: 16px;
         width: 112px;
         height: 112px;
         padding: 5px;

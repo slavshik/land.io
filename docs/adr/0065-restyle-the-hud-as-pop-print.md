@@ -20,7 +20,14 @@ and events, so only the presentation changes.
 
 - Everything in ADR 64 that is not about looks stands: the Canvas 2D
   minimap, the top-five board plus the human's row, kill and combo detection,
-  the `over` phase, `killed_by`, and the stacked capture popups.
+  the `over` phase and `killed_by`.
+- No capture popup: the `+X.X%` text and its star flash are removed at the
+  player's request. The capture share is still read from the frame header and
+  drives the 3D cube burst; the leaderboard shows the running total. This
+  retires the popup ADR 46 introduced.
+- The leaderboard stays top-right and the minimap bottom-right on phones too,
+  unlike the mock's top-left/top-right. The phone kill banner rises to 160 px
+  from the bottom, above the minimap.
 - Fonts are Anton (display) and Space Grotesk 700 (body), still self-hosted
   through `@fontsource`. Lilita One and Nunito are removed. Neither new font
   has Cyrillic, so Cyrillic names fall back to Impact or the system font.

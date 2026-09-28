@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — HUD corners, no capture popup
+
+- [x] Kept the leaderboard top-right and minimap bottom-right on phones and removed the capture popup ([ADR 65](adr/0065-restyle-the-hud-as-pop-print.md)); passed the web build and 34 Chromium regressions.
+
 ## 2026-09-28 — Pop Print HUD
 
 - [x] Replaced the Candy look with the Pop Print design across the HUD ([ADR 65](adr/0065-restyle-the-hud-as-pop-print.md)); passed the web build, 35 Chromium regressions, and desktop/mobile screenshot checks against the mock. Web lint keeps its five pre-existing errors.

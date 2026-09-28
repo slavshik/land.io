@@ -6,6 +6,8 @@ Date: 2026-09-22
 
 Accepted
 
+Amended by [65. Restyle the HUD as Pop Print](0065-restyle-the-hud-as-pop-print.md)
+
 Amended by [60. Show a share leaderboard and a gain-only capture popup](0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)
 
 ## Context

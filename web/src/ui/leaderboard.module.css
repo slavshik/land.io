@@ -1,4 +1,4 @@
-/* Cream card, top-right; top-left and compact on phones. */
+/* Cream card, top-right; compact on phones. */
 .board {
     position: fixed;
     top: 26px;
@@ -108,9 +108,8 @@
 
 @media (max-width: 480px) {
     .board {
-        left: 14px;
-        right: auto;
-        top: 56px;
+        top: 14px;
+        right: 14px;
         width: 212px;
         box-shadow: 5px 5px 0 var(--ink);
     }

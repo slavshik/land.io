@@ -132,7 +132,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
                     }
 
                     // The camera-followed player is always index 0, including
-                    // autoplay. Only its captures get a popup and a burst.
+                    // autoplay. Only its captures get a cube burst.
                     const gain = msg.headers[h + P.captureShare];
                     if (i === 0 && gain > 0) {
                         emitCapture(msg.headers[h + P.x], msg.headers[h + P.y], gain, color);

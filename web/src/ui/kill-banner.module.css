@@ -1,4 +1,4 @@
-/* Top centre; at the bottom on phones, clear of the HUD. */
+/* Top centre; low on phones, above the minimap and clear of the HUD. */
 .banner {
     position: fixed;
     left: 50%;
@@ -110,7 +110,7 @@
 @media (max-width: 480px) {
     .banner {
         top: auto;
-        bottom: 52px;
+        bottom: 160px;
     }
     .ko {
         width: 62px;
