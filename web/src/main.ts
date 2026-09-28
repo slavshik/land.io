@@ -17,6 +17,9 @@ import {
     cubeRenderSystem,
     killTailSyncSystem,
     killTailRenderSystem,
+    setKillTailGrid,
+    captureBurstSystem,
+    spawnCaptureBurst,
     trailRenderSystem,
     setTrailWeaveEnabled,
     zoneRenderSystem,
@@ -31,6 +34,8 @@ import { bindKeyboard, bindDevKeyboard } from "./keyboard";
 import { initSentry } from "./sentry";
 import { initBugReport } from "./bug-report";
 import { triggerBugReport } from "./ui/bug-report-button";
+import { updateNameTags } from "./ui/name-tags";
+import { pendingCaptureBursts } from "./capture-events";
 import { gamePaused } from "./game-pause";
 import { lobbyPhase, setJoinHandler } from "./lobby";
 import { P, PLAYER_HEADER } from "./frame-layout";
@@ -273,6 +278,9 @@ async function start() {
         // Death effects run off the frame's own time, not the simulation step,
         // so the shards keep tumbling smoothly on frames where no tick landed.
         deathEffectsSystem(scene, renderDt);
+        for (const b of pendingCaptureBursts) spawnCaptureBurst(scene, b.worldX, b.worldY, b.color, b.gain);
+        pendingCaptureBursts.length = 0;
+        captureBurstSystem(scene, renderDt);
         // Advanced last, after the two renderers above have read it: the first
         // frame of a death then draws whole, and no frame draws a fade that has
         // already finished. Captured ground rises on the same terms.
@@ -290,6 +298,7 @@ async function start() {
 
         if (frame.pendingGridData) {
             renderer.updateZoneGrid(frame.pendingGridData);
+            setKillTailGrid(frame.pendingGridData, gridSize, cellSize);
             frame.pendingGridData = null;
         }
 
@@ -313,6 +322,8 @@ async function start() {
 
         if (__DEBUG__) fpsMeter?.mark("render");
         renderer.render(followCam.camera);
+        // After the render, which has brought the camera's matrices up to date.
+        updateNameTags(frame.headers, frame.pCount);
         if (__DEBUG__) fpsMeter?.measure("render");
         if (__DEBUG__) fpsMeter?.tick();
 

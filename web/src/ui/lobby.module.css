@@ -8,8 +8,19 @@
     justify-content: center;
     padding: 16px;
     background: rgba(10, 12, 24, 0.35);
+    /* A light blur of the running game. Small radius: the canvas redraws
+       every frame, so the compositor re-blurs it every frame too. */
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
     pointer-events: auto;
     touch-action: manipulation;
+}
+
+/* No backdrop-filter (older browsers): dim a little more instead. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .backdrop {
+        background: rgba(10, 12, 24, 0.5);
+    }
 }
 
 .card {

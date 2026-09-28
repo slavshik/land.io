@@ -1,0 +1,38 @@
+/* Under the popups, skulls and HUD: a tag is background information. */
+.container {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 15;
+    overflow: hidden;
+}
+
+/* A pill in the player's colour, placed by a transform set in JS. */
+.tag {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: var(--tag-color, #888);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    color: #fff;
+    font: 700 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    white-space: nowrap;
+    pointer-events: none;
+    will-change: transform;
+}
+
+/* Pointer toward the player below. */
+.tag::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 1px;
+    background: var(--tag-color, #888);
+    transform: translateX(-50%) rotate(45deg);
+}

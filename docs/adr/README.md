@@ -61,3 +61,5 @@
 * [59. Default to a 100-cell grid of 2-unit cells](0059-default-to-a-100-cell-grid-of-2-unit-cells.md)
 * [60. Show a share leaderboard and a gain-only capture popup](0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)
 * [61. Start in a lobby over a running bot game](0061-start-in-a-lobby-over-a-running-bot-game.md)
+* [62. Deal names from a pool and show name bubbles](0062-deal-names-from-a-pool-and-show-name-bubbles.md)
+* [63. Put the game inside a sphere seen through the field](0063-put-the-game-inside-a-sphere-seen-through-the-field.md)

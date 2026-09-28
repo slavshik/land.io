@@ -19,11 +19,14 @@ const SHRINK = 0.9;
 const MIN_SIZE = 0.15;
 /**
  * Territory is an opaque slab with its top at 0.75 (`ZONE_HEIGHT` in
- * `renderer.ts`); a tail on the ground would vanish inside it whenever the
- * player crosses its own or anyone's zone. So the tail rides just above it,
- * and bobs upward only.
+ * `renderer.ts`); a tail on the ground would vanish inside it. So each cube
+ * rides low over open ground and rises just above the slab while it is over
+ * anyone's zone, easing between the two, and bobs upward only.
  */
-const TAIL_BASE = 0.75 + 0.03;
+const GROUND_BASE = 0.03;
+const ZONE_BASE = 0.75 + 0.03;
+/** Rate (1/s) at which a cube rises onto a zone or settles off it. */
+const LIFT_RATE = 10;
 const BOB_HEIGHT = 0.1;
 /** Empty path between neighbouring cubes, and between the player and the
  *  first, edge to edge. */
@@ -56,6 +59,34 @@ interface TailCube {
     dist: number;
     /** Current edge length; eases toward its slot's `SLOT_SIZE`. */
     size: number;
+    /** Height of its underside; eases toward `GROUND_BASE` or `ZONE_BASE`.
+     *  Negative until first placed, so a new cube starts at the right one. */
+    base: number;
+}
+
+/**
+ * Zone ownership per grid cell, the same buffer the renderer's grid draws
+ * from, for asking whether a cube is over territory. Presentation only.
+ */
+let ownerCells: Uint8Array | null = null;
+let gridSize = 0;
+let cellSize = 1;
+
+/** Hand the tail the latest ownership grid. Call whenever the grid changes. */
+export function setKillTailGrid(cells: Uint8Array, size: number, cell: number) {
+    ownerCells = cells;
+    gridSize = size;
+    cellSize = cell;
+}
+
+/** Is world point `x, y` inside anyone's zone, going by the grid? */
+function overZone(x: number, y: number): boolean {
+    if (!ownerCells) return false;
+    const half = gridSize * cellSize * 0.5;
+    const col = Math.floor((x + half) / cellSize);
+    const row = Math.floor((y + half) / cellSize);
+    if (col < 0 || row < 0 || col >= gridSize || row >= gridSize) return false;
+    return ownerCells[row * gridSize + col] !== 0;
 }
 
 interface Tail {
@@ -150,7 +181,7 @@ function applyKills(tail: Tail, list: Uint8Array | null) {
 
     for (let i = old.length - dropped; i < next.length; i++) {
         // Starts under the player, small, and slides out to the first slot.
-        tail.cubes.unshift({ victim: next[i], dist: 0, size: 0 });
+        tail.cubes.unshift({ victim: next[i], dist: 0, size: 0, base: -1 });
     }
     tail.victims = Array.from(next);
 }
@@ -172,6 +203,7 @@ export function killTailRenderSystem(scene: THREE.Scene, dt: number) {
     clock += dt;
     const slide = 1 - Math.exp(-SLIDE_RATE * dt);
     const grow = 1 - Math.exp(-GROW_RATE * dt);
+    const lift = 1 - Math.exp(-LIFT_RATE * dt);
 
     let total = 0;
     for (const tail of tails.values()) total += tail.cubes.length;
@@ -194,8 +226,10 @@ export function killTailRenderSystem(scene: THREE.Scene, dt: number) {
 
             pointBehind(tail, x, y, Steering.angle[eid], cube.dist);
             const s = cube.size;
+            const target = overZone(walk.x, walk.y) ? ZONE_BASE : GROUND_BASE;
+            cube.base = cube.base < 0 ? target : cube.base + (target - cube.base) * lift;
             const bob = (1 - Math.cos(clock * 7 - k * 0.7)) * 0.5 * BOB_HEIGHT * (s / TAIL_SIZE);
-            pos.set(walk.x, TAIL_BASE + s / 2 + bob, walk.y);
+            pos.set(walk.x, cube.base + s / 2 + bob, walk.y);
             // Same heading-to-yaw mapping as the player cube.
             quat.setFromAxisAngle(yAxis, Math.atan2(-Math.cos(walk.heading), -Math.sin(walk.heading)));
             scl.set(s, s, s);

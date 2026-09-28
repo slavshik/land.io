@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 // Base isometric-style follow offset (scaled by cellSize)
-const BASE_FOLLOW_OFFSET = new THREE.Vector3(0, 25, -25);
+export const BASE_FOLLOW_OFFSET = new THREE.Vector3(0, 25, -25);
 
 let _activeCamera: THREE.PerspectiveCamera | null = null;
 

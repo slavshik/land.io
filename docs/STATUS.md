@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Names, bubbles, capture burst, sphere
+
+- [x] Added the name pool, name bubbles, lobby blur, zone-aware kill tails and the capture burst ([ADR 62](adr/0062-deal-names-from-a-pool-and-show-name-bubbles.md)), and the see-through field inside a starry sphere ([ADR 63](adr/0063-put-the-game-inside-a-sphere-seen-through-the-field.md)); passed the web build, 34 Chromium regressions with a regenerated blank-field baseline, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Lobby and bot names
 
 - [x] Added the start-screen lobby over a running bot game and named bots ([ADR 61](adr/0061-start-in-a-lobby-over-a-running-bot-game.md)); passed 291 Rust tests, native/WASM Clippy, WASM/web builds, 33 Chromium regressions, and a mobile screenshot check. Web lint keeps its five pre-existing errors.

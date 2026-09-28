@@ -12,11 +12,23 @@ export interface CaptureEvent {
 /** Popups on screen. Preact reads this signal reactively. */
 export const captureEvents = signal<CaptureEvent[]>([]);
 
+/** A capture waiting for its cube burst; drained by the render loop. */
+export interface CaptureBurst {
+    worldX: number;
+    worldY: number;
+    gain: number;
+    color: number;
+}
+
+/** Filled by the worker bridge, emptied by `main.ts` each render frame. */
+export const pendingCaptureBursts: CaptureBurst[] = [];
+
 let nextId = 0;
 
-export function emitCapture(worldX: number, worldY: number, gain: number) {
+export function emitCapture(worldX: number, worldY: number, gain: number, color: number) {
     const evt: CaptureEvent = { id: nextId++, worldX, worldY, gain };
     captureEvents.value = [...captureEvents.value, evt];
+    pendingCaptureBursts.push({ worldX, worldY, gain, color });
 }
 
 export function removeCapture(id: number) {

@@ -1,6 +1,11 @@
 import * as THREE from "three";
+import { createSky, createStarSphere, skyRadius } from "./sky";
 
 const FIELD_COLOR = 0x2a2a4a;
+/** How much the field tints the sky seen through it. */
+const FIELD_OPACITY = 0.18;
+const GRID_FINE = 0x8a8ac8;
+const GRID_COARSE = 0xb4b4f0;
 const BACKGROUND_COLOR = 0x1a1a2e;
 const WALL_COLOR = 0x6a6a9e;
 /** Tall enough to read as a wall over a zone's edge, low enough not to hide a cube behind it. */
@@ -43,6 +48,49 @@ function wallGeometry(flat: ArrayLike<number>, height: number): THREE.BufferGeom
     return geo;
 }
 
+/**
+ * Grid lines every `step` across the world, clipped to a convex game-space
+ * outline, as world-space line segments at height `y`. Clipped here rather
+ * than covered with a mask outside the field, because the field is see-through
+ * and a mask would hide the sky.
+ */
+function gridLinesInField(outline: ArrayLike<number>, half: number, step: number, y: number): THREE.BufferGeometry {
+    const n = outline.length / 2;
+    /** The span of the outline along the line `axis = c` (0: x = c, 1: y = c). */
+    const span = (axis: 0 | 1, c: number): [number, number] | null => {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            const a0 = outline[2 * i + axis], a1 = outline[2 * j + axis];
+            const b0 = outline[2 * i + 1 - axis], b1 = outline[2 * j + 1 - axis];
+            if (c < Math.min(a0, a1) || c > Math.max(a0, a1)) continue;
+            if (a0 === a1) {
+                // The edge lies along the line itself: all of it counts.
+                lo = Math.min(lo, b0, b1);
+                hi = Math.max(hi, b0, b1);
+                continue;
+            }
+            const b = b0 + ((b1 - b0) * (c - a0)) / (a1 - a0);
+            lo = Math.min(lo, b);
+            hi = Math.max(hi, b);
+        }
+        return hi > lo ? [lo, hi] : null;
+    };
+    const pts: number[] = [];
+    const lines = Math.round((half * 2) / step);
+    for (let k = 0; k <= lines; k++) {
+        const c = -half + k * step;
+        const vx = span(0, c);
+        if (vx) pts.push(c, y, vx[0], c, y, vx[1]);
+        const hz = span(1, c);
+        if (hz) pts.push(hz[0], y, c, hz[1], y, c);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    return geo;
+}
+
 export class Renderer {
     readonly scene: THREE.Scene;
     readonly renderer: THREE.WebGLRenderer;
@@ -56,6 +104,9 @@ export class Renderer {
     private readonly zoneGridMesh: THREE.InstancedMesh | null;
     private zoneGridDummy = new THREE.Object3D();
 
+    private readonly sky: THREE.Object3D;
+    /** Grid lines; too dense to read at minimap size, where they fill it solid. */
+    private readonly grid = new THREE.Group();
     private minimapCam: THREE.OrthographicCamera;
     private minimapVisible = false;
 
@@ -98,28 +149,23 @@ export class Renderer {
         const outline = field && field.length >= 6
             ? field
             : [-half, -half, half, -half, half, half, -half, half];
+        // The whole game, camera included, sits inside a wireframe sphere,
+        // seen below through the field.
+        const radius = skyRadius(half);
+        this.sky = new THREE.Group();
+        this.sky.add(createStarSphere(radius, this.renderer), createSky(radius));
+        this.scene.add(this.sky);
+
+        // The field is a faint tinted glass: it reads as a floor, but the sky
+        // shows through. No depth write, so it never hides the sky or lines.
         const fieldGeo = new THREE.ShapeGeometry(shapeFromGamePoints(outline));
         fieldGeo.rotateX(-Math.PI / 2);
-        this.scene.add(new THREE.Mesh(fieldGeo, new THREE.MeshLambertMaterial({ color: FIELD_COLOR })));
-
-        // The grid lines below span the whole square world. Where the field is
-        // smaller (a circle), cover the rest in background colour so the grid
-        // stops at the edge. Well above the lines, not just above: at 0.005
-        // over them the far side z-fought and the lines showed through. It can
-        // sit this high because nothing is ever drawn out there — the engine
-        // keeps every player and zone inside the field.
-        const worldSquare = new THREE.Shape();
-        worldSquare.moveTo(-half, -half);
-        worldSquare.lineTo(half, -half);
-        worldSquare.lineTo(half, half);
-        worldSquare.lineTo(-half, half);
-        worldSquare.closePath();
-        worldSquare.holes.push(shapeFromGamePoints(outline) as unknown as THREE.Path);
-        const maskGeo = new THREE.ShapeGeometry(worldSquare);
-        maskGeo.rotateX(-Math.PI / 2);
-        const mask = new THREE.Mesh(maskGeo, new THREE.MeshBasicMaterial({ color: BACKGROUND_COLOR }));
-        mask.position.y = 0.3;
-        this.scene.add(mask);
+        this.scene.add(new THREE.Mesh(fieldGeo, new THREE.MeshBasicMaterial({
+            color: FIELD_COLOR,
+            transparent: true,
+            opacity: FIELD_OPACITY,
+            depthWrite: false
+        })));
 
         // A low wall along the edge: it no longer kills, it stops you.
         const wall = new THREE.Mesh(
@@ -128,17 +174,16 @@ export class Renderer {
         );
         this.scene.add(wall);
 
-        // Grid lines — half-cell subdivisions
-        const GRID_FINE = 0x2a2a3e;
-        const gridFine = new THREE.GridHelper(worldSize, gridSize * 2, GRID_FINE, GRID_FINE);
-        gridFine.position.y = 0.01;
-        this.scene.add(gridFine);
-
-        // Grid lines — full model cells
-        const GRID_COARSE = 0x4a4a6e;
-        const gridCoarse = new THREE.GridHelper(worldSize, gridSize, GRID_COARSE, GRID_COARSE);
-        gridCoarse.position.y = 0.015;
-        this.scene.add(gridCoarse);
+        // Grid lines, clipped to the field: half-cell subdivisions faint, full
+        // model cells brighter. Translucent, so the sky glows between them.
+        const gridLines = (step: number, y: number, color: number, opacity: number) =>
+            new THREE.LineSegments(
+                gridLinesInField(outline, half, step, y),
+                new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
+            );
+        this.grid.add(gridLines(cellSize / 2, 0.01, GRID_FINE, 0.25));
+        this.grid.add(gridLines(cellSize, 0.015, GRID_COARSE, 0.55));
+        this.scene.add(this.grid);
 
         // Zone territory — one quad per owned grid cell, behind `?cells`.
         //
@@ -254,7 +299,12 @@ export class Renderer {
             r.setScissorTest(true);
             r.setClearColor(0x0a0a1e, 1);
             r.clearColor();
+            // The minimap is a plan of the field: no sky, no grid lines.
+            this.sky.visible = false;
+            this.grid.visible = false;
             r.render(this.scene, this.minimapCam);
+            this.sky.visible = true;
+            this.grid.visible = true;
             r.setScissorTest(false);
             r.setClearColor((this.scene.background as THREE.Color).getHex(), 1);
         }

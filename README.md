@@ -99,3 +99,9 @@ dependency installation, separate build outputs, and dev/preview/test ports.
 ## Target Platforms
 
 Web (standalone) · Yandex Games · Facebook Instant Games · Telegram Mini Apps · CrazyGames/Poki
+
+## Credits
+
+Star map (`web/public/textures/stars.jpg`): "Stars + Milky Way" by
+[Solar System Scope](https://www.solarsystemscope.com/textures/), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
