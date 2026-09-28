@@ -39,8 +39,46 @@ export const enum P {
     /** Offset into the `kills` side buffer (a `Uint8Array` of player ids). */
     killsOffset = 17,
     /** Ids of the players this life has killed, oldest first; 0 for none. */
-    killsLen = 18
+    killsLen = 18,
+    /** Points from collectibles this life. */
+    score = 19
 }
 
 /** Floats per player in the header buffer. */
-export const PLAYER_HEADER = 19;
+export const PLAYER_HEADER = 20;
+
+/**
+ * One collectible in the frame's `collectibles` buffer, straight from the
+ * engine (`Collectibles::write_render`). The engine's `collectible_stride()`
+ * must equal `COLLECTIBLE_STRIDE`; the worker checks at start-up.
+ */
+export const enum C {
+    id = 0,
+    /** 0 = skull. */
+    kind = 1,
+    x = 2,
+    y = 3,
+    /** Yaw in game angle terms, radians. */
+    angle = 4,
+    /** Height above the ground, world units. */
+    height = 5,
+    /** How far through its current hop, 0..1; 0 on the ground. */
+    hopPhase = 6,
+    /** Seconds before it is gone. */
+    ttl = 7
+}
+
+export const COLLECTIBLE_STRIDE = 8;
+
+/** One pickup in the frame's `collects` buffer (`Collectibles::write_events`). */
+export const enum E {
+    player = 0,
+    kind = 1,
+    x = 2,
+    y = 3,
+    value = 4,
+    /** The collectible's `C.id`. */
+    id = 5
+}
+
+export const COLLECT_EVENT_STRIDE = 6;

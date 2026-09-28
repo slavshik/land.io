@@ -26,6 +26,9 @@ separate debugging path that renders saved JSON without starting the worker.
 Territories are polygons plus grid ownership; trails have width and per-cell
 ranges. The field is a convex polygon. Players are equal-mass discs that push
 one another; field and body contact do not kill, but trails still do.
+Collectibles (`collectible.rs`), such as the skull a death drops, are light
+bodies that players knock about and pick up for score; the renderer draws them
+from a flat buffer with a one-tick pickup-event buffer beside it.
 
 Levels supply their field through an SVG asset (`web/src/level-field.ts`).
 The browser samples its closed outline once; the worker scales it to the

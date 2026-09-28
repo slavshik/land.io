@@ -70,3 +70,4 @@
 * [68. Render the field as translucent blue tiles](0068-render-the-field-as-translucent-blue-tiles.md)
 * [69. Throw sparks while cutting through a zone](0069-throw-sparks-while-cutting-through-a-zone.md)
 * [70. Spawn at the most open cell inside the field](0070-spawn-at-the-most-open-cell-inside-the-field.md)
+* [71. Drop collectible 3D skulls on death](0071-drop-collectible-3d-skulls-on-death.md)

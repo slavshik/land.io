@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — Collectible skulls
+
+- [x] Added engine collectibles and turned the death skull into a 3D, physical, collectible item with a score HUD chip ([ADR 71](adr/0071-drop-collectible-3d-skulls-on-death.md)); passed 308 Rust tests, native/WASM Clippy, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Spawn overlap fix
 
 - [x] Stopped bots spawning on top of each other on the round field ([ADR 70](adr/0070-spawn-at-the-most-open-cell-inside-the-field.md)); passed 296 Rust tests, native/WASM Clippy, WASM/web builds, and 39 Chromium regressions.

@@ -85,6 +85,9 @@ pub struct PlayerState {
     /// screen; see `GameEngine::kill_entity`.
     #[serde(default)]
     pub killed_by: u8,
+    /// Points from collectibles picked up this life. A death clears it.
+    #[serde(default)]
+    pub score: u32,
 }
 
 impl PlayerState {
@@ -98,6 +101,7 @@ impl PlayerState {
             dying_killer: 0,
             kills: Vec::new(),
             killed_by: 0,
+            score: 0,
         }
     }
 

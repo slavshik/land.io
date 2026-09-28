@@ -17,7 +17,7 @@
 import init, { Game } from "paper-io-engine";
 import { playerColor } from "./colors";
 import type { GameParams } from "./url-params";
-import { P, PLAYER_HEADER } from "./frame-layout";
+import { COLLECT_EVENT_STRIDE, COLLECTIBLE_STRIDE, P, PLAYER_HEADER } from "./frame-layout";
 
 let game: Game;
 let memory: WebAssembly.Memory;
@@ -74,6 +74,9 @@ async function initialize({ bots, gridSize, cellSize, autoplay, waypoints }: Gam
     }
 
     stride = game.player_stride();
+    if (game.collectible_stride() !== COLLECTIBLE_STRIDE || game.collect_event_stride() !== COLLECT_EVENT_STRIDE) {
+        throw new Error("Collectible buffer layout differs between the engine and frame-layout.ts");
+    }
 
     // Pre-allocate buffers
     // +1 for the main player, +4 headroom for bots added at runtime via `addBot`.
@@ -216,6 +219,7 @@ function doTick(dt: number) {
         headerBuf[h + P.captureShare] = pData[off + 8];
         headerBuf[h + P.killsOffset] = killsOffset;
         headerBuf[h + P.killsLen] = killsLen;
+        headerBuf[h + P.score] = pData[off + 9];
 
         if (tLen >= 4) trailOffset += tLen;
         if (zoneDirty && zLen >= 6) zoneOffset += zLen;
@@ -235,6 +239,19 @@ function doTick(dt: number) {
     if (captureSlice) transferables.push(captureSlice.buffer);
     if (grooveSlice) transferables.push(grooveSlice.buffer);
     if (killsSlice) transferables.push(killsSlice.buffer);
+
+    // Collectibles: at most a few hundred floats, so copied whole every
+    // frame. Pickups exist only on the tick they happened.
+    const colLen = game.collectibles_len();
+    const collectibles = colLen > 0
+        ? new Float32Array(memory.buffer, game.collectibles_ptr(), colLen).slice()
+        : null;
+    if (collectibles) transferables.push(collectibles.buffer);
+    const evLen = game.collect_events_len();
+    const collects = evLen > 0
+        ? new Float32Array(memory.buffer, game.collect_events_ptr(), evLen).slice()
+        : null;
+    if (collects) transferables.push(collects.buffer);
 
     // Bot ray debug — now handled renderer-side from position+angle
 
@@ -269,6 +286,8 @@ function doTick(dt: number) {
             captures: captureSlice,
             grooves: grooveSlice,
             kills: killsSlice,
+            collectibles,
+            collects,
             gridData: gridSlice,
             gridDirty,
             waypoints: waypointData,
@@ -282,6 +301,8 @@ function doTick(dt: number) {
                 (zoneSlice?.byteLength ?? 0) +
                 (grooveSlice?.byteLength ?? 0) +
                 (killsSlice?.byteLength ?? 0) +
+                (collectibles?.byteLength ?? 0) +
+                (collects?.byteLength ?? 0) +
                 (gridSlice?.byteLength ?? 0)
         },
         transferables as any

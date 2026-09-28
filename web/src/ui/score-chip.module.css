@@ -1,0 +1,64 @@
+/* Cream card, top-left, clear of the leaderboard (top-right) and banner (centre). */
+.chip {
+    position: fixed;
+    top: max(26px, env(safe-area-inset-top));
+    left: max(26px, env(safe-area-inset-left));
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 16px 6px 12px;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 5px;
+    box-shadow: 6px 6px 0 var(--ink);
+    rotate: -2deg;
+    pointer-events: none;
+}
+
+.icon {
+    width: 30px;
+    height: 28px;
+    fill: var(--ink);
+}
+
+.value {
+    display: inline-block;
+    min-width: 1ch;
+    font: 34px/1 var(--font-display);
+    color: var(--ink);
+}
+
+/* A pickup: the number pops, then settles. */
+.bump {
+    composes: value;
+    animation: bump 0.35s ease-out;
+}
+
+@keyframes bump {
+    0% {
+        transform: scale(1.6);
+        color: var(--red);
+    }
+    100% {
+        transform: scale(1);
+        color: var(--ink);
+    }
+}
+
+@media (max-width: 480px) {
+    .chip {
+        top: max(14px, env(safe-area-inset-top));
+        left: max(14px, env(safe-area-inset-left));
+        gap: 6px;
+        padding: 3px 10px 3px 8px;
+        box-shadow: 4px 4px 0 var(--ink);
+    }
+    .icon {
+        width: 20px;
+        height: 19px;
+    }
+    .value {
+        font-size: 22px;
+    }
+}

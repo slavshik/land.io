@@ -66,6 +66,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `crates/engine/src/engine.rs` | Simulation tick, movement, collisions, capture |
 | `crates/engine/src/components.rs` | Rust ECS components (`hecs`) |
 | `crates/engine/src/{grid,trail,zone,geometry,field,bot}.rs` | Spatial queries, territory, field boundaries, bot AI |
+| `crates/engine/src/collectible.rs` | Collectibles (skulls dropped on death): light bodies, pickup, score |
 | `crates/engine/src/render_buffer.rs` | Flat buffers exported through WASM memory |
 | `web/src/game-worker.ts` | Runs WASM in a Web Worker and sends frame buffers |
 | `web/src/worker-bridge.ts`, `web/src/frame-layout.ts` | Frame receipt, pending updates, shared payload layout |
@@ -173,6 +174,9 @@ diagnostic harnesses, not part of the Chromium regression gate.
   Preserve the implemented grace periods and capture ordering in `engine.rs`.
 - The simulation keeps ticking while the human is dead; respawn must not freeze
   bots (ADR 43).
+- Collectibles are light bodies: players knock them about and pick them up,
+  but they never push a player or kill. Their height is a hop timer, not a z
+  coordinate; add new kinds through `collectible::Kind` (ADR 71).
 
 ## Legacy algorithm references
 

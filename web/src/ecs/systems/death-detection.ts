@@ -2,7 +2,6 @@ import { defineQuery } from "bitecs";
 import { Position, Steering, PlayerData } from "../components";
 import type { GameWorld } from "../world";
 import type * as THREE from "three";
-import { emitDeath } from "../../death-events";
 import { spawnDeathBurst } from "./death-effects";
 import { beginDeathFade } from "./death-fade";
 
@@ -16,7 +15,8 @@ const playerQuery = defineQuery([Position, PlayerData]);
 const prevAlive = new Map<number, boolean>();
 
 /**
- * Fire the death effects on the frame a player actually dies.
+ * Fire the death effects on the frame a player actually dies. The skull is
+ * not one of them: the engine drops a real one (`collectible.rs`).
  *
  * The trigger is the alive -> dead edge, not the dying grace period. A clipped
  * player has `DYING_DURATION` (0.3s) to get back inside its own zone and
@@ -41,7 +41,6 @@ export function deathDetectionSystem(world: GameWorld, scene: THREE.Scene) {
         const y = Position.y[eid];
         const color = PlayerData.color[eid];
 
-        emitDeath(x, y, color);
         spawnDeathBurst(scene, x, y, Steering.angle[eid], color);
         beginDeathFade(eid);
     }

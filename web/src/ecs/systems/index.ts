@@ -2,6 +2,7 @@ export { entitySyncSystem } from "./entity-sync";
 export { wasmSyncSystem, trailSyncSystem, zoneSyncSystem } from "./wasm-sync";
 export { deathDetectionSystem } from "./death-detection";
 export { deathEffectsSystem, spawnDeathBurst } from "./death-effects";
+export { collectibleRenderSystem } from "./collectible-render";
 export { captureBurstSystem, spawnCaptureBurst, cutSparkSystem } from "./capture-burst";
 export { deathFadeSystem, beginDeathFade, deathFadeProgress, DEATH_FADE } from "./death-fade";
 export { zoneGrowthSystem, beginZoneGrowth, zoneGrowth, CAPTURE_RISE } from "./zone-growth";

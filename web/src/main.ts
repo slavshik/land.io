@@ -12,6 +12,7 @@ import {
     zoneSyncSystem,
     deathDetectionSystem,
     deathEffectsSystem,
+    collectibleRenderSystem,
     deathFadeSystem,
     zoneGrowthSystem,
     cubeRenderSystem,
@@ -290,6 +291,7 @@ async function start() {
         // Death effects run off the frame's own time, not the simulation step,
         // so the shards keep tumbling smoothly on frames where no tick landed.
         deathEffectsSystem(scene, renderDt);
+        collectibleRenderSystem(scene, frame.collectibles, frame.headers, frame.pCount, renderDt);
         for (const b of pendingCaptureBursts) spawnCaptureBurst(scene, b.worldX, b.worldY, b.color, b.gain);
         pendingCaptureBursts.length = 0;
         captureBurstSystem(scene, renderDt);

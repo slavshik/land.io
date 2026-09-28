@@ -2,7 +2,7 @@
 /// All data is flat f32 arrays, organized per-player.
 pub struct RenderBuffer {
     /// Per-player data, `PLAYER_STRIDE` floats each: x, y, angle, alive, id,
-    /// dying_progress, hunting, zone_share, capture_share. See
+    /// dying_progress, hunting, zone_share, capture_share, score. See
     /// `GameEngine::update_render_buffer`.
     pub players: Vec<f32>,
     /// Per-player trail buffers: trail_buffers[idx] = [x0, y0, x1, y1, ...]
@@ -24,6 +24,12 @@ pub struct RenderBuffer {
     /// Per-player kill lists: ids of the players this life has killed, oldest
     /// first. A copy of `PlayerState::kills`.
     pub kill_buffers: Vec<Vec<u8>>,
+    /// Every collectible on the field, `COLLECTIBLE_STRIDE` floats each. See
+    /// `Collectibles::write_render`.
+    pub collectibles: Vec<f32>,
+    /// Pickups on this tick, `COLLECT_EVENT_STRIDE` floats each; empty on
+    /// every other tick.
+    pub collect_events: Vec<f32>,
 }
 
 impl RenderBuffer {
@@ -35,6 +41,10 @@ impl RenderBuffer {
             capture_buffers: Vec::new(),
             groove_buffers: Vec::new(),
             kill_buffers: Vec::new(),
+            collectibles: Vec::with_capacity(
+                crate::collectible::MAX_COLLECTIBLES * crate::collectible::COLLECTIBLE_STRIDE,
+            ),
+            collect_events: Vec::with_capacity(8 * crate::collectible::COLLECT_EVENT_STRIDE),
         }
     }
 

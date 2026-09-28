@@ -1,9 +1,10 @@
 import type { GameParams } from "./url-params";
-import { P, PLAYER_HEADER } from "./frame-layout";
+import { COLLECT_EVENT_STRIDE, E, P, PLAYER_HEADER } from "./frame-layout";
 import { emitCapture } from "./capture-events";
 import { updateLeaderboard } from "./leaderboard";
 import { emitKill } from "./kill-events";
-import { noteKill, noteShare } from "./life-stats";
+import { noteKill, noteScore, noteShare } from "./life-stats";
+import { humanScore, pendingCollects } from "./collect-events";
 import { clearMinimapZone, setMinimapZone } from "./minimap-data";
 import { botName } from "./names";
 
@@ -42,6 +43,8 @@ export interface FrameState {
     grooves: Float32Array | null;
     /** Kill lists, sliced per player by `P.killsOffset`/`P.killsLen`. */
     kills: Uint8Array | null;
+    /** Every collectible on the field, `COLLECTIBLE_STRIDE` floats each. */
+    collectibles: Float32Array | null;
     /** Debug `?waypoints` only: `[id, kind, x, y]` quads, else null. */
     waypoints: Float32Array | null;
     pendingZones: Map<number, { data: Float32Array; offset: number; len: number; color: number }>;
@@ -70,6 +73,7 @@ export function createFrameState(): FrameState {
         trails: null,
         grooves: null,
         kills: null,
+        collectibles: null,
         waypoints: null,
         pendingZones: new Map(),
         pendingCaptures: new Map(),
@@ -96,6 +100,8 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
             frame.trails = msg.trails ?? null;
             frame.grooves = msg.grooves ?? null;
             frame.kills = msg.kills ?? null;
+            frame.collectibles = msg.collectibles ?? null;
+            if (msg.collects) queueCollects(msg.collects);
             frame.waypoints = msg.waypoints ?? null;
 
             // Accumulate zone and capture data
@@ -156,6 +162,23 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState) {
     });
 }
 
+/**
+ * Queue each pickup for its fly-in. Read off every message, not per applied
+ * frame: a pickup exists on one tick only, and the ECS may skip a frame.
+ */
+function queueCollects(events: Float32Array) {
+    for (let o = 0; o + COLLECT_EVENT_STRIDE <= events.length; o += COLLECT_EVENT_STRIDE) {
+        pendingCollects.push({
+            id: events[o + E.id],
+            player: events[o + E.player],
+            kind: events[o + E.kind],
+            x: events[o + E.x],
+            y: events[o + E.y],
+            value: events[o + E.value]
+        });
+    }
+}
+
 /** The human's kill-list length last frame; its list only grows in a life. */
 let humanKills = 0;
 
@@ -166,6 +189,9 @@ function trackHuman(headers: Float32Array, h: number, kills: Uint8Array | null) 
         return;
     }
     noteShare(headers[h + P.zoneShare]);
+    const score = headers[h + P.score];
+    if (score !== humanScore.peek()) humanScore.value = score;
+    noteScore(score);
     const len = headers[h + P.killsLen];
     const off = headers[h + P.killsOffset];
     for (let k = humanKills; k < len && kills; k++) {
