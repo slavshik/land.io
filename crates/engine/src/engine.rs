@@ -53,8 +53,8 @@ fn spawn_point(grid: &Grid, field: &Field, seed: u32) -> (f32, f32) {
     (c[0], c[1])
 }
 
-pub const DEFAULT_GRID_SIZE: u32 = 30;
-pub const DEFAULT_CELL_SIZE: f32 = 5.0;
+pub const DEFAULT_GRID_SIZE: u32 = 100;
+pub const DEFAULT_CELL_SIZE: f32 = 2.0;
 pub(crate) const PLAYER_SPEED: f32 = 8.0;
 const MAX_TRAIL_LENGTH: f32 = 500.0;
 const TRAIL_SAMPLE_DIST: f32 = 0.3;

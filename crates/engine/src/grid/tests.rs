@@ -151,7 +151,7 @@ fn new_allocates_an_empty_grid_of_the_requested_size() {
 #[test]
 fn world_extent_is_size_times_cell_size() {
     assert_eq!(test_grid().world_extent(), 10.0);
-    assert_eq!(prod_grid().world_extent(), 150.0, "30 cells of 5.0 units");
+    assert_eq!(prod_grid().world_extent(), 200.0, "100 cells of 2.0 units");
     assert_eq!(Grid::new(0, 5.0).world_extent(), 0.0);
 }
 
@@ -449,8 +449,8 @@ fn trail_queries_do_not_range_check_the_column() {
 // =====================================================================
 // Grid::spawn_position
 //
-// Production runs DEFAULT_GRID_SIZE = 30 at DEFAULT_CELL_SIZE = 5.0, so
-// clear_radius = max(30/8, 6) = 6 cells = 30 world units. Two initial
+// Production runs DEFAULT_GRID_SIZE = 100 at DEFAULT_CELL_SIZE = 2.0, so
+// clear_radius = max(100/8, 6) = 12 cells = 24 world units. Two initial
 // zones need 2 x INITIAL_ZONE_RADIUS = 12 world units between centres to
 // avoid overlapping, so the margin is wide — while the primary scan
 // succeeds. See the fallback test at the end.
@@ -458,7 +458,10 @@ fn trail_queries_do_not_range_check_the_column() {
 
 /// A grid with the shipping parameters.
 fn prod_grid() -> Grid {
-    Grid::new(30, 5.0)
+    Grid::new(
+        crate::engine::DEFAULT_GRID_SIZE,
+        crate::engine::DEFAULT_CELL_SIZE,
+    )
 }
 
 fn clear_radius_of(g: &Grid) -> i32 {
@@ -592,8 +595,8 @@ fn spawn_position_abandons_separation_once_the_map_is_crowded() {
     // overlapping, and zone.rs resolves that silently, last-writer-wins.
     // See Leads in docs/TEST-LEDGER.md.
     let mut g = prod_grid();
-    for row in 0..30u32 {
-        for col in 0..30u32 {
+    for row in 0..g.size {
+        for col in 0..g.size {
             g.set(col, row, 1);
         }
     }

@@ -290,8 +290,8 @@ async function startSnapshotMode(
     setTrailWeaveEnabled(!!gameParams.weave);
     const world = new GameWorld();
 
-    let gridSize = gameParams.gridSize ?? 30;
-    let cellSize = gameParams.cellSize ?? 5.0;
+    let gridSize = gameParams.gridSize ?? 100;
+    let cellSize = gameParams.cellSize ?? 2.0;
     let renderer: Renderer | null = null;
     let followCam: FollowCamera | null = null;
 

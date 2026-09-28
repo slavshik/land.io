@@ -23,7 +23,8 @@ for (const field of ["", "circle"]) {
                 }
             };
         });
-        await page.goto(`/?bots=0${field ? `&field=${field}` : ""}`);
+        // Pinned to a 150-unit world so 12s of driving presses the wall.
+        await page.goto(`/?bots=0&gridSize=30&cellSize=5${field ? `&field=${field}` : ""}`);
         await page.waitForTimeout(1500);
 
         const pos = () => page.evaluate(() => {
@@ -32,7 +33,7 @@ for (const field of ["", "circle"]) {
         });
 
         // Away from the centre along the spawn's dominant axis, for 12s at
-        // speed 8: 96 units, more than the default world's half-width (75),
+        // speed 8: 96 units, more than this world's half-width (75),
         // so it spends seconds pressed against the wall. Sampled throughout:
         // it must never be outside.
         const HALF = 75;
