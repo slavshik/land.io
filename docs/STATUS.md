@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-29 — Capture hitch: shader recompiles
+
+- [x] Profiled the lag after a zone cut to a shader recompiled on every capture and death, pooled effect materials and warmed programs on the first frame ([ADR 76](adr/0076-compile-shaders-before-play-and-pool-effect-materials.md)); capture frames 4–7 ms → 0.7–2.9 ms; passed 43 Chromium regressions (new shader-warmup spec, verified to fail on the old code) and the web build. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-29 — Sparser coins, pickups fly to the counter
 
 - [x] Cut kill coins to a random, scattered ~30% of the victim's cells and flew the human's pickups into their HUD counter ([ADR 75](adr/0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)); passed 314 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 42 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.

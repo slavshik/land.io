@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { playerColor } from "../../core/identity/colors";
 import { P } from "../../core/engine/frame-layout";
 import { ownerAt } from "../../core/engine/owner-grid";
+import { returnFadeMaterial, takeFadeMaterial } from "../../core/scene/fade-materials";
 
 /**
  * Celebration when the human closes a loop: a fountain of small cubes in its
@@ -74,7 +75,7 @@ function takeMesh(scene: THREE.Scene, mat: THREE.Material): THREE.Mesh {
 /** Throw a capture burst at world point `x, y`. `gain` is the field fraction won. */
 export function spawnCaptureBurst(scene: THREE.Scene, x: number, y: number, color: number, gain: number) {
     const count = Math.min(MAX_PIECES, MIN_PIECES + Math.round(gain * 100 * PIECES_PER_PERCENT));
-    const mat = new THREE.MeshLambertMaterial({ color, transparent: true });
+    const mat = takeFadeMaterial(color);
     const pieces: Piece[] = [];
 
     for (let i = 0; i < count; i++) {
@@ -118,7 +119,7 @@ export function captureBurstSystem(scene: THREE.Scene, dt: number) {
                 scene.remove(piece.mesh);
                 meshPool.push(piece.mesh);
             }
-            burst.mat.dispose();
+            returnFadeMaterial(burst.mat);
             bursts.splice(b, 1);
             continue;
         }

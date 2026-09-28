@@ -34,6 +34,7 @@ import type { FpsMeter as FpsMeterType } from "./debug/fps-meter";
 import { dispatchFrame } from "./frame-events";
 import { initSentry } from "./sentry";
 import { startSnapshotMode } from "./snapshot-mode";
+import { warmUpShaders } from "./warm-up";
 import { mountUI, showStartupError } from "./ui";
 
 const RESPAWN_DELAY = 1.0;
@@ -151,6 +152,9 @@ async function start() {
     /** The player the lobby camera follows, until it dies. */
     let lobbyFollowId = -1;
     let camReady = false;
+    /** Shader programs compiled up front, once the first frame's systems
+     *  have built their meshes. See `warmUpShaders`. */
+    let shadersWarm = false;
     const timer = new THREE.Timer();
 
     // Real time that has elapsed but not yet been handed to the simulation.
@@ -325,6 +329,10 @@ async function start() {
         }
 
         if (__DEBUG__) fpsMeter?.mark("render");
+        if (!shadersWarm) {
+            shadersWarm = true;
+            warmUpShaders(renderer, followCam.camera);
+        }
         renderer.render(followCam.camera);
         // After the render, which has brought the camera's matrices up to date.
         updateNameTags(frame.headers, frame.pCount);

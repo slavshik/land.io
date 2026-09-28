@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { returnFadeMaterial, takeFadeMaterial } from "../../core/scene/fade-materials";
 
 const CUBE_SIZE = 1.0;
 const CUBE_Y = 0.5;
@@ -89,7 +90,7 @@ export function spawnDeathBurst(
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
 
-    const mat = new THREE.MeshLambertMaterial({ color, transparent: true });
+    const mat = takeFadeMaterial(color);
     const shards: Shard[] = [];
     const half = SHARD_SIZE * 0.5;
 
@@ -140,7 +141,7 @@ export function deathEffectsSystem(scene: THREE.Scene, dt: number) {
                 scene.remove(shard.mesh);
                 meshPool.push(shard.mesh);
             }
-            burst.mat.dispose();
+            returnFadeMaterial(burst.mat);
             bursts.splice(b, 1);
             continue;
         }
