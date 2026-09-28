@@ -3,7 +3,7 @@ import { Renderer } from "./renderer";
 import { FollowCamera } from "./camera";
 import { keyboardDirection } from "./input";
 import { joystickDirection } from "./ui/joystick";
-import { mountUI } from "./ui";
+import { mountUI, showStartupError } from "./ui";
 import {
     GameWorld,
     entitySyncSystem,
@@ -43,6 +43,7 @@ import { botName } from "./names";
 import { playerColor } from "./colors";
 import { minimapVisible, setMinimapWorld, updateMinimap } from "./ui/minimap";
 import { P, PLAYER_HEADER } from "./frame-layout";
+import { DEFAULT_FIELD, SQUARE_FIELD, loadFieldOutline } from "./level-field";
 
 const RESPAWN_DELAY = 1.0;
 /** Seconds between the human's death and the game over card: long enough to see it. */
@@ -67,6 +68,7 @@ async function start() {
         return startSnapshotMode(canvas, gameParams);
     }
 
+    const fieldOutline = await loadFieldOutline(gameParams.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD);
     const worker = new Worker(new URL("./game-worker.ts", import.meta.url), { type: "module" });
     setTrailWeaveEnabled(!!gameParams.weave);
     const world = new GameWorld();
@@ -74,7 +76,7 @@ async function start() {
 
     attachWorkerHandlers(worker, frame);
 
-    const { gridSize, cellSize, field } = await waitForReady(worker, gameParams);
+    const { gridSize, cellSize, field } = await waitForReady(worker, gameParams, fieldOutline);
 
     // The start screen shows over a game already under way: the human is
     // parked until Play. Autoplay and `?play` skip it.
@@ -118,7 +120,7 @@ async function start() {
     });
 
     // --- Keyboard shortcuts ---
-    setMinimapWorld(gridSize * cellSize * 0.5);
+    setMinimapWorld(gridSize * cellSize * 0.5, field);
     bindKeyboard({
         toggleMinimap: () => (minimapVisible.value = !minimapVisible.value),
         requestSnapshot: () => worker.postMessage({ type: "snapshot" }),
@@ -431,4 +433,7 @@ async function startSnapshotMode(
     (window as any).__snapshotReady = true;
 }
 
-start();
+start().catch(error => {
+    console.error(error);
+    showStartupError();
+});

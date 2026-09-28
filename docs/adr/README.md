@@ -65,3 +65,4 @@
 * [63. Put the game inside a sphere seen through the field](0063-put-the-game-inside-a-sphere-seen-through-the-field.md)
 * [64. Restyle the HUD as the Candy design](0064-restyle-the-hud-as-the-candy-design.md)
 * [65. Restyle the HUD as Pop Print](0065-restyle-the-hud-as-pop-print.md)
+* [66. Load field walls from level SVG assets](0066-load-field-walls-from-level-svg-assets.md)

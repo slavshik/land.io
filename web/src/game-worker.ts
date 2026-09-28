@@ -56,13 +56,17 @@ let maxPlayers = 16;
 let prevTrailLens: number[] = [];
 let lastSentGridDirty = false;
 
-async function initialize({ bots, gridSize, cellSize, field, autoplay, waypoints }: GameParams) {
+async function initialize({ bots, gridSize, cellSize, autoplay, waypoints }: GameParams, fieldOutline: number[]) {
     sendWaypoints = __DEBUG__ && !!waypoints;
     const wasm = await init();
     memory = wasm.memory;
     game = new Game(gridSize, cellSize);
-    // Before the bots, so they spawn inside it.
-    if (field === "circle") game.set_field_circle(64);
+    // The level supplies normalized geometry. Rust owns validation and walls;
+    // install it before bots spawn, then send the accepted outline to rendering.
+    const half = game.grid_size() * game.cell_size() * 0.5;
+    if (!game.set_field(new Float32Array(fieldOutline.map(n => n * half)))) {
+        throw new Error("Unsupported field outline: the engine requires a convex polygon inside the grid");
+    }
     if (autoplay) game.enable_autoplay();
 
     for (let i = 0; i < bots; i++) {
@@ -290,7 +294,9 @@ function handleMessage(e: MessageEvent) {
     const msg = e.data;
     switch (msg.type) {
         case "init":
-            initialize(msg.params);
+            initialize(msg.params, msg.fieldOutline).catch(error => {
+                self.postMessage({ type: "init-error", message: String(error) });
+            });
             break;
         case "tick":
             doTick(msg.dt);

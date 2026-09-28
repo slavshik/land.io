@@ -1189,6 +1189,9 @@ impl GameEngine {
     /// inside the grid's world, and start everyone over inside it. Returns
     /// false, changing nothing, if the outline is not convex or does not fit.
     pub fn set_field(&mut self, flat: &[f32]) -> bool {
+        if !flat.len().is_multiple_of(2) {
+            return false;
+        }
         let half = self.grid.world_extent() * 0.5;
         let points: Vec<[f32; 2]> = flat.as_chunks::<2>().0.to_vec();
         if points.iter().any(|p| p[0].abs() > half || p[1].abs() > half) {
@@ -1984,6 +1987,8 @@ mod field_tests {
         assert!(!engine.set_field(&notch));
         let huge = [-500.0, -500.0, 500.0, -500.0, 0.0, 500.0];
         assert!(!engine.set_field(&huge));
+        assert!(!engine.set_field(&[-10.0, -10.0, 10.0, -10.0, 0.0, 10.0, 5.0]));
+        assert!(!engine.set_field(&[-10.0, -10.0, f32::NAN, -10.0, 0.0, 10.0]));
         assert_eq!(engine.field.points, before);
     }
 

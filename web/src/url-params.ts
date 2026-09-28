@@ -15,8 +15,8 @@ export interface GameParams {
     cells?: boolean;
     /** Debug: draw each bot's loop waypoints and steering target as cubes. */
     waypoints?: boolean;
-    /** Field shape. Absent = the square world; "circle" = a disc filling it. */
-    field?: "circle";
+    /** Field shape. Defaults to a disc filling the square grid. */
+    field?: "circle" | "square";
 }
 
 export interface UrlParamDoc {
@@ -44,7 +44,7 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
         key: "cellSize",
         description: "Grid cell size in world units, 1–20. Default: the engine's."
     },
-    { usage: "field=circle", key: "field", description: "Play on a round field instead of the square one." },
+    { usage: "field=circle|square", key: "field", description: "Field wall shape. Default: circle." },
     {
         usage: "weave",
         key: "weave",
@@ -107,7 +107,7 @@ export function parseGameParams(): GameParams {
         weave: search.has("weave"),
         cells: __DEBUG__ && search.has("cells"),
         waypoints: __DEBUG__ && search.has("waypoints"),
-        field: search.get("field") === "circle" ? "circle" : undefined
+        field: search.get("field") === "square" ? "square" : "circle"
     };
 }
 

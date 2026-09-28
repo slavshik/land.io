@@ -9,3 +9,14 @@ export function mountUI(autoplay = false) {
     if (!root) throw new Error("No #ui element found");
     render(<App autoplay={autoplay} />, root);
 }
+
+export function showStartupError() {
+    const root = document.getElementById("ui");
+    if (!root) return;
+    render(
+        <div role="alert" style="padding: 24px; color: #fff4dc; background: #1a1a2e; pointer-events: auto">
+            This level could not be loaded. Please reload to try again.
+        </div>,
+        root
+    );
+}

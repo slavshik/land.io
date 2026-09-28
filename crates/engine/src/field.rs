@@ -32,12 +32,15 @@ impl Field {
     /// corners or is not convex.
     pub fn convex(points: Vec<[f32; 2]>) -> Option<Self> {
         let n = points.len();
-        if n < 3 {
+        if n < 3 || points.iter().flatten().any(|v| !v.is_finite()) {
             return None;
         }
         let mut sign = 0.0f32;
         for i in 0..n {
             let (a, b, c) = (points[i], points[(i + 1) % n], points[(i + 2) % n]);
+            if (b[0] - a[0]).hypot(b[1] - a[1]) < 1e-6 {
+                return None;
+            }
             let cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
             if cross.abs() < 1e-6 {
                 continue;
@@ -45,6 +48,17 @@ impl Field {
             if sign == 0.0 {
                 sign = cross.signum();
             } else if cross.signum() != sign {
+                return None;
+            }
+        }
+        // Local turn direction alone also accepts self-intersecting stars.
+        // Every vertex must lie on the inside of every edge. This runs only
+        // when a level is loaded, never in the simulation hot path.
+        for i in 0..n {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            if points.iter().any(|p| {
+                sign * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < -1e-6
+            }) {
                 return None;
             }
         }
@@ -222,6 +236,15 @@ mod tests {
     fn a_point_inside_is_left_alone() {
         let f = Field::circle(20.0, 64);
         assert_eq!(f.clamp(3.0, -4.0, EDGE_MARGIN), (3.0, -4.0));
+    }
+
+    #[test]
+    fn malformed_level_outlines_are_refused() {
+        assert!(Field::convex(vec![[0.0, 0.0], [f32::NAN, 0.0], [0.0, 10.0]]).is_none());
+        assert!(Field::convex(vec![[0.0, 0.0], [10.0, 0.0], [10.0, 0.0], [0.0, 10.0]]).is_none());
+        let ring = Field::circle(20.0, 10).points;
+        let star = (0..10).map(|i| ring[(i * 3) % 10]).collect();
+        assert!(Field::convex(star).is_none());
     }
 
     #[test]

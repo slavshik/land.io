@@ -37,10 +37,14 @@ make dev
 
 Add `?autoplay` to the game URL to let bot AI steer your player while the camera
 follows it, for example `http://localhost:5173/?autoplay&bots=10`. Use
-`?autoplay&bots=0` to watch it expand alone, or add `&field=circle` for a round
-field. Autoplay starts moving immediately, hides the joystick, ignores movement
-keys, and uses automatic bot respawns. Remove `autoplay` and reload to play
-manually. Use the actual port printed by `make dev`.
+`?autoplay&bots=0` to watch it expand alone. The field is circular by default;
+add `&field=square` to use the square walls. Autoplay starts moving immediately,
+hides the joystick, ignores movement keys, and uses automatic bot respawns.
+Remove `autoplay` and reload to play manually. Use the actual port printed by
+`make dev`.
+
+Field outlines come from SVG level assets; see [Level fields](docs/LEVEL_FIELDS.md)
+to author a different arena. The current engine accepts closed convex outlines.
 
 ## Working with coding agents
 

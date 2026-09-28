@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-28 — SVG field walls
+
+- [x] Loaded level field outlines from SVG assets, defaulting to a circle, and shared the accepted outline across collision, fences, and minimap ([ADR 66](adr/0066-load-field-walls-from-level-svg-assets.md)); passed 293 Rust tests, native/WASM Clippy, WASM/web builds, 39 Chromium regressions, and mobile/desktop visual checks. Web lint retains its five pre-existing errors.
+
 ## 2026-09-28 — HUD corners, no capture popup
 
 - [x] Kept the leaderboard top-right and minimap bottom-right on phones and removed the capture popup ([ADR 65](adr/0065-restyle-the-hud-as-pop-print.md)); passed the web build and 34 Chromium regressions.

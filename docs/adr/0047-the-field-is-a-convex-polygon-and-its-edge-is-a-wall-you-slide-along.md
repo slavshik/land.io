@@ -8,6 +8,8 @@ Accepted
 
 Amended by [48. Players are solid discs of equal mass; contact pushes, trails still kill](0048-players-are-solid-discs-of-equal-mass-contact-pushes-trails-still-kill.md)
 
+Amended by [66. Load field walls from level SVG assets](0066-load-field-walls-from-level-svg-assets.md)
+
 ## Context
 
 Touching the edge of the map killed you (`Grid::in_bounds` → `kill_entity`).

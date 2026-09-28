@@ -181,16 +181,21 @@ function trackHuman(headers: Float32Array, h: number, kills: Uint8Array | null) 
  */
 export function waitForReady(
     worker: Worker,
-    gameParams: GameParams
+    gameParams: GameParams,
+    fieldOutline: number[]
 ): Promise<{ gridSize: number; cellSize: number; field: number[] }> {
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
         worker.addEventListener("message", function handler(e) {
             if (e.data.type === "ready") {
                 worker.removeEventListener("message", handler);
                 resolve(e.data);
+            } else if (e.data.type === "init-error") {
+                worker.removeEventListener("message", handler);
+                worker.terminate();
+                reject(new Error(e.data.message));
             }
         });
-        worker.postMessage({ type: "init", params: gameParams });
+        worker.postMessage({ type: "init", params: gameParams, fieldOutline });
     });
 }
 

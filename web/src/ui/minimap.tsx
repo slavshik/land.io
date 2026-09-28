@@ -25,6 +25,7 @@ const INK = "#111018";
 let canvas: HTMLCanvasElement | null = null;
 let youDot: HTMLDivElement | null = null;
 let worldHalf = 1;
+let fieldOutline: ArrayLike<number> = [];
 let lastDraw = -Infinity;
 
 const raycaster = new THREE.Raycaster();
@@ -33,9 +34,10 @@ const ndc = new THREE.Vector2();
 const hit = new THREE.Vector3();
 const CORNERS: readonly [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 
-/** The world's half extent, so game space maps onto the panel. */
-export function setMinimapWorld(half: number) {
+/** Map game space onto the panel using the engine's actual wall outline. */
+export function setMinimapWorld(half: number, field: ArrayLike<number>) {
     worldHalf = half;
+    fieldOutline = field;
 }
 
 /** Game-space point to 0..1 across the panel. */
@@ -67,6 +69,19 @@ export function updateMinimap(headers: Float32Array) {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
+
+    const boundary = new Path2D();
+    for (let i = 0; i < fieldOutline.length; i += 2) {
+        const x = u(fieldOutline[i]) * cw;
+        const y = v(fieldOutline[i + 1]) * ch;
+        if (i === 0) boundary.moveTo(x, y);
+        else boundary.lineTo(x, y);
+    }
+    boundary.closePath();
+    ctx.fillStyle = "#30304a";
+    ctx.fill(boundary);
+    ctx.save();
+    ctx.clip(boundary);
 
     // Territories.
     ctx.lineJoin = "round";
@@ -106,6 +121,11 @@ export function updateMinimap(headers: Float32Array) {
             ctx.setLineDash([]);
         }
     }
+
+    ctx.restore();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#fff4dc";
+    ctx.stroke(boundary);
 
     // The human, while it is on the field.
     if (youDot) {

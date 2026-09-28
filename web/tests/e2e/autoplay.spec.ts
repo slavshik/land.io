@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }) => {
     }, { x: P.x, y: P.y, captureShare: P.captureShare });
 });
 
-for (const field of ["", "&field=circle"]) {
+for (const field of ["", "&field=square"]) {
     test(`autoplay moves and captures as player 1${field}`, async ({ page }) => {
         await page.goto(`/?autoplay&bots=0${field}`);
         await expect.poll(() => page.evaluate(() => window.autoplayProbe.headers.length)).toBeGreaterThan(0);

@@ -27,6 +27,12 @@ Territories are polygons plus grid ownership; trails have width and per-cell
 ranges. The field is a convex polygon. Players are equal-mass discs that push
 one another; field and body contact do not kill, but trails still do.
 
+Levels supply their field through an SVG asset (`web/src/level-field.ts`).
+The browser samples its closed outline once; the worker scales it to the
+grid and Rust validates it. The accepted outline drives both collision and the
+3D fence, ground, and minimap. The default asset is circular; see
+[Level fields](LEVEL_FIELDS.md) for authoring and current shape restrictions.
+
 `crates/engine/src/lib.rs` exports the wasm-bindgen `Game` class. Its API includes
 `set_target_angle(angle)`, `tick(dt)` (seconds), `add_bot()`, and `respawn()`, plus
 pointer/length accessors for players, trails, zones, captures, grooves, and grid
