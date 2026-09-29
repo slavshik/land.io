@@ -700,3 +700,46 @@ fn self_intersection_detects_a_crossing_of_the_first_segment_from_a_long_trail()
         "closing the loop across the opening segment must be caught"
     );
 }
+
+// ── Where a cut lands (arc lengths) ─────────────────────────────────────────
+
+/// A trail from (0, 0) east to (10, 0), then north to (10, 10), with the
+/// render anchor 1 unit back inside the zone at (-1, 0).
+fn l_trail() -> Trail {
+    let mut t = Trail::new();
+    t.set_anchor(-1.0, 0.0);
+    t.start(0.0, 0.0);
+    t.add_point(10.0, 0.0);
+    t.add_point(10.0, 10.0);
+    t
+}
+
+#[test]
+fn arc_lengths_run_from_the_anchor_along_the_drawn_line() {
+    let t = l_trail();
+    assert_eq!(t.arc_to(0), 1.0, "the anchor stub counts");
+    assert_eq!(t.arc_to(1), 11.0);
+    assert_eq!(t.arc_to(2), 21.0);
+}
+
+#[test]
+fn a_cut_lands_where_the_crossing_is() {
+    let t = l_trail();
+    // Straight down through (4, 0) on the first segment.
+    assert!((t.cut_arc(0, 4.0, 1.0, 4.0, -1.0) - 5.0).abs() < 1e-4);
+    // Across (10, 6) on the second.
+    assert!((t.cut_arc(1, 9.0, 6.0, 11.0, 6.0) - 17.0).abs() < 1e-4);
+    // The live segment, from (10, 10) to an owner at (4, 10): crossed at (7, 10).
+    assert!((t.live_cut_arc(7.0, 11.0, 7.0, 9.0, 4.0, 10.0) - 24.0).abs() < 1e-4);
+}
+
+#[test]
+fn a_self_cut_says_where_it_crossed() {
+    let mut t = l_trail();
+    t.add_point(5.0, 10.0);
+    t.add_point(5.0, 2.0);
+    // Heading on south from (5, 2) to (5, -1) crosses the first segment at (5, 0).
+    let arc = t.self_cut_arc(5.0, 2.0, 5.0, -1.0).expect("the step crosses the trail");
+    assert!((arc - 6.0).abs() < 1e-4, "{arc}");
+    assert!(t.self_cut_arc(5.0, 2.0, 5.0, 1.0).is_none());
+}

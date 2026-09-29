@@ -77,3 +77,4 @@
 * [75. Spill a third of the coins and fly pickups to the HUD](0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)
 * [76. Compile shaders before play and pool effect materials](0076-compile-shaders-before-play-and-pool-effect-materials.md)
 * [77. Fly pickups to the HUD as the 3D model](0077-fly-pickups-to-the-hud-as-the-3d-model.md)
+* [78. Eat a cut trail away from the cut](0078-eat-a-cut-trail-away-from-the-cut.md)

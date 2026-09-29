@@ -28,12 +28,13 @@ impl GameEngine {
             let state = self.world.get::<&PlayerState>(entity).unwrap();
             if state.outside_zone && !state.is_dying() {
                 let trail = self.world.get::<&Trail>(entity).unwrap();
-                if trail.check_self_intersection_segment(prev_x, prev_y, new_x, new_y) {
+                if let Some(arc) = trail.self_cut_arc(prev_x, prev_y, new_x, new_y) {
                     drop(trail);
                     drop(state);
                     let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
                     state.dying_timer = crate::components::DYING_DURATION;
                     state.dying_killer = 0;
+                    state.cut_at = Some(arc);
                 }
             }
         }
@@ -59,6 +60,7 @@ impl GameEngine {
                         state.outside_zone = false;
                         state.dying_timer = -1.0; // cancel death
                         state.dying_killer = 0;
+                        state.cut_at = None;
                         return;
                     }
 
@@ -186,6 +188,7 @@ impl GameEngine {
             // Survived! Cancel dying grace period
             state.dying_timer = -1.0;
             state.dying_killer = 0;
+            state.cut_at = None;
         }
         // Reset bot navigation so it plans a new expansion cycle
         if let Ok(mut ai) = self.world.get::<&mut BotAI>(entity) {

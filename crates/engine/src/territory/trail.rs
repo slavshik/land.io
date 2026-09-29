@@ -112,6 +112,9 @@ impl Trail {
 
     /// Check if the movement segment (prev→cur) intersects any existing trail segment.
     /// Also checks the "head" segment (last_point→cur) against non-adjacent segments.
+    /// The engine uses `self_cut_arc`, which also says where; this stays for
+    /// the tests that pin the rule.
+    #[cfg(test)]
     pub fn check_self_intersection_segment(
         &self,
         prev_x: f32,
@@ -119,8 +122,16 @@ impl Trail {
         cur_x: f32,
         cur_y: f32,
     ) -> bool {
+        self.self_cut_arc(prev_x, prev_y, cur_x, cur_y).is_some()
+    }
+
+    /// Where the movement segment (prev→cur), or the head segment
+    /// (last_point→cur), first crosses the trail itself, as an arc length
+    /// (`arc_to`); `None` when it does not. The same checks as
+    /// `check_self_intersection_segment`.
+    pub fn self_cut_arc(&self, prev_x: f32, prev_y: f32, cur_x: f32, cur_y: f32) -> Option<f32> {
         if self.points.len() < 2 {
-            return false;
+            return None;
         }
 
         let last_idx = self.points.len() - 1;
@@ -132,7 +143,7 @@ impl Trail {
                 let (ax, ay) = self.points[i];
                 let (bx, by) = self.points[i + 1];
                 if segments_intersect(ax, ay, bx, by, prev_x, prev_y, cur_x, cur_y) {
-                    return true;
+                    return Some(self.cut_arc(i, prev_x, prev_y, cur_x, cur_y));
                 }
             }
         }
@@ -144,12 +155,47 @@ impl Trail {
                 let (ax, ay) = self.points[i];
                 let (bx, by) = self.points[i + 1];
                 if segments_intersect(ax, ay, bx, by, cx, cy, cur_x, cur_y) {
-                    return true;
+                    return Some(self.cut_arc(i, cx, cy, cur_x, cur_y));
                 }
             }
         }
 
-        false
+        None
+    }
+
+    /// Length of the trail as drawn, from its start to waypoint `idx`: the
+    /// render anchor's stub first, then each segment. The same line the
+    /// renderer draws from `write_to_buffer`, so an arc length means the same
+    /// point to both.
+    pub fn arc_to(&self, idx: usize) -> f32 {
+        let mut arc = match (self.anchor, self.points.first()) {
+            (Some((ax, ay)), Some(&(x, y))) => dist(ax, ay, x, y),
+            _ => 0.0,
+        };
+        for w in self.points.windows(2).take(idx) {
+            arc += dist(w[0].0, w[0].1, w[1].0, w[1].1);
+        }
+        arc
+    }
+
+    /// Arc length (`arc_to`) at which query segment `(p, q)` crosses the
+    /// committed segment `seg_idx`.
+    pub fn cut_arc(&self, seg_idx: usize, px: f32, py: f32, qx: f32, qy: f32) -> f32 {
+        let Some(&a) = self.points.get(seg_idx) else {
+            return self.arc_to(self.points.len().saturating_sub(1));
+        };
+        let b = self.points.get(seg_idx + 1).copied().unwrap_or(a);
+        self.arc_to(seg_idx) + crossing_along(a, b, (px, py), (qx, qy))
+    }
+
+    /// Arc length (`arc_to`) at which query segment `(p, q)` crosses the live
+    /// segment, from the last waypoint to the owner at `(owner_x, owner_y)`.
+    pub fn live_cut_arc(&self, px: f32, py: f32, qx: f32, qy: f32, owner_x: f32, owner_y: f32) -> f32 {
+        let last = self.points.len().saturating_sub(1);
+        let Some(&a) = self.points.last() else {
+            return 0.0;
+        };
+        self.arc_to(last) + crossing_along(a, (owner_x, owner_y), (px, py), (qx, qy))
     }
 
     /// Check if a specific committed trail segment intersects with the query segment.
@@ -220,6 +266,25 @@ impl Trail {
 #[inline]
 fn dist(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
     ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt()
+}
+
+/// How far along segment `a → b` the segment `p → q` crosses it. Parallel
+/// segments that touch (the collinear cases `segments_intersect` accepts)
+/// take the point of `a → b` nearest `p`.
+fn crossing_along(a: (f32, f32), b: (f32, f32), p: (f32, f32), q: (f32, f32)) -> f32 {
+    let (abx, aby) = (b.0 - a.0, b.1 - a.1);
+    let len = (abx * abx + aby * aby).sqrt();
+    if len < 1e-6 {
+        return 0.0;
+    }
+    let (pqx, pqy) = (q.0 - p.0, q.1 - p.1);
+    let denom = abx * pqy - aby * pqx;
+    let t = if denom.abs() > 1e-9 {
+        ((p.0 - a.0) * pqy - (p.1 - a.1) * pqx) / denom
+    } else {
+        ((p.0 - a.0) * abx + (p.1 - a.1) * aby) / (len * len)
+    };
+    t.clamp(0.0, 1.0) * len
 }
 
 /// Test if two line segments (a-b) and (c-d) intersect (proper intersection).

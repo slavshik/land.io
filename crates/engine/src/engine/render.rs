@@ -88,6 +88,7 @@ impl GameEngine {
             for &n in &state.collected {
                 self.render_buf.players.push(n as f32);
             }
+            self.render_buf.players.push(state.cut_at.unwrap_or(-1.0));
         }
 
         if self.collectibles.changed {

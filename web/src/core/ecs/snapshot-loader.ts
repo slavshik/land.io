@@ -72,6 +72,9 @@ export function loadSnapshot(world: GameWorld, snapshot: GameSnapshot) {
             player.state.dying_timer >= 0
                 ? 1.0 - Math.max(0, Math.min(1, player.state.dying_timer / 0.3))
                 : 0;
+        // Snapshots draw trails whole: their buffer has no anchor stub, so
+        // the engine's arc lengths would land a little off.
+        PlayerData.cutAt[eid] = -1;
 
         // Trail data
         const trailPts = player.trail.points;

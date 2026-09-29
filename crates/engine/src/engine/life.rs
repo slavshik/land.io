@@ -78,6 +78,7 @@ impl GameEngine {
             state.outside_zone = false;
             state.dying_timer = -1.0;
             state.dying_killer = 0;
+            state.cut_at = None;
             state.kills.clear();
             state.score = 0;
             state.collected = [0; crate::collectible::KIND_COUNT];

@@ -16,8 +16,11 @@ export const PlayerData = defineComponent({
     id: Types.ui8,
     alive: Types.ui8,
     color: Types.ui32,
-    /** 0.0 = normal, 0→1 = fading out (dying grace period) */
-    dyingProgress: Types.f32
+    /** 0 = normal; 0→1 over the dying grace period */
+    dyingProgress: Types.f32,
+    /** Where the cut that started the grace period landed, as an arc length
+     *  along the drawn trail; -1 when not dying. */
+    cutAt: Types.f32
 });
 
 /** Trail render state */

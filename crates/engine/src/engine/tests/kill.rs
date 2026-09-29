@@ -95,12 +95,14 @@ fn getting_home_inside_the_grace_period_credits_no_one() {
         s.outside_zone = true;
         s.dying_timer = DYING_DURATION;
         s.dying_killer = killer_id;
+        s.cut_at = Some(4.0);
     }
     for _ in 0..60 {
         engine.tick(DT);
     }
     assert!(state(&engine, victim).alive, "the victim should have escaped");
     assert!(state(&engine, killer).kills.is_empty());
+    assert_eq!(state(&engine, victim).cut_at, None, "an escape forgets the cut");
 }
 
 #[test]
@@ -135,4 +137,42 @@ fn crossing_your_own_trail_credits_no_one() {
     for &e in &engine.player_entities {
         assert!(state(&engine, e).kills.is_empty(), "someone was credited");
     }
+}
+
+#[test]
+fn a_cut_records_where_it_landed_until_the_grace_period_ends() {
+    let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+    let killer = puppet(&mut engine);
+    let victim = puppet(&mut engine);
+    place(&mut engine, victim, 0.0, 0.0, PI / 2.0);
+    for _ in 0..30 {
+        engine.tick(DT);
+    }
+    let idx = engine.player_entities.iter().position(|&e| e == victim).unwrap();
+    // The killer crosses the victim's trail at x = 0 on its way east.
+    place(&mut engine, killer, -3.0, 2.0, 0.0);
+    let mut cut = None;
+    for _ in 0..30 {
+        engine.tick(DT);
+        if let Some(arc) = state(&engine, victim).cut_at {
+            cut = Some(arc);
+            break;
+        }
+    }
+    let arc = cut.expect("the crossing starts the grace period with a cut");
+    let trail = (*engine.world.get::<&Trail>(victim).unwrap()).clone();
+    let (x, y) = {
+        let t = engine.world.get::<&Transform>(victim).unwrap();
+        (t.x, t.y)
+    };
+    assert!(arc > 0.0 && arc < trail.length(x, y) + trail.arc_to(0), "within the trail: {arc}");
+    let stride = PLAYER_STRIDE;
+    assert_eq!(engine.render_buf.players[idx * stride + 12], arc, "sent to the renderer");
+
+    for _ in 0..30 {
+        engine.tick(DT);
+    }
+    assert!(!state(&engine, victim).alive);
+    assert_eq!(state(&engine, victim).cut_at, None, "a death forgets the cut");
+    assert_eq!(engine.render_buf.players[idx * stride + 12], -1.0);
 }

@@ -44,11 +44,14 @@ export const enum P {
     score = 19,
     /** Skulls, and coins, picked up this life. */
     skulls = 20,
-    coins = 21
+    coins = 21,
+    /** Arc length along the drawn trail where the cut that started the dying
+     *  grace period landed; -1 when not dying. */
+    cutAt = 22
 }
 
 /** Floats per player in the header buffer. */
-export const PLAYER_HEADER = 22;
+export const PLAYER_HEADER = 23;
 
 /**
  * One collectible in the frame's `collectibles` buffer, straight from the

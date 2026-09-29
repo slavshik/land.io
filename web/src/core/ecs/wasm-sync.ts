@@ -18,5 +18,6 @@ export function wasmSyncSystem(
         Steering.angle[eid] = headers[h + P.angle];
         PlayerData.alive[eid] = headers[h + P.alive] > 0 ? 1 : 0;
         PlayerData.dyingProgress[eid] = headers[h + P.dyingProgress];
+        PlayerData.cutAt[eid] = headers[h + P.cutAt];
     }
 }
