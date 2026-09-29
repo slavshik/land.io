@@ -46,6 +46,7 @@ fn steer(hunt: &mut Hunting, engine: &GameEngine, hunter: Entity, angle: f32) ->
             origin: [0.0, 0.0],
             angle,
             field: &engine.field,
+            trail_boxes: None,
         },
         &engine.world,
         hunter,
@@ -246,7 +247,8 @@ fn hunts_preserve_escape_enclosure_and_wall_priority() {
             HuntView {
                 origin: [9.0, 0.0],
                 angle: 0.0,
-                field: &small_field
+                field: &small_field,
+                trail_boxes: None,
             },
             &engine.world,
             hunter,

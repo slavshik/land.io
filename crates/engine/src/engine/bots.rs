@@ -15,6 +15,28 @@ impl GameEngine {
         // Collect bots that need respawning
         let mut to_respawn: Vec<(Entity, usize)> = Vec::new();
 
+        // The box round every huntable trail and its head, once for all the
+        // bots: nothing a bot does below moves a trail. See `HuntView`.
+        let mut boxes = std::mem::take(&mut self.hunt_boxes);
+        boxes.clear();
+        for &entity in &self.player_entities {
+            let mut bb = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+            let huntable = self
+                .world
+                .get::<&PlayerState>(entity)
+                .is_ok_and(|s| s.alive && s.outside_zone && !s.is_dying());
+            if huntable {
+                if let (Ok(trail), Ok(head)) = (self.world.get::<&Trail>(entity), self.world.get::<&Transform>(entity)) {
+                    if !trail.points.is_empty() {
+                        for &(x, y) in trail.points.iter().chain(std::iter::once(&(head.x, head.y))) {
+                            bb = [bb[0].min(x), bb[1].min(y), bb[2].max(x), bb[3].max(y)];
+                        }
+                    }
+                }
+            }
+            boxes.push(bb);
+        }
+
         for (idx, &entity) in self.player_entities.iter().enumerate() {
             if self.world.get::<&BotPlayer>(entity).is_err() {
                 continue;
@@ -76,6 +98,7 @@ impl GameEngine {
                         origin: [x, y],
                         angle,
                         field: &self.field,
+                        trail_boxes: Some(&boxes),
                     },
                     &self.world,
                     entity,
@@ -116,6 +139,8 @@ impl GameEngine {
                 }
             }
         }
+
+        self.hunt_boxes = boxes;
 
         // Respawn dead bots
         for (entity, idx) in to_respawn {

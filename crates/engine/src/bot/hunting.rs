@@ -30,7 +30,15 @@ pub(crate) struct HuntView<'a> {
     pub origin: [f32; 2],
     pub angle: f32,
     pub field: &'a Field,
+    /// Per entry of `entities`, the box round that player's trail and head
+    /// (`[min_x, min_y, max_x, max_y]`), worked out once per tick for every
+    /// bot; `None` to look at every trail.
+    pub trail_boxes: Option<&'a [[f32; 4]]>,
 }
+
+/// The longest ray a hunt casts: a hunter further than this outside a
+/// trail's box cannot reach any segment of it.
+const MAX_RANGE: f32 = if FORWARD_RANGE > SIDE_RANGE { FORWARD_RANGE } else { SIDE_RANGE };
 
 impl Hunting {
     pub fn active(&self) -> bool {
@@ -102,9 +110,19 @@ impl Hunting {
                 ([-sin, cos], SIDE_RANGE),
                 ([sin, -cos], SIDE_RANGE),
             ];
-            for &entity in entities {
+            for (k, &entity) in entities.iter().enumerate() {
                 if entity == hunter {
                     continue;
+                }
+                // Nowhere near this trail: `attack_point` would turn down
+                // every segment of it on every ray, since each segment's box
+                // lies inside the trail's. Skipped before its components are
+                // even looked up; most trails are elsewhere on the field.
+                if let Some(bb) = view.trail_boxes.and_then(|boxes| boxes.get(k)) {
+                    let [x, y] = view.origin;
+                    if x < bb[0] - MAX_RANGE || x > bb[2] + MAX_RANGE || y < bb[1] - MAX_RANGE || y > bb[3] + MAX_RANGE {
+                        continue;
+                    }
                 }
                 let Ok(state) = world.get::<&PlayerState>(entity) else {
                     continue;

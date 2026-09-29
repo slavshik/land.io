@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::components::PLAYER_RADIUS;
 use crate::field::Field;
-use crate::geometry::point_in_polygon;
+use crate::geometry::BandedPolygon;
 
 /// What a collectible is. Everything per kind lives in the methods below, so
 /// a new kind is one more variant and one more arm in each.
@@ -69,6 +69,8 @@ pub const COLLECT_EVENT_STRIDE: usize = 6;
 const MAX_REACH: f32 = PLAYER_RADIUS + 0.6;
 /// Ids wrap before f32 stops holding every integer exactly.
 const ID_WRAP: u32 = 1 << 24;
+/// Height of the bands a zone's edges are binned into for `collect_enclosed`.
+const ENCLOSE_BAND: f32 = 2.0;
 /// Share of a killed player's cells that get a coin. One per cell buried the
 /// field in coins after a big kill.
 pub const COIN_SHARE: f32 = 0.3;
@@ -226,6 +228,11 @@ impl Collectibles {
         for p in inside {
             bb = [bb[0].min(p[0]), bb[1].min(p[1]), bb[2].max(p[0]), bb[3].max(p[1])];
         }
+        // A big zone can hold thousands of coins: its edges are banded once
+        // so each coin walks only the few that span its height. See
+        // docs/adr/0079.
+        let inside_bands = BandedPolygon::new(inside, ENCLOSE_BAND);
+        let outside_bands = BandedPolygon::new(outside, ENCLOSE_BAND);
         let before = self.collected.len();
         let collected = &mut self.collected;
         self.items.retain(|c| {
@@ -233,8 +240,8 @@ impl Collectibles {
                 && c.x <= bb[2]
                 && c.y >= bb[1]
                 && c.y <= bb[3]
-                && point_in_polygon(c.x, c.y, inside)
-                && !(outside.len() >= 3 && point_in_polygon(c.x, c.y, outside));
+                && inside_bands.contains(c.x, c.y)
+                && !(outside.len() >= 3 && outside_bands.contains(c.x, c.y));
             if enclosed {
                 collected.push(Collect { id: c.id, player, kind: c.kind, x: c.x, y: c.y, value: c.kind.value() });
             }

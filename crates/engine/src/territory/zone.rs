@@ -119,10 +119,34 @@ impl Zone {
         let row_min = (((min_y + half) / cs).floor() as i32).clamp(0, last) as u32;
         let row_max = (((max_y + half) / cs).ceil() as i32).clamp(0, last) as u32;
 
+        // Scanline: for each row, find once which edges cross its centre
+        // line, then test each cell against just those. This is exactly
+        // `point_in_polygon` — same crossing rule, same arithmetic, so the
+        // same cells — without re-walking every edge for every cell. On a
+        // zone of a few hundred points that took most of a capture tick
+        // (2.4 ms of 3 for a zone a third of the field). See docs/adr/0079.
+        if self.points.len() < 3 {
+            return;
+        }
+        let mut crossings: Vec<(f32, f32)> = Vec::with_capacity(16);
         for row in row_min..=row_max {
+            let (_, py) = grid.cell_to_world(col_min, row);
+            crossings.clear();
+            let mut prev = self.points[self.points.len() - 1];
+            for &next in &self.points {
+                if (next[1] > py) != (prev[1] > py) {
+                    let reach = (py - next[1]) * (prev[0] - next[0]) / (prev[1] - next[1]);
+                    crossings.push((next[0], reach));
+                }
+                prev = next;
+            }
+            if crossings.is_empty() {
+                continue;
+            }
             for col in col_min..=col_max {
-                let (wx, wy) = grid.cell_to_world(col, row);
-                if geometry::point_in_polygon(wx, wy, &self.points) {
+                let (px, _) = grid.cell_to_world(col, row);
+                let inside = crossings.iter().fold(false, |inside, &(nx, reach)| inside ^ ((px - nx) < reach));
+                if inside {
                     grid.set(col, row, self.owner);
                 }
             }
