@@ -2,9 +2,13 @@
 VITE_DIR := web
 include make/vite.mk
 
+CARGO_ENV ?= PATH="$(HOME)/.cargo/bin:$(PATH)"
+CARGO ?= $(CARGO_ENV) cargo
+WASM_PACK ?= $(CARGO_ENV) wasm-pack
+
 PW_PORT ?= 4173
 
-.PHONY: setup build test wasm lint-rust hooks
+.PHONY: setup build test test-rust wasm lint lint-rust lint-web check hooks
 
 # The local file: dependency must exist before Bun installs it.
 setup: wasm
@@ -17,18 +21,29 @@ test: build
 	cd web && PW_PORT="$(PW_PORT)" bun run test --project=chromium
 
 wasm:
-	cd crates/engine && PATH="$(HOME)/.cargo/bin:$(PATH)" wasm-pack build --target web --out-dir pkg
+	cd crates/engine && $(WASM_PACK) build --target web --out-dir pkg
 
 # Project-specific prerequisites stay outside the portable Vite targets.
 dev tailscale: wasm
 preview: build
 
+test-rust:
+	$(CARGO) test -p paper-io-engine
+
 # Rust must build without warnings. Both targets, because part of the engine is
 # `cfg(target_arch = "wasm32")`-specific: native covers the lib, tests and
 # probes, wasm32 covers what actually ships. Run by CI and the pre-commit hook.
 lint-rust:
-	PATH="$(HOME)/.cargo/bin:$(PATH)" cargo clippy -p paper-io-engine --all-targets -- -D warnings
-	PATH="$(HOME)/.cargo/bin:$(PATH)" cargo clippy -p paper-io-engine --lib --target wasm32-unknown-unknown -- -D warnings
+	$(CARGO) clippy -p paper-io-engine --all-targets -- -D warnings
+	$(CARGO) clippy -p paper-io-engine --lib --target wasm32-unknown-unknown -- -D warnings
+
+lint-web:
+	cd web && bun run lint
+
+lint: lint-rust lint-web
+
+# Unified verification gate: lint both Rust and web, run Rust tests, build, and run browser regressions.
+check: lint test-rust build test
 
 # One-time, per clone: use the versioned hooks in .githooks/.
 hooks:

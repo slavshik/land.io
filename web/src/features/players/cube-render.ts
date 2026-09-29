@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { defineQuery, IWorld } from "bitecs";
+import { defineQuery } from "bitecs";
 import { Position, Steering, PlayerData } from "../../core/ecs/components";
 import type { GameWorld } from "../../core/ecs/world";
 

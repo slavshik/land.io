@@ -110,7 +110,11 @@ export class FpsMeter {
         for (let i = 0; i < frames.length; i++) {
             const x = i * w;
             const y = canvas.height - (frames[i] / max) * canvas.height;
-            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            if (i === 0) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
         }
         ctx.strokeStyle = '#0f0';
         ctx.lineWidth = 1;
@@ -125,7 +129,11 @@ export class FpsMeter {
             for (let i = 0; i < wasmHistory.length; i++) {
                 const x = i * ww;
                 const y = canvas.height * (1 - Math.min(wasmHistory[i] / 16.7, 1));
-                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                if (i === 0) {
+                    ctx.moveTo(x, y);
+                } else {
+                    ctx.lineTo(x, y);
+                }
             }
             ctx.strokeStyle = '#f90';
             ctx.lineWidth = 1;

@@ -53,11 +53,12 @@ setup and validation commands, architecture, coding conventions, and the ADR
 workflow. Start an agent in the repository root and have it read that file if
 its tool does not discover it automatically.
 
-`CLAUDE.md` and `.github/copilot-instructions.md` point to the same guide for
-existing integrations. Keep project instructions in `AGENTS.md` so they stay
-consistent across tools. Claude Code, Claude Flow, MCP servers, and external
-knowledge-sync agents are optional; local agent state is not required to work
-on the project.
+`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`,
+`.windsurfrules`, `.clinerules`, and `.agents/` point to the same guide or
+provide project skills for their respective tools. Keep project instructions in
+`AGENTS.md` so they stay consistent across tools. Claude Code, Claude Flow,
+MCP servers, and external knowledge-sync agents are optional; local agent
+state is not required to work on the project.
 
 ## Tailscale development
 

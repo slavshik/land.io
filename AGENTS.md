@@ -101,10 +101,12 @@ make hooks
 | Task | Command from repository root |
 | --- | --- |
 | Rebuild WASM after Rust changes | `make wasm` |
-| Rust tests | `cargo test -p paper-io-engine` |
+| Full verification gate | `make check` |
+| Full lint (Rust + Web) | `make lint` |
+| Rust tests | `make test-rust` (or `cargo test -p paper-io-engine`) |
 | One Rust test | `cargo test -p paper-io-engine <test_name>` |
 | Rust lint, native and WASM, warnings as errors | `make lint-rust` |
-| Web lint | `(cd web && bun run lint)` |
+| Web lint | `make lint-web` (or `cd web && bun run lint`) |
 | Web production build | `(cd web && bun run build)` |
 | Production build that keeps debug code | `(cd web && DEBUG_BUILD=1 bun run build)` |
 | Install browser for tests | `(cd web && npx playwright install chromium)` |
@@ -249,10 +251,13 @@ same format and update the index and any relationship links manually.
 
 Codex, Cursor, Copilot's coding agent, Jules, opencode, Zed and Amp read
 `AGENTS.md` natively. The rest are wired to it: `CLAUDE.md` imports it
-(`@AGENTS.md`), `.gemini/settings.json` makes Gemini CLI load it,
-`.aider.conf.yml` makes Aider read it, and `.github/copilot-instructions.md`
-points Copilot Chat at it. For any other agent, tell it to read this file or
-configure its instruction entry point to reference it. Shared
-rules and review guidance belong in version control; local permissions, session
-history, memory databases, and orchestration state do not. The existing ignored
-`.claude/` and `.claude-flow/` directories are optional local tooling.
+(`@AGENTS.md`), `GEMINI.md` and `.gemini/settings.json` wire Google Antigravity
+and Gemini CLI to it, `.cursorrules` and `.windsurfrules` connect Cursor and
+Windsurf, `.clinerules` connects Cline / Roo Code, `.aider.conf.yml` makes
+Aider read it, and `.github/copilot-instructions.md` points Copilot Chat at it.
+Reusable agent skills and project rules live in `.agents/` (`.agents/skills/`,
+`.agents/rules/`). For any other agent, tell it to read this file or configure
+its instruction entry point to reference it. Shared rules and review guidance
+belong in version control; local permissions, session history, memory databases,
+and orchestration state do not. The existing ignored `.claude/` and
+`.claude-flow/` directories are optional local tooling.

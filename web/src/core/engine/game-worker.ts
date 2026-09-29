@@ -52,10 +52,6 @@ const MAX_KILLS = 64;
  */
 let maxPlayers = 16;
 
-// Track what changed to avoid redundant copies
-let prevTrailLens: number[] = [];
-let lastSentGridDirty = false;
-
 async function initialize({ bots, gridSize, cellSize, autoplay, waypoints }: GameParams, fieldOutline: number[]) {
     sendWaypoints = __DEBUG__ && !!waypoints;
     const wasm = await init();
@@ -86,7 +82,6 @@ async function initialize({ bots, gridSize, cellSize, autoplay, waypoints }: Gam
     captureBuf = new Float32Array(maxPlayers * MAX_CAPTURE_FLOATS);
     grooveBuf = new Float32Array(maxPlayers * MAX_GROOVE_FLOATS);
     killsBuf = new Uint8Array(maxPlayers * MAX_KILLS);
-    prevTrailLens = new Array(maxPlayers).fill(0);
 
     self.postMessage({
         type: "ready",

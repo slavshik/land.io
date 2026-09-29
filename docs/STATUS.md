@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-29 — Agentic workflow improvements & clean web lint
+
+- [x] Fixed 5 pre-existing web lint errors, added make check/lint/test-rust targets, added agent entry points (GEMINI.md, .cursorrules, .windsurfrules, .clinerules) and .agents/ project skills; passed make check (314 Rust tests, native/WASM Clippy, web lint with 0 errors, web build, 43 Chromium regressions).
+
 ## 2026-09-29 — Capture hitch: shader recompiles
 
 - [x] Profiled the lag after a zone cut to a shader recompiled on every capture and death, pooled effect materials and warmed programs on the first frame ([ADR 76](adr/0076-compile-shaders-before-play-and-pool-effect-materials.md)); capture frames 4–7 ms → 0.7–2.9 ms; passed 43 Chromium regressions (new shader-warmup spec, verified to fail on the old code) and the web build. Web lint keeps its five pre-existing errors.
