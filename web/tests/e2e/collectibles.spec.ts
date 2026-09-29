@@ -88,11 +88,12 @@ test("an empty field has no skull or coin pixels", async ({ page }) => {
     expect(await page.evaluate(countPixels, "coin")).toBeLessThan(50);
 });
 
-test("a coin the human takes flies into the coin counter and counts when it lands", async ({ page }) => {
+test("a coin the human takes flies to the coin counter, counts as it lands and pops the icon", async ({ page }) => {
     await page.addInitScript(
         ({ px, py, pid, coins }) => {
             const Original = window.Worker;
             let sent = false;
+            (window as unknown as { __sentAt: number }).__sentAt = 0;
             window.Worker = class extends Original {
                 constructor(...args: ConstructorParameters<typeof Worker>) {
                     super(...args);
@@ -103,6 +104,7 @@ test("a coin the human takes flies into the coin counter and counts when it land
                         // One pickup by the human, then its tally from then on.
                         if (!sent) {
                             sent = true;
+                            (window as unknown as { __sentAt: number }).__sentAt = performance.now();
                             msg.collects = new Float32Array([msg.headers[pid], 1, msg.headers[px] + 2, msg.headers[py] + 3, 1, 999]);
                         }
                         msg.headers[coins] = 1;
@@ -113,13 +115,21 @@ test("a coin the human takes flies into the coin counter and counts when it land
         { px: P.x, py: P.y, pid: P.id, coins: P.coins }
     );
     await page.goto("/?play&bots=0&preserveBuffer");
-    const inAir = () =>
-        page.evaluate(() => ({
-            flying: document.querySelectorAll("body > svg").length,
-            shown: document.querySelector("[data-testid=coins]")?.textContent
-        }));
-    await expect.poll(async () => (await inAir()).flying, { timeout: 10_000, intervals: [20] }).toBe(1);
-    expect((await inAir()).shown).toBe("0");
+    await page.waitForFunction(() => (window as unknown as { __sentAt: number }).__sentAt > 0, null, { timeout: 10_000 });
+    // In the air: the tally has gone up but the counter waits for the coin.
+    expect(await page.getByTestId("coins").textContent()).toBe("0");
+    const popped = page.evaluate(
+        () =>
+            new Promise<boolean>(resolve => {
+                const icon = document.querySelector("[data-testid=coins] > span");
+                const check = () => {
+                    if (icon && icon.getAnimations().length > 0) resolve(true);
+                    else requestAnimationFrame(check);
+                };
+                check();
+                setTimeout(() => resolve(false), 2000);
+            })
+    );
     await expect(page.getByTestId("coins")).toHaveText("1", { timeout: 2000 });
-    expect((await inAir()).flying).toBe(0);
+    expect(await popped, "the counter icon pops when the coin lands").toBe(true);
 });

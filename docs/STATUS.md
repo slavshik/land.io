@@ -1,5 +1,9 @@
 # Project Status
 
+
+## 2026-09-29 — 3D pickups fly to the HUD
+
+- [x] Flew the human's pickups to their counter as the 3D model, turning face on to land, with the counter icon popping on arrival ([ADR 77](adr/0077-fly-pickups-to-the-hud-as-the-3d-model.md)); passed `make check` (0 lint errors, 314 Rust tests, build, 43 Chromium regressions) and a mobile screenshot check.
 ## 2026-09-29 — Agentic workflow improvements & clean web lint
 
 - [x] Fixed 5 pre-existing web lint errors, added make check/lint/test-rust targets, added agent entry points (GEMINI.md, .cursorrules, .windsurfrules, .clinerules) and .agents/ project skills; passed make check (314 Rust tests, native/WASM Clippy, web lint with 0 errors, web build, 43 Chromium regressions).

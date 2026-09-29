@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { C, COLLECTIBLE_STRIDE, P, PLAYER_HEADER } from "../../core/engine/frame-layout";
 import { ownerAt } from "../../core/engine/owner-grid";
-import { worldToScreen } from "../../core/scene/world-to-screen";
+import { getCamera } from "../../core/scene/camera";
 import { landFlight, pendingCollects } from "./collect-events";
-import { flyToCounter } from "./counter-flight";
+import { arriveAtCounter, counterIcon } from "./counter-flight";
 import { coinModel, skullModel } from "./models";
 
 /**
@@ -15,9 +15,9 @@ import { coinModel, skullModel } from "./models";
  * (`collectible.rs`). Here it arrives: a skull is thrown up out of the dying
  * player and a coin falls from above, both land with a small bounce and then
  * spin in place. Near the end of its life an item shrinks away. One the
- * camera-followed player takes leaves the scene and flies across the screen
- * into its HUD counter (`counter-flight.ts`); one a bot takes flies into
- * the bot.
+ * camera-followed player takes flies, still in 3D, across the screen into
+ * its HUD counter, which pops as it lands (`counter-flight.ts`); one a bot
+ * takes flies into the bot.
  */
 
 /** `C.kind` values; match `collectible::Kind`. */
@@ -81,6 +81,18 @@ const FLY_TIME = 0.25;
 const FLY_TARGET_Y = 0.6;
 /** A capture can take hundreds of coins at once. */
 const MAX_FLYING = 512;
+/** Seconds a pickup takes to reach its HUD counter, and between pickups
+ *  set off on the same frame, so a capture's haul streams in. */
+const HUD_FLY_TIME = 0.65;
+const HUD_STAGGER = 0.035;
+/** Past this many heading for the HUD, a pickup counts at once: a capture
+ *  can take hundreds. */
+const MAX_HUD_FLIGHTS = 40;
+/** How far above the straight line on screen the path arcs, CSS px. */
+const HUD_ARC_PX = 80;
+/** How far in front of the camera a flight ends, world units: nearer than
+ *  anything in the scene, so nothing can hide it on the way. */
+const HUD_DEPTH = 6;
 const SHADOW_OPACITY = 0.3;
 /** Shadows draw after the see-through floor, which would wash over them. */
 const SHADOW_RENDER_ORDER = 10;
@@ -107,6 +119,24 @@ interface Flying {
     t: number;
 }
 
+/**
+ * A pickup on its way to the HUD. Its path is laid out on screen, from where
+ * the item was to the counter icon, and mapped back into the scene each
+ * frame at a view depth that runs from the item's to `HUD_DEPTH`. Its scale
+ * makes its on-screen width run from the item's to the icon's.
+ */
+interface HudFlight {
+    kind: number;
+    /** Where it set off: screen point (CSS px), view depth, on-screen width. */
+    sx: number;
+    sy: number;
+    depth: number;
+    width: number;
+    yaw: number;
+    /** Seconds under way; negative while waiting its turn. */
+    t: number;
+}
+
 interface KindMesh {
     mesh: THREE.InstancedMesh;
     look: KindLook;
@@ -116,6 +146,9 @@ interface KindMesh {
 
 const items = new Map<number, Item>();
 const flying: Flying[] = [];
+const hudFlights: HudFlight[] = [];
+/** Pickups set off for the HUD on the current frame, for the stagger. */
+let launchedThisFrame = 0;
 let meshes: Map<number, KindMesh> | null = null;
 let shadows: THREE.InstancedMesh | null = null;
 let shadowCount = 0;
@@ -128,8 +161,46 @@ const scl = new THREE.Vector3();
 const quat = new THREE.Quaternion();
 const up = new THREE.Vector3(0, 1, 0);
 const flat = new THREE.Quaternion();
+const ray = new THREE.Vector3();
+const forward = new THREE.Vector3();
 /** Reused by `playerAt`. */
 const target: [number, number] = [0, 0];
+
+/** Screen pixels (CSS) per world unit at view depth 1. */
+function pixelsPerUnit(cam: THREE.PerspectiveCamera): number {
+    return window.innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));
+}
+
+/** The world point on screen at `(sx, sy)` CSS px, `depth` in front of the
+ *  camera (view depth, not distance along the ray). */
+function worldAtScreen(cam: THREE.PerspectiveCamera, sx: number, sy: number, depth: number, out: THREE.Vector3) {
+    ray.set((sx / window.innerWidth) * 2 - 1, 1 - (sy / window.innerHeight) * 2, 0.5).unproject(cam);
+    ray.sub(cam.position).normalize();
+    cam.getWorldDirection(forward);
+    out.copy(cam.position).addScaledVector(ray, depth / ray.dot(forward));
+}
+
+/** Send a pickup at `(x, h, y)` to its HUD counter; it counts at once when
+ *  it cannot go (no camera, or too many already on the way). */
+function launchToHud(km: KindMesh, kind: number, x: number, h: number, y: number, yaw: number) {
+    const cam = getCamera();
+    if (!cam || hudFlights.length >= MAX_HUD_FLIGHTS) {
+        landFlight(kind);
+        return;
+    }
+    pos.set(x, h, y).applyMatrix4(cam.matrixWorldInverse);
+    const depth = -pos.z;
+    pos.set(x, h, y).project(cam);
+    hudFlights.push({
+        kind,
+        sx: (pos.x * 0.5 + 0.5) * window.innerWidth,
+        sy: (0.5 - pos.y * 0.5) * window.innerHeight,
+        depth,
+        width: (km.look.size / depth) * pixelsPerUnit(cam),
+        yaw,
+        t: -launchedThisFrame++ * HUD_STAGGER
+    });
+}
 
 /** A stable number in [0, 1) per id, so items do not move in step. */
 function hash01(id: number): number {
@@ -241,10 +312,9 @@ function takePickups() {
             (it?.base ?? groundAt(ev.x, ev.y)) +
             km.look.size * km.look.aspect * 0.5 +
             (it ? heightAt(km.arrival, km.look, t) : 0);
+        const yaw = it ? yawAt(it, km.arrival, km.look, t) : 0;
         if (ev.toHud) {
-            const at = worldToScreen(x, y, h);
-            if (at) flyToCounter(kind, at.x, at.y);
-            else landFlight(kind);
+            launchToHud(km, kind, x, h, y, yaw);
             continue;
         }
         if (flying.length >= MAX_FLYING) flying.shift();
@@ -254,7 +324,7 @@ function takePickups() {
             fromX: x,
             fromY: y,
             fromH: h,
-            yaw: it ? yawAt(it, km.arrival, km.look, t) : 0,
+            yaw,
             t: 0
         });
     }
@@ -274,11 +344,17 @@ function playerAt(headers: Float32Array | null, pCount: number, id: number): [nu
     return null;
 }
 
-/** Append one model at `(x, h, y)` turned `yaw` about the vertical. */
-function put(km: KindMesh, x: number, h: number, y: number, yaw: number, s: number) {
+/**
+ * Append one model at `(x, h, y)` turned `yaw` about the vertical, and
+ * `face` of the way (0..1) towards facing the camera square on.
+ */
+function put(km: KindMesh, x: number, h: number, y: number, yaw: number, s: number, face = 0) {
     if (km.n >= km.look.capacity) return;
     pos.set(x, h, y);
     quat.setFromAxisAngle(up, yaw);
+    // The camera's own rotation turns a model's +Z face straight at it.
+    const cam = face > 0 ? getCamera() : null;
+    if (cam) quat.slerp(cam.quaternion, face);
     scl.setScalar(km.look.size * s);
     matrix.compose(pos, quat, scl);
     km.mesh.setMatrixAt(km.n++, matrix);
@@ -291,6 +367,49 @@ function shadow(x: number, base: number, y: number, size: number, height: number
     scl.setScalar(size / (1 + 0.5 * height));
     matrix.compose(pos, flat, scl);
     shadows.setMatrixAt(shadowCount++, matrix);
+}
+
+/** Move every HUD flight on, and hand each that arrives to its counter. */
+function flyToHud(dt: number) {
+    const cam = getCamera();
+    const perUnit = cam ? pixelsPerUnit(cam) : 1;
+    for (let f = hudFlights.length - 1; f >= 0; f--) {
+        const fl = hudFlights[f];
+        fl.t += dt;
+        const km = meshes?.get(fl.kind);
+        const icon = counterIcon(fl.kind);
+        const k = Math.max(0, fl.t) / HUD_FLY_TIME;
+        if (k >= 1 || !km || !cam || !icon) {
+            hudFlights.splice(f, 1);
+            arriveAtCounter(fl.kind);
+            continue;
+        }
+        // Eased both ways: it lifts off, races across, and settles into the
+        // icon, growing a little on the way as if thrown towards the screen.
+        const e = k * k * (3 - 2 * k);
+        const tx = icon.left + icon.width / 2;
+        const ty = icon.top + icon.height / 2;
+        const cx = fl.sx + (tx - fl.sx) * 0.35;
+        const cy = fl.sy + (ty - fl.sy) * 0.35 - HUD_ARC_PX;
+        const u = 1 - e;
+        const px = u * u * fl.sx + 2 * u * e * cx + e * e * tx;
+        const py = u * u * fl.sy + 2 * u * e * cy + e * e * ty;
+        const depth = fl.depth + (HUD_DEPTH - fl.depth) * e;
+        const width = (fl.width + (icon.width - fl.width) * e) * (1 + 0.3 * Math.sin(Math.PI * k));
+        // Spinning on the way, then turning square to the screen for the
+        // second half, so it arrives face on, like the icon it lands in.
+        const face = Math.min(1, Math.max(0, (k - 0.4) / 0.6));
+        worldAtScreen(cam, px, py, depth, pos);
+        put(
+            km,
+            pos.x,
+            pos.y,
+            pos.z,
+            fl.yaw + k * Math.PI * 4,
+            (width * depth) / perUnit / km.look.size,
+            face * face * (3 - 2 * face)
+        );
+    }
 }
 
 /**
@@ -308,6 +427,7 @@ export function collectibleRenderSystem(
     if (!meshes) init(scene);
     if (!meshes || !shadows) return;
 
+    launchedThisFrame = 0;
     takePickups();
     if (data !== lastData) {
         lastData = data;
@@ -355,6 +475,8 @@ export function collectibleRenderSystem(
             1 - 0.7 * e
         );
     }
+
+    flyToHud(dt);
 
     for (const km of meshes.values()) {
         km.mesh.count = km.n;

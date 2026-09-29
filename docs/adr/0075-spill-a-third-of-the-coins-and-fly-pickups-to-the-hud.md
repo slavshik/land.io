@@ -10,6 +10,8 @@ Amends [73. Show collectibles as flat icons and drop coins on kills](0073-show-c
 
 Amends [74. Give collectibles depth and take them by enclosure](0074-give-collectibles-depth-and-take-them-by-enclosure.md)
 
+Amended by [77. Fly pickups to the HUD as the 3D model](0077-fly-pickups-to-the-hud-as-the-3d-model.md)
+
 ## Context
 
 One coin per grid cell of a killed player's zone (ADR 73) put too many coins
