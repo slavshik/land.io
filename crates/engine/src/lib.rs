@@ -1,24 +1,13 @@
 mod bot;
+mod collectible;
 mod components;
 mod engine;
 mod field;
-#[cfg(test)]
-mod perf_probe;
 mod geometry;
-mod grid;
+#[cfg(test)]
+mod probes;
 mod render_buffer;
-mod trail;
-#[cfg(test)]
-mod trail_overlap_probe;
-#[cfg(test)]
-mod groove_probe;
-#[cfg(test)]
-mod bot_quality_probe;
-mod zone;
-#[cfg(test)]
-mod zone_overlap_probe;
-#[cfg(test)]
-mod zone_size_probe;
+mod territory;
 
 use wasm_bindgen::prelude::*;
 
@@ -185,6 +174,44 @@ impl Game {
     /// Length of the kill list for player at index, in ids.
     pub fn kills_len(&self, idx: u32) -> u32 {
         self.engine.render_buf.kill_data(idx as usize).len() as u32
+    }
+
+    /// Has the collectibles buffer changed since last check? Consumes the
+    /// signal, like `grid_dirty`.
+    pub fn collectibles_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.engine.collectibles_dirty)
+    }
+
+    /// Pointer to the collectibles buffer: `collectible_stride` floats each,
+    /// `id, kind, x, y, ttl`.
+    pub fn collectibles_ptr(&self) -> *const f32 {
+        self.engine.render_buf.collectibles.as_ptr()
+    }
+
+    /// Length of the collectibles buffer in floats.
+    pub fn collectibles_len(&self) -> u32 {
+        self.engine.render_buf.collectibles.len() as u32
+    }
+
+    /// Floats per collectible in the collectibles buffer.
+    pub fn collectible_stride(&self) -> u32 {
+        collectible::COLLECTIBLE_STRIDE as u32
+    }
+
+    /// Pointer to this tick's pickups: `collect_event_stride` floats each,
+    /// `player_id, kind, x, y, value, collectible_id`.
+    pub fn collect_events_ptr(&self) -> *const f32 {
+        self.engine.render_buf.collect_events.as_ptr()
+    }
+
+    /// Length of this tick's pickups buffer in floats.
+    pub fn collect_events_len(&self) -> u32 {
+        self.engine.render_buf.collect_events.len() as u32
+    }
+
+    /// Floats per pickup in the pickups buffer.
+    pub fn collect_event_stride(&self) -> u32 {
+        collectible::COLLECT_EVENT_STRIDE as u32
     }
 
     pub fn grid_cells_ptr(&self) -> *const u8 {

@@ -1,5 +1,29 @@
 # Project Status
 
+## 2026-09-29 — Capture hitch: shader recompiles
+
+- [x] Profiled the lag after a zone cut to a shader recompiled on every capture and death, pooled effect materials and warmed programs on the first frame ([ADR 76](adr/0076-compile-shaders-before-play-and-pool-effect-materials.md)); capture frames 4–7 ms → 0.7–2.9 ms; passed 43 Chromium regressions (new shader-warmup spec, verified to fail on the old code) and the web build. Web lint keeps its five pre-existing errors.
+
+## 2026-09-29 — Sparser coins, pickups fly to the counter
+
+- [x] Cut kill coins to a random, scattered ~30% of the victim's cells and flew the human's pickups into their HUD counter ([ADR 75](adr/0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)); passed 314 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 42 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
+## 2026-09-29 — Thick spinning collectibles, enclosure pickups, counters
+
+- [x] Gave skulls and coins thickness, a drop-and-spin arrival, capture pickups of everything enclosed, and HUD/game over counters ([ADR 74](adr/0074-give-collectibles-depth-and-take-them-by-enclosure.md)); passed 312 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
+## 2026-09-29 — Flat skulls and coins
+
+- [x] Made collectibles static, redrew the skull as the original SVG icon, and added coins dropped on a killed player's grid cells ([ADR 73](adr/0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)); passed 310 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
+## 2026-09-28 — Feature-sliced code layout
+
+- [x] Reorganized web code into `app/features/core/shared` with lint-enforced layers, and split `engine.rs` into per-system modules with `territory/` and `probes/` folders ([ADR 72](adr/0072-organize-code-by-feature-on-a-layered-core.md)); passed 308 Rust tests, native/WASM Clippy, unchanged render-buffer checksums, WASM/web/debug builds, and 41 Chromium regressions. Web lint keeps its five pre-existing errors.
+
+## 2026-09-28 — Collectible skulls
+
+- [x] Added engine collectibles and turned the death skull into a 3D, physical, collectible item with a score HUD chip ([ADR 71](adr/0071-drop-collectible-3d-skulls-on-death.md)); passed 308 Rust tests, native/WASM Clippy, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+
 ## 2026-09-28 — Spawn overlap fix
 
 - [x] Stopped bots spawning on top of each other on the round field ([ADR 70](adr/0070-spawn-at-the-most-open-cell-inside-the-field.md)); passed 296 Rust tests, native/WASM Clippy, WASM/web builds, and 39 Chromium regressions.

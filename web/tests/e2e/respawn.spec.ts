@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { PLAYER_HEADER } from "../../src/frame-layout";
+import { PLAYER_HEADER } from "../../src/core/engine/frame-layout";
 
 /**
  * The worker used to skip `game.tick()` entirely while the human was dead, so

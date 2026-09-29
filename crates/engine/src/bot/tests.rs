@@ -1,7 +1,7 @@
 use super::*;
 use crate::components::{PlayerState, Transform};
 use crate::engine::GameEngine;
-use crate::zone::{self, Zone};
+use crate::territory::zone::{self, Zone};
 
 fn trail_from(x: f32, y: f32) -> Trail {
     let mut trail = Trail::new();

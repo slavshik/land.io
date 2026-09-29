@@ -63,14 +63,16 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | Path | Responsibility |
 | --- | --- |
 | `crates/engine/src/lib.rs` | `Game` API and wasm-bindgen exports |
-| `crates/engine/src/engine.rs` | Simulation tick, movement, collisions, capture |
-| `crates/engine/src/components.rs` | Rust ECS components (`hecs`) |
-| `crates/engine/src/{grid,trail,zone,geometry,field,bot}.rs` | Spatial queries, territory, field boundaries, bot AI |
+| `crates/engine/src/engine.rs` | `GameEngine` state and the tick order |
+| `crates/engine/src/engine/` | One file per system: movement, capture, trail hits, life, bots, collectibles, render, roster, level, snapshot; `tests/` |
+| `crates/engine/src/territory/` | Grid index, trails and zone polygons |
+| `crates/engine/src/{components,geometry,field,bot,collectible}.rs` | ECS components, geometry, field boundary, bot AI, collectibles |
 | `crates/engine/src/render_buffer.rs` | Flat buffers exported through WASM memory |
-| `web/src/game-worker.ts` | Runs WASM in a Web Worker and sends frame buffers |
-| `web/src/worker-bridge.ts`, `web/src/frame-layout.ts` | Frame receipt, pending updates, shared payload layout |
-| `web/src/main.ts`, `web/src/ecs/` | Render loop and `bitecs` render-state mirror |
-| `web/src/renderer.ts`, `web/src/ui/` | Three.js scene and Preact HTML overlay |
+| `crates/engine/src/probes/` | Test-only diagnostic probes |
+| `web/src/app/` | Entry and game loop (`main.ts`), UI root, frame fan-out, snapshot mode, debug tools |
+| `web/src/features/` | Gameplay slices (players, trails, zones, death, kills, collectibles, leaderboard, minimap, lobby, controls, …): 3D systems, HUD and state together |
+| `web/src/core/` | Worker, bridge and frame layout (`engine/`), `bitecs` render-state mirror (`ecs/`), Three.js stage (`scene/`), player names and colours (`identity/`) |
+| `web/src/shared/` | URL params, small utilities, UI kit, ambient types; no game knowledge |
 | `web/tests/`, `web/playwright.config.ts` | Browser regressions and performance diagnostics |
 | `server/` | Nakama TypeScript match-handler scaffold and Docker services |
 | `.github/workflows/`, `.githooks/` | CI, deployment, optional Git hooks |
@@ -152,10 +154,22 @@ diagnostic harnesses, not part of the Chromium regression gate.
 - Preact is an HTML overlay. Keep UI updates event-driven or throttled; do not
   read WASM memory during component render or rerender UI every simulation tick.
 - Guard debug-only web code with the compile-time `__DEBUG__` constant
-  (`web/src/debug-flag.d.ts`) so production builds drop it (ADR 53). Document
-  new URL parameters in `URL_PARAMS` (`web/src/url-params.ts`); `?` lists them.
+  (`web/src/shared/types/debug-flag.d.ts`) so production builds drop it (ADR
+  53). Document new URL parameters in `URL_PARAMS`
+  (`web/src/shared/config/url-params.ts`); `?` lists them.
+- Web code is layered `app → features → core → shared`; a layer imports only
+  layers below it, and a feature uses another only through that slice's
+  `index.ts`. A new gameplay feature is a folder under `features/` holding its
+  render systems, HUD and state, wired in `app/`. `bun run lint` enforces the
+  imports (ADR 72; layout in [Architecture](docs/ARCHITECTURE.md)).
+- In Rust, `engine.rs` owns the tick order and each system is an
+  `impl GameEngine` block in its own `engine/` file (ADR 72).
 - Mobile first: target 60 fps on budget Android and <500 KB WASM + <200 KB JS.
   Validate rendering changes at mobile viewport sizes.
+- Never compile a shader mid-game. Do not create and dispose a material per
+  effect: take fading ones from `core/scene/fade-materials.ts`, and give any
+  new material kind a stand-in in `app/warm-up.ts`. `shader-warmup.spec.ts`
+  fails if play creates a program (ADR 76).
 
 ## Gameplay invariants
 
@@ -170,9 +184,15 @@ diagnostic harnesses, not part of the Chromium regression gate.
   Neither body contact nor field contact kills. A shove counts as movement for
   trail collisions (ADRs 47–48).
 - Crossing a trail kills its owner; self-intersection starts the death process.
-  Preserve the implemented grace periods and capture ordering in `engine.rs`.
+  Preserve the implemented grace periods and capture ordering (`engine.rs`
+  tick order, `engine/capture.rs`, `engine/life.rs`).
 - The simulation keeps ticking while the human is dead; respawn must not freeze
   bots (ADR 43).
+- Collectibles are static pickups: each stays where it appeared until taken or
+  expired, and never moves, pushes or kills. A death drops a skull; a kill also
+  spills coins over about a third of the grid cells the victim held. A player
+  takes one by touch, or every one in the ground a capture encloses. Add new
+  kinds through `collectible::Kind` (ADRs 71, 73–75).
 
 ## Legacy algorithm references
 
@@ -184,10 +204,10 @@ use current tests and ADRs. Extract algorithms, not BabylonJS/inversify glue.
 
 | Current module | Legacy path relative to `../paper-io-legacy/source/` |
 | --- | --- |
-| `grid.rs` | `src/game/model/PGrid.ts` |
-| Collision code in `engine.rs` | `src/game/model/PCell.ts` |
-| `zone.rs` | `src/game/model/PZone.ts` |
-| `trail.rs` | `src/game/model/PTrail.ts` |
+| `territory/grid.rs` | `src/game/model/PGrid.ts` |
+| Collision code in `engine/trail_hits.rs` | `src/game/model/PCell.ts` |
+| `territory/zone.rs` | `src/game/model/PZone.ts` |
+| `territory/trail.rs` | `src/game/model/PTrail.ts` |
 | `geometry.rs` | `src/utils/Geometry.ts` |
 | `bot.rs` | `src/game/character/components/movement/ai/` |
 

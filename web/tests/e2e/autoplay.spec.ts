@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { P } from "../../src/frame-layout";
+import { P } from "../../src/core/engine/frame-layout";
 
 declare global {
     interface Window {

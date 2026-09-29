@@ -8,6 +8,8 @@ Accepted
 
 Amends [39. Death reads on the kill, not on the clip: the grace period is silent](0039-death-reads-on-the-kill-not-on-the-clip-the-grace-period-is-silent.md)
 
+Amended by [71. Drop collectible 3D skulls on death](0071-drop-collectible-3d-skulls-on-death.md)
+
 ## Context
 
 Two separate problems. The zone popped out the instant `kill_entity` cleared its polygon while the trail faded over 0.45s, so a dead player left a ribbon lying across bare ground with nothing under it. And the skull was tinted per player, which put a second set of player colours on the field, where a red skull over a red zone read as part of that territory rather than as something that had just happened.

@@ -173,7 +173,7 @@ interior, which the trail itself never touches, would never be cut.
 
 ### Measurement
 
-`crates/engine/src/zone_overlap_probe.rs`, two probes over a headless 8-bot
+`crates/engine/src/probes/zone_overlap.rs`, two probes over a headless 8-bot
 game (20 000 ticks):
 
 ```

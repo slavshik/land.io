@@ -27,7 +27,7 @@ import { coiHeaders } from "./scripts/coi.mjs";
 const headers = coiHeaders(process.env.COI);
 
 /**
- * Debug code switch — see `src/debug-flag.d.ts`. On in dev, off in a
+ * Debug code switch — see `src/shared/types/debug-flag.d.ts`. On in dev, off in a
  * production build unless `DEBUG_BUILD=1`:
  *
  *     DEBUG_BUILD=1 bun run build    # production bundle that keeps debug tools

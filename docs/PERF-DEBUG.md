@@ -68,7 +68,7 @@ registration work. Should only help. **Low priority.**
 
 ## Iteration 1 — the Rust tick is NOT the stall
 
-Probe: `crates/engine/src/perf_probe.rs` (test-only, `#[ignore]`d, compiled out of the WASM
+Probe: `crates/engine/src/probes/perf.rs` (test-only, `#[ignore]`d, compiled out of the WASM
 build). 30 000 ticks with 5 bots = 500s of game time, run natively in **2.9 seconds**.
 
 ```

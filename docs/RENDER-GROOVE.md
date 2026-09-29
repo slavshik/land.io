@@ -33,12 +33,12 @@ without a before number and an after number on the same data.
 ## Iteration 1 — where does the flicker live: the buffer, or the renderer?
 
 **Hypothesis:** the groove buffer (`update_render_buffer` in
-`crates/engine/src/engine.rs`) is unstable frame to frame — runs appearing,
+`crates/engine/src/engine/render.rs`) is unstable frame to frame — runs appearing,
 disappearing, or moving.
 
 **Refuted, and the real cause found in the same measurement.**
 
-`crates/engine/src/groove_probe.rs` drives the human straight across a foreign
+`crates/engine/src/probes/groove.rs` drives the human straight across a foreign
 rectangle and dumps the last run each tick. The buffer is stable: the run's
 points never move, and it extends at the tip by exactly one tick of travel. But
 the run's *point count* cycles 3 → 4 → 4 → 3 → 4 → 4 …, changing on **114 of
@@ -51,7 +51,7 @@ waypoint. At `PLAYER_SPEED` 8 units/s, `dt` 17 ms and `TRAIL_SAMPLE_DIST` 0.3,
 the head is dropped every second or third frame.
 
 The defect is what the renderer did with that. `updateTrailGeometry`
-(`web/src/ecs/systems/trail-render.ts`) tapered the ribbon to **zero width at a
+(`web/src/features/trails/trail-render.ts`) tapered the ribbon to **zero width at a
 run's first and last point**, to fake an end cap aligned with the zone boundary.
 A growing run's last point is the head, not a boundary — so when the head is
 dropped, the taper jumps back onto the previous point, which is the far side of
@@ -326,7 +326,7 @@ the trail, since none of straight, diagonal or corner exercises a mismatch.
 
 - **Rust cannot load a snapshot.** `GameSnapshot` derives `Deserialize` but
   nothing reads one, so snapshot mode rebuilds the groove in JS
-  (`computeGroove` in `web/src/ecs/systems/snapshot-loader.ts`). Two
+  (`computeGroove` in `web/src/core/ecs/snapshot-loader.ts`). Two
   implementations of the same rule, kept in step by hand — they have drifted
   before (`RENDER-ZFIGHT.md`). A Rust snapshot loader would delete the copy.
 - **Three or more trails over one patch of zone** still produce one groove per

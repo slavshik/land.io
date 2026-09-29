@@ -31,9 +31,9 @@ Key code:
 | Location | What |
 | --- | --- |
 | `crates/engine/src/bot.rs` | `BotAI`, `steer_outside`, `steer_inside`, `avoid_walls` |
-| `crates/engine/src/engine.rs` `tick_bots` | Builds bot inputs, writes `Steering.target_angle` |
-| `engine.rs` `resolve_body_collisions`, `check_trail_collisions`, `credit_kill` | Pushing, trail kills, kill credit |
-| `crates/engine/src/bot_quality_probe.rs` | Diagnostic probe used as the benchmark |
+| `crates/engine/src/engine/bots.rs` `tick_bots` | Builds bot inputs, writes `Steering.target_angle` |
+| `engine/movement.rs` `resolve_body_collisions`, `engine/trail_hits.rs` `check_trail_collisions`, `engine/life.rs` `credit_kill` | Pushing, trail kills, kill credit |
+| `crates/engine/src/probes/bot_quality.rs` | Diagnostic probe used as the benchmark |
 | `crates/engine/src/bot/tests.rs` | Bot unit tests |
 
 The rule is that bots get smarter first and more aggressive second. They need
@@ -137,7 +137,7 @@ can stand in for the human.
 
 ## Rules for the implementing agent
 
-- Keep all bot logic in Rust (`bot.rs`, wired in `engine.rs`). TypeScript
+- Keep all bot logic in Rust (`bot.rs`, wired in `engine/bots.rs`). TypeScript
   must not make AI decisions.
 - Don't allocate in the tick hot path, and don't use `unwrap()` in the game
   loop.

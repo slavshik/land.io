@@ -1,6 +1,6 @@
 # Level fields
 
-The field is level data. `web/src/level-field.ts` selects an SVG asset through
+The field is level data. `web/src/core/engine/level-field.ts` selects an SVG asset through
 `LevelField.svg`; the default is `web/public/levels/circle.svg`. The URL option
 `?field=square` selects the square asset for comparison. Future level selection
 can pass its own `LevelField` to `loadFieldOutline` without changing the worker
