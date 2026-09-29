@@ -3,7 +3,7 @@
 pub struct RenderBuffer {
     /// Per-player data, `PLAYER_STRIDE` floats each: x, y, angle, alive, id,
     /// dying_progress, hunting, zone_share, capture_share, score, skulls,
-    /// coins. See `GameEngine::update_render_buffer`.
+    /// coins, cut_at. See `GameEngine::update_render_buffer`.
     pub players: Vec<f32>,
     /// Per-player trail buffers: trail_buffers[idx] = [x0, y0, x1, y1, ...]
     pub trail_buffers: Vec<Vec<f32>>,

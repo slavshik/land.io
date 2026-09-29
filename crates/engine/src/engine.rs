@@ -36,8 +36,8 @@ pub(crate) const ROTATE_SPEED: f32 = 8.0;
 
 /// Per-player floats in the render buffer
 /// x, y, angle, alive, id, dying_progress, hunting, zone_share, capture_share,
-/// score, skulls, coins
-const PLAYER_STRIDE: usize = 12;
+/// score, skulls, coins, cut_at (-1 when not dying)
+const PLAYER_STRIDE: usize = 13;
 
 /// Nanoseconds accumulated per tick phase. Native builds only.
 #[cfg(not(target_arch = "wasm32"))]

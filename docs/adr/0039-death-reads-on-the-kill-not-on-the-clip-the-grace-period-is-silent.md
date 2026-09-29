@@ -10,6 +10,8 @@ Amended by [40. The trail and the zone clear away together, on one timer, and th
 
 Amended by [71. Drop collectible 3D skulls on death](0071-drop-collectible-3d-skulls-on-death.md)
 
+Amended by [78. Eat a cut trail away from the cut](0078-eat-a-cut-trail-away-from-the-cut.md)
+
 ## Context
 
 The skull and the trail fade both fired on `dying_progress > 0`, which is the moment a trail is *cut*, not the moment a player dies — `DYING_DURATION` gives it 0.3s to get home and roughly one clipped bot in six makes it. So the skull went up 0.3s early, at the spot the trail was cut rather than where the player fell, and went up for every escape too.

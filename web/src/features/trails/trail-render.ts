@@ -5,6 +5,7 @@ import type { GameWorld } from "../../core/ecs/world";
 import { TrailVisual } from "../../core/ecs/types/TrailVisual";
 import { playerDepthBias, MAX_BIAS } from "../../core/scene/depth-bias";
 import { buildGrooveRibbon } from "./groove-ribbon";
+import { arcLengths, ERASE_MIN, ERASE_TAPER, erasedSpan, eraseGroove, sliceByArc, taperEaten } from "./trail-erase";
 import { deathFadeProgress } from "../death";
 
 const CUBE_SIZE = 1.0;
@@ -193,8 +194,9 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
     trailDataTex.magFilter = THREE.NearestFilter;
     trailDataTex.needsUpdate = true;
 
-    // +4 points of slack: two for the tail taper, one for the re-planted head.
-    const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 4) * 3);
+    // Slack for the points the shaping adds: the tail taper, the re-planted
+    // head, and while dying a second run and the tapers at both eaten ends.
+    const taperScratch = new Float32Array((MAX_TRAIL_VERTS / 2 + 16) * 3);
 
     return {
         trailMesh,
@@ -206,6 +208,10 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
         grooveEdge,
         grooveIndex,
         taperScratch,
+        arcScratch: new Float32Array(MAX_TRAIL_VERTS / 2),
+        runScratch: new Float32Array(MAX_TRAIL_VERTS + 4),
+        grooveScratch: new Float32Array(2048),
+        erasing: false,
         trailDataTex,
         rawTrailData: null,
         rawTrailCount: 0
@@ -241,9 +247,9 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
             trailMat.polygonOffsetUnits = bias;
         }
 
-        // Death fade. Nothing is drawn during the dying grace period any more:
-        // a clip is not a death until the timer runs out, and fading the trail
-        // the moment it happened announced deaths that never came.
+        // Death fade. During the dying grace period the trail is not faded
+        // but eaten away from the cut (see `updateTrailGeometry`), so by the
+        // death there is nothing left of it to fade.
         const fade = deathFadeProgress(eid);
         const alpha = fade === null ? 1.0 : 1.0 - fade;
         trailMat.opacity = alpha;
@@ -267,13 +273,25 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
 
         // Freeze the ribbon while it fades — the engine has already dropped the
         // points, so rebuilding would empty the draw range on the first frame.
-        if (fade !== null) continue;
+        // A trail that was being erased when its owner died is all but gone:
+        // clear the last scraps instead of fading them.
+        if (fade !== null) {
+            if (vis.erasing) {
+                vis.erasing = false;
+                vis.trailMesh.geometry.setDrawRange(0, 0);
+                vis.grooveMesh.geometry.setDrawRange(0, 0);
+            }
+            continue;
+        }
 
         const data = world.trailData.get(eid) ?? null;
         const count = Trail.pointCount[eid];
         const grooveData = world.grooveData.get(eid) ?? null;
+        const cut = PlayerData.cutAt[eid];
+        const progress = PlayerData.dyingProgress[eid];
+        const erase = PlayerData.alive[eid] > 0 && cut >= 0 && progress > 0 ? progress : 0;
 
-        updateTrailGeometry(vis, data, count, grooveData);
+        updateTrailGeometry(vis, data, count, grooveData, cut, erase);
     }
 }
 
@@ -342,12 +360,65 @@ function trimHead(buf: Float32Array, count: number, distance: number): number {
     return 0;
 }
 
+/**
+ * Shape one run of trail centre-line for the ribbon: `m` points of `src` as
+ * (x, y) pairs in, `(x, y, halfWidth)` triples out at `out`; returns how many.
+ *
+ * `base`: the run starts at the zone. It gets a zero-width point a cube back,
+ * inside the zone, and full width a cube in, so it grows out of the
+ * territory. `head`: the run ends at the player, tapering into the cube (see
+ * `taperHeadIntoCube`). A run with neither is a middle piece.
+ */
+function shapeRun(src: Float32Array, m: number, out: Float32Array, hw: number, base: boolean, head: boolean): number {
+    let n = 0;
+    const push = (x: number, y: number, w: number) => {
+        out[n * 3] = x;
+        out[n * 3 + 1] = y;
+        out[n * 3 + 2] = w;
+        n++;
+    };
+    if (m >= 2 && base) {
+        const x0 = src[0];
+        const y0 = src[1];
+        const dx = src[2] - x0;
+        const dy = src[3] - y0;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 0.001) push(x0 - (dx / len) * CUBE_SIZE, y0 - (dy / len) * CUBE_SIZE, 0);
+        push(x0, y0, hw);
+        if (len > CUBE_SIZE) push(x0 + dx * (CUBE_SIZE / len), y0 + dy * (CUBE_SIZE / len), hw);
+        for (let i = 1; i < m; i++) push(src[i * 2], src[i * 2 + 1], hw);
+    } else if (m >= 2) {
+        for (let i = 0; i < m; i++) push(src[i * 2], src[i * 2 + 1], hw);
+    } else if (m === 1) {
+        push(src[0], src[1], 0);
+    }
+    // Narrow the ribbon to a point at the player, full width by the cube's
+    // trailing face. See `taperHeadIntoCube`.
+    return head ? taperHeadIntoCube(out, n, TRAIL_HEAD_INSET) : n;
+}
+
+/**
+ * Rebuild one trail's ribbon and groove.
+ *
+ * While its owner is dying (`erase` > 0, the grace period's progress 0..1),
+ * the trail is eaten away from `cut` (an arc length along the drawn trail)
+ * in both directions: back towards the zone and on towards the player, both
+ * at the pace of the grace period. At progress `p` what is left is the run
+ * from the zone to `cut·(1 − p)` and the run from `cut + (L − cut)·p` to the
+ * player, `L` being the trail's length. The second run reaches the player as
+ * the grace period ends, which is when the engine kills it and drops its
+ * skull. A player who gets home in time keeps what is left, and the engine
+ * clears the trail anyway. See docs/adr/0078.
+ */
 function updateTrailGeometry(
     vis: TrailVisual,
     data: Float32Array | null,
     count: number,
-    grooveData: Float32Array | null
+    grooveData: Float32Array | null,
+    cut: number,
+    erase: number
 ) {
+    vis.erasing = erase > 0;
     if (!data || count < 2) {
         vis.trailMesh.geometry.setDrawRange(0, 0);
         vis.grooveMesh.geometry.setDrawRange(0, 0);
@@ -356,75 +427,53 @@ function updateTrailGeometry(
         return;
     }
 
-    const TRAIL_WIDTH = CUBE_SIZE;
-    const hw = TRAIL_WIDTH * 0.5;
+    const hw = CUBE_SIZE * 0.5;
     const pos = vis.trailPositions.array as Float32Array;
     const idx = vis.trailIndex.array as Uint16Array;
-    const maxPts = MAX_TRAIL_VERTS / 2;
-    const pts = Math.min(count, maxPts);
-
-    let taperCount = 0;
+    const pts = Math.min(count, MAX_TRAIL_VERTS / 2);
     const taperBuf = vis.taperScratch;
 
-    if (pts >= 2) {
-        const [x0, y0, x1, y1] = data;
-        const dx = x1 - x0;
-        const dy = y1 - y0;
-        const len = Math.sqrt(dx * dx + dy * dy);
-
-        if (len > 0.001) {
-            const nx = dx / len;
-            const ny = dy / len;
-            const ai = taperCount * 3;
-            taperBuf[ai] = x0 - nx * CUBE_SIZE;
-            taperBuf[ai + 1] = y0 - ny * CUBE_SIZE;
-            taperBuf[ai + 2] = 0;
-            taperCount++;
+    /** No quad joins point `breakAt − 1` to `breakAt`: that is the cut. */
+    let breakAt = -1;
+    let taperCount: number;
+    let groove = grooveData;
+    if (erase <= 0) {
+        taperCount = shapeRun(data, pts, taperBuf, hw, true, true);
+    } else {
+        const arcs = vis.arcScratch;
+        const total = arcLengths(data, pts, arcs);
+        const [a, b] = erasedSpan(total, cut, erase);
+        const run = vis.runScratch;
+        taperCount = 0;
+        if (a > ERASE_MIN) {
+            const m = sliceByArc(data, pts, arcs, 0, a, run);
+            taperCount = taperEaten(taperBuf, shapeRun(run, m, taperBuf, hw, true, false), ERASE_TAPER, false);
         }
-
-        const ei = taperCount * 3;
-        taperBuf[ei] = x0;
-        taperBuf[ei + 1] = y0;
-        taperBuf[ei + 2] = hw;
-        taperCount++;
-
-        if (len > CUBE_SIZE) {
-            const t = CUBE_SIZE / len;
-            const ti = taperCount * 3;
-            taperBuf[ti] = x0 + dx * t;
-            taperBuf[ti + 1] = y0 + dy * t;
-            taperBuf[ti + 2] = hw;
-            taperCount++;
+        breakAt = taperCount;
+        if (total - b > ERASE_MIN) {
+            const m = sliceByArc(data, pts, arcs, b, total, run);
+            const tail = taperBuf.subarray(taperCount * 3);
+            const shaped = shapeRun(run, m, tail, hw, false, false);
+            const tapered = taperEaten(tail, shaped, ERASE_TAPER, true);
+            taperCount += taperHeadIntoCube(tail, tapered, TRAIL_HEAD_INSET);
         }
-
-        for (let i = 1; i < pts; i++) {
-            const si = taperCount * 3;
-            taperBuf[si] = data[i * 2];
-            taperBuf[si + 1] = data[i * 2 + 1];
-            taperBuf[si + 2] = hw;
-            taperCount++;
-        }
-    } else if (pts === 1) {
-        taperBuf[0] = data[0];
-        taperBuf[1] = data[1];
-        taperBuf[2] = 0;
-        taperCount = 1;
+        if (grooveData) groove = eraseGroove(grooveData, data, pts, arcs, a, b, vis.grooveScratch);
     }
 
-    // Narrow the ribbon to a point at the player, full width by the cube's
-    // trailing face. See `taperHeadIntoCube`.
-    taperCount = taperHeadIntoCube(taperBuf, taperCount, TRAIL_HEAD_INSET);
-
     const totalPts = Math.min(taperCount, MAX_TRAIL_VERTS / 2);
+    let quads = 0;
 
     for (let i = 0; i < totalPts; i++) {
         const bi = i * 3;
         const x = taperBuf[bi],
             y = taperBuf[bi + 1];
+        // The two runs either side of a cut are separate ribbons: each end
+        // takes its direction from its own run.
+        const runEnd = i === totalPts - 1 || i === breakAt - 1;
 
         let pnx = 0,
             pnz = 0;
-        if (i < totalPts - 1) {
+        if (!runEnd) {
             const ni = (i + 1) * 3;
             const dx = taperBuf[ni] - x;
             const dy = taperBuf[ni + 1] - y;
@@ -433,7 +482,7 @@ function updateTrailGeometry(
                 pnx = -dy / len;
                 pnz = dx / len;
             }
-        } else if (i > 0) {
+        } else if (i > 0 && i !== breakAt) {
             const pi = (i - 1) * 3;
             const dx = x - taperBuf[pi];
             const dy = y - taperBuf[pi + 1];
@@ -454,8 +503,8 @@ function updateTrailGeometry(
         pos[vi + 4] = TRAIL_HEIGHT;
         pos[vi + 5] = y - pnz * w;
 
-        if (i < totalPts - 1) {
-            const ii = i * 6;
+        if (!runEnd) {
+            const ii = quads * 6;
             const v = i * 2;
             idx[ii] = v;
             idx[ii + 1] = v + 1;
@@ -463,18 +512,19 @@ function updateTrailGeometry(
             idx[ii + 3] = v + 1;
             idx[ii + 4] = v + 3;
             idx[ii + 5] = v + 2;
+            quads++;
         }
     }
 
     vis.trailPositions.needsUpdate = true;
     vis.trailIndex.needsUpdate = true;
-    vis.trailMesh.geometry.setDrawRange(0, (totalPts - 1) * 6);
+    vis.trailMesh.geometry.setDrawRange(0, quads * 6);
 
     // Groove overlay: the shadow the trail casts on a zone top it crosses.
     // The rule lives in ./groove-ribbon so it can be tested without WebGL —
     // it is where the flicker was.
     const grooveIdxCount = buildGrooveRibbon(
-        grooveData,
+        groove,
         {
             positions: vis.groovePositions.array as Float32Array,
             edges: vis.grooveEdge.array as Float32Array,

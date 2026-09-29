@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-09-29 — Cut trails eaten from the cut
+
+- [x] Made a cut trail vanish from the cut towards both its base and its player over the grace period, reaching the player as it dies ([ADR 78](adr/0078-eat-a-cut-trail-away-from-the-cut.md)); passed `make check` (0 lint errors, 318 Rust tests, build, 47 Chromium regressions incl. new trail-erase unit specs) and a staged screenshot check.
+
 ## 2026-09-29 — 3D pickups fly to the HUD
 
 - [x] Flew the human's pickups to their counter as the 3D model, turning face on to land, with the counter icon popping on arrival ([ADR 77](adr/0077-fly-pickups-to-the-hud-as-the-3d-model.md)); passed `make check` (0 lint errors, 314 Rust tests, build, 43 Chromium regressions) and a mobile screenshot check.

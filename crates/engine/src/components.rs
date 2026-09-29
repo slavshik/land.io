@@ -76,6 +76,11 @@ pub struct PlayerState {
     /// trail. Credited with the kill if the grace period runs out.
     #[serde(default)]
     pub dying_killer: u8,
+    /// Where that crossing cut the trail, as an arc length along the drawn
+    /// trail (`Trail::arc_to`); `None` when not dying. The renderer erases
+    /// the trail outwards from here over the grace period. See docs/adr/0078.
+    #[serde(default)]
+    pub cut_at: Option<f32>,
     /// Ids of the players this life has killed, oldest first. A death clears
     /// it; see `GameEngine::credit_kill`.
     #[serde(default)]
@@ -103,6 +108,7 @@ impl PlayerState {
             spawn_seed,
             dying_timer: -1.0,
             dying_killer: 0,
+            cut_at: None,
             kills: Vec::new(),
             killed_by: 0,
             score: 0,
