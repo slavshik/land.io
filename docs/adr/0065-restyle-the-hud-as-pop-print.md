@@ -8,6 +8,8 @@ Accepted
 
 Amends [64. Restyle the HUD as the Candy design](0064-restyle-the-hud-as-the-candy-design.md)
 
+Amended by [81. Bring back the capture share popup](0081-bring-back-the-capture-share-popup.md)
+
 ## Context
 
 A second design handoff, "Pop Print" (option 2b of the HUD redesign),

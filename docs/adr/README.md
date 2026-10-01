@@ -80,3 +80,4 @@
 * [78. Eat a cut trail away from the cut](0078-eat-a-cut-trail-away-from-the-cut.md)
 * [79. Make the tick cheaper without changing its output](0079-make-the-tick-cheaper-without-changing-its-output.md)
 * [80. Fewer, bigger coins and a rounded skull](0080-fewer-bigger-coins-and-a-rounded-skull.md)
+* [81. Bring back the capture share popup](0081-bring-back-the-capture-share-popup.md)

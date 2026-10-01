@@ -33,7 +33,7 @@ export function dispatchFrame(msg: FrameMessage) {
         }
 
         // The camera-followed player is always index 0, including autoplay.
-        // Only its captures get a cube burst.
+        // Only its captures get a cube burst and a "+X.X%" popup.
         if (i !== 0) continue;
         const gain = headers[h + P.captureShare];
         if (gain > 0) emitCapture(headers[h + P.x], headers[h + P.y], gain, color);

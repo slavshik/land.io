@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-01 — Capture popup back
+
+- [x] Restored the "+X.X%" capture popup and star flash removed in ADR 65, now in the zones slice ([ADR 81](adr/0081-bring-back-the-capture-share-popup.md)); passed `make check` (0 lint errors, 320 Rust tests, build, 48 Chromium regressions incl. the returned capture-popup spec) and a mobile screenshot check.
+
 ## 2026-10-01 — Bigger coins, rounded skull
 
 - [x] Halved kill coins to 15% of cells, made coins bigger and thicker with a matching pickup radius, and remade the skull as a rounded cushion ([ADR 80](adr/0080-fewer-bigger-coins-and-a-rounded-skull.md)); passed `make check` (0 lint errors, 320 Rust tests, build, 48 Chromium regressions) and a mobile screenshot check.

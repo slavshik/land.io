@@ -1,0 +1,94 @@
+.container {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+}
+
+/* Positioned via translate3d in JS (compositor-only, no layout). */
+.pos {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    will-change: transform;
+}
+
+/* Pops to 1.35×, settles, floats up and fades. */
+.popup {
+    rotate: -6deg;
+    white-space: nowrap;
+    font: 70px/1 var(--font-display);
+    color: var(--yellow);
+    text-shadow: 3px 3px 0 var(--red), 7px 7px 0 var(--ink);
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.2);
+    animation: pop-up 3s ease-out forwards;
+}
+
+/* A cream halftone star bursting from the cube in the first 28% of the cycle. */
+.flash {
+    position: absolute;
+    width: 130px;
+    height: 130px;
+    opacity: 0;
+    animation: ring 3s ease-out forwards;
+}
+
+.flash > i {
+    position: absolute;
+    inset: 0;
+    clip-path: var(--star14);
+    background-color: var(--cream);
+    background-image: radial-gradient(var(--yellow) 1.6px, transparent 2px);
+    background-size: 7px 7px;
+}
+
+@keyframes pop-up {
+    0% {
+        transform: translate(-50%, 16px) scale(0.2);
+        opacity: 0;
+    }
+    10% {
+        transform: translate(-50%, 0) scale(1.35);
+        opacity: 1;
+    }
+    17% {
+        transform: translate(-50%, 0) scale(0.94);
+    }
+    23% {
+        transform: translate(-50%, 0) scale(1);
+    }
+    68% {
+        transform: translate(-50%, -40px) scale(1);
+        opacity: 1;
+    }
+    82%,
+    100% {
+        transform: translate(-50%, -64px) scale(0.9);
+        opacity: 0;
+    }
+}
+
+@keyframes ring {
+    0% {
+        transform: translate(-50%, -50%) scale(0.2);
+        opacity: 1;
+    }
+    28%,
+    100% {
+        transform: translate(-50%, -50%) scale(2.4);
+        opacity: 0;
+    }
+}
+
+@media (max-width: 480px) {
+    .popup {
+        font-size: 54px;
+        text-shadow: 3px 3px 0 var(--red), 6px 6px 0 var(--ink);
+    }
+    .flash {
+        width: 100px;
+        height: 100px;
+    }
+}
