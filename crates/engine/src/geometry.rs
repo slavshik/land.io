@@ -5,6 +5,24 @@ mod tests;
 
 const EPS: f32 = 1e-6;
 
+/// Padding for the box test that skips polygon edges a query segment cannot
+/// reach. `line_intersection` accepts a hit up to `EPS` of a segment's length
+/// past either end — under 1e-3 units on any segment the field can hold — so
+/// an edge whose box is further than this from the segment's box can never
+/// produce one. Skipping it saves the division-heavy test on almost every
+/// edge. See docs/adr/0079.
+const BOX_MARGIN: f32 = 1e-2;
+
+/// Can segment `a → b` come within `BOX_MARGIN` of the box `bb`
+/// (`[min_x, min_y, max_x, max_y]`)?
+#[inline]
+fn edge_box_near(bb: &[f32; 4], a: [f32; 2], b: [f32; 2]) -> bool {
+    a[0].max(b[0]) >= bb[0] - BOX_MARGIN
+        && a[0].min(b[0]) <= bb[2] + BOX_MARGIN
+        && a[1].max(b[1]) >= bb[1] - BOX_MARGIN
+        && a[1].min(b[1]) <= bb[3] + BOX_MARGIN
+}
+
 /// Segment-segment intersection returning t along the first segment (AB).
 /// Returns None if segments don't intersect (both t and u must be in (EPS, 1-EPS)).
 // Scalar coordinates on purpose: this runs per polygon edge in the hit scan,
@@ -36,8 +54,14 @@ pub fn segment_polygon_hits(ax: f32, ay: f32, bx: f32, by: f32, polygon: &[[f32;
     let n = polygon.len();
     if n < 3 { return Vec::new(); }
     let mut hits = Vec::new();
+    let query = [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)];
     for i in 0..n {
         let j = (i + 1) % n;
+        // `seg_seg_t` only accepts a crossing strictly inside both segments,
+        // so an edge whose box misses the segment's cannot have one.
+        if !edge_box_near(&query, polygon[i], polygon[j]) {
+            continue;
+        }
         if let Some(t) = seg_seg_t(ax, ay, bx, by, polygon[i][0], polygon[i][1], polygon[j][0], polygon[j][1]) {
             hits.push((t, i));
         }
@@ -62,6 +86,66 @@ pub fn point_in_polygon(px: f32, py: f32, poly: &[[f32; 2]]) -> bool {
         prev = next;
     }
     inside
+}
+
+/// A polygon's edges binned into horizontal bands, for testing many points
+/// against it: a point walks only the edges spanning its band instead of all
+/// of them. Same crossing rule and arithmetic as `point_in_polygon`, edge by
+/// edge, so the same answers; it only skips edges that cannot cross.
+pub struct BandedPolygon<'a> {
+    poly: &'a [[f32; 2]],
+    y0: f32,
+    band: f32,
+    /// Per band, the edges (by index of their end point) that touch it.
+    bands: Vec<Vec<u32>>,
+}
+
+impl<'a> BandedPolygon<'a> {
+    pub fn new(poly: &'a [[f32; 2]], band: f32) -> Self {
+        let (y0, y1) = poly.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
+        let mut me = Self { poly, y0, band, bands: Vec::new() };
+        if poly.len() < 3 {
+            return me;
+        }
+        me.bands = vec![Vec::new(); me.band_of(y1) + 1];
+        let mut prev = poly[poly.len() - 1];
+        for (i, &next) in poly.iter().enumerate() {
+            let (lo, hi) = (me.band_of(prev[1].min(next[1])), me.band_of(prev[1].max(next[1])));
+            for b in &mut me.bands[lo..=hi] {
+                b.push(i as u32);
+            }
+            prev = next;
+        }
+        me
+    }
+
+    fn band_of(&self, y: f32) -> usize {
+        ((y - self.y0) / self.band).floor().max(0.0) as usize
+    }
+
+    /// `point_in_polygon(px, py, poly)`.
+    pub fn contains(&self, px: f32, py: f32) -> bool {
+        // Above or below every edge: none can cross, as `point_in_polygon`
+        // would find walking them all.
+        if py < self.y0 {
+            return false;
+        }
+        let Some(edges) = self.bands.get(self.band_of(py)) else {
+            return false;
+        };
+        let n = self.poly.len();
+        let mut inside = false;
+        for &i in edges {
+            let next = self.poly[i as usize];
+            let prev = self.poly[(i as usize + n - 1) % n];
+            if (next[1] > py) != (prev[1] > py)
+                && (px - next[0]) < (py - next[1]) * (prev[0] - next[0]) / (prev[1] - next[1])
+            {
+                inside = !inside;
+            }
+        }
+        inside
+    }
 }
 
 /// Orientation of triplet (q, r, p): 0=collinear, 1=CW, 2=CCW
@@ -402,10 +486,14 @@ pub fn segment_polygon_intersection(
     }
 
     let mut best: Option<([f32; 2], usize, f32)> = None;
+    let query = [p[0].min(q[0]), p[1].min(q[1]), p[0].max(q[0]), p[1].max(q[1])];
 
     for i in 0..n {
         let a = polygon[i];
         let b = polygon[(i + 1) % n];
+        if !edge_box_near(&query, a, b) {
+            continue;
+        }
         if let Some(pt) = line_intersection(p, q, a, b) {
             let dx = pt[0] - p[0];
             let dy = pt[1] - p[1];

@@ -533,3 +533,32 @@ fn union_with_trail_does_not_move_the_head_anchor() {
         "and must remain inside the grown zone"
     );
 }
+
+#[test]
+fn stamping_by_scanline_marks_exactly_the_cells_point_in_polygon_does() {
+    // Wobbly outlines of many sizes and offsets, including ones hanging off
+    // the grid and ones with a vertex exactly on a cell-centre line.
+    for k in 0..40u32 {
+        let mut grid = Grid::new(60, 2.0);
+        let n = 12 + (k as usize * 37) % 400;
+        let r = 3.0 + (k as f32 * 7.3) % 55.0;
+        let (cx, cy) = (((k * 13) % 40) as f32 - 20.0, ((k * 29) % 40) as f32 - 20.0);
+        let points: Vec<[f32; 2]> = (0..n)
+            .map(|i| {
+                let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                let rr = r * (1.0 + 0.2 * (a * (3 + k % 5) as f32).sin());
+                [cx + rr * a.cos(), cy + (rr * a.sin()).round()]
+            })
+            .collect();
+        let mut zone = Zone::new(7);
+        zone.points = points.clone();
+        zone.update_grid_cells(&mut grid);
+        for row in 0..grid.size {
+            for col in 0..grid.size {
+                let (x, y) = grid.cell_to_world(col, row);
+                let want = crate::geometry::point_in_polygon(x, y, &points);
+                assert_eq!(grid.get(col, row) == 7, want, "outline {k}, cell {col},{row}");
+            }
+        }
+    }
+}

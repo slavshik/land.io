@@ -232,10 +232,25 @@ impl GameEngine {
 
         let mut to_kill: Vec<(Entity, usize)> = Vec::new();
         let mut any_zone_cut = false;
+        let trail_bb = bounding_box(trail);
 
         for (victim_entity, victim_idx, victim_head) in victims {
             let victim_zone = self.world.get::<&Zone>(victim_entity).unwrap();
             if victim_zone.points.len() < 3 {
+                continue;
+            }
+            // A zone the trail's box does not touch cannot be cut: the cut
+            // needs the trail to cross it or end inside it, and without two
+            // such points `cut_trail_from_polygon` hands the zone back as it
+            // was. Most zones are elsewhere on the field; testing each of
+            // their edges against every trail segment was the bulk of a
+            // capture after the grid stamp. See docs/adr/0079.
+            let victim_bb = bounding_box(&victim_zone.points);
+            if victim_bb[0] > trail_bb[2]
+                || victim_bb[2] < trail_bb[0]
+                || victim_bb[1] > trail_bb[3]
+                || victim_bb[3] < trail_bb[1]
+            {
                 continue;
             }
             let victim_poly = victim_zone.points.clone();
@@ -375,4 +390,11 @@ fn polygons_equal_approx(a: &[[f32; 2]], b: &[[f32; 2]]) -> bool {
         }
     }
     true
+}
+
+/// `[min_x, min_y, max_x, max_y]` of `points`.
+fn bounding_box(points: &[[f32; 2]]) -> [f32; 4] {
+    points.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
+        [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]
+    })
 }

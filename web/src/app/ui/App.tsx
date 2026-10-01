@@ -5,6 +5,7 @@ import {BugReportButton} from "../../features/bug-report";
 import {UrlParamsHelp} from "../../features/url-help";
 import {Lobby, GameOver, lobbyPhase} from "../../features/lobby";
 import {NameTags} from "../../features/players";
+import {CapturePopups} from "../../features/zones";
 import {Minimap} from "../../features/minimap";
 import {KillBanner} from "../../features/kills";
 
@@ -13,6 +14,7 @@ export function App({ autoplay = false }: { autoplay?: boolean }) {
         <>
             {!autoplay && lobbyPhase.value === "playing" && <Joystick />}
             <NameTags />
+            <CapturePopups />
             <Leaderboard />
             {lobbyPhase.value === "playing" && <CollectCounter />}
             <Minimap />

@@ -77,6 +77,10 @@ pub struct GameEngine {
     pub collectibles_dirty: bool,
     /// Reused by `tick_collectibles`: the living players' bodies.
     collect_bodies: Vec<Body>,
+    /// The groove pass's scratch and per-trail caches. See `render.rs`.
+    groove: render::GrooveScratch,
+    /// Reused by `tick_bots`: the box round each player's trail, for hunting.
+    hunt_boxes: Vec<[f32; 4]>,
 }
 
 impl GameEngine {
@@ -118,6 +122,8 @@ impl GameEngine {
             collectibles,
             collectibles_dirty: true,
             collect_bodies: Vec::new(),
+            groove: render::GrooveScratch::default(),
+            hunt_boxes: Vec::new(),
         }
     }
 

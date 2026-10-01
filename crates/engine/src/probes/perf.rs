@@ -90,6 +90,13 @@ fn tick_probe() {
 
         let start = Instant::now();
         engine.tick(dt);
+        // Take each zone's update the way the worker does every frame, so a
+        // zone is re-sent only when it changed or its turn in the re-offer
+        // comes round. Left untaken, every flag stays up and every polygon is
+        // copied out on every tick, which no real game does.
+        for idx in 0..engine.player_entities.len() {
+            engine.consume_zone_dirty(idx);
+        }
         durations_us.push(start.elapsed().as_micros());
 
         if t % SAMPLE == 0 {

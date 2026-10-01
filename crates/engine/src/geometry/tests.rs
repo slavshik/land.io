@@ -1583,3 +1583,26 @@ fn cut_always_returns_a_polygon_containing_the_head() {
         );
     }
 }
+
+#[test]
+fn a_banded_polygon_answers_exactly_as_point_in_polygon() {
+    for k in 0..30u32 {
+        let n = 3 + (k as usize * 53) % 500;
+        let r = 2.0 + (k as f32 * 5.7) % 60.0;
+        let poly: Vec<[f32; 2]> = (0..n)
+            .map(|i| {
+                let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                let rr = r * (1.0 + 0.3 * (a * (2 + k % 7) as f32).sin());
+                [rr * a.cos(), (rr * a.sin() * 4.0).round() / 4.0]
+            })
+            .collect();
+        let banded = BandedPolygon::new(&poly, 2.0);
+        for i in 0..4000u32 {
+            let x = ((i * 7919) % 1000) as f32 / 1000.0 * 3.0 * r - 1.5 * r;
+            let y = ((i * 104729) % 997) as f32 / 997.0 * 3.0 * r - 1.5 * r;
+            // Some on the band edges and on vertex heights exactly.
+            let y = if i % 5 == 0 { (y * 4.0).round() / 4.0 } else { y };
+            assert_eq!(banded.contains(x, y), point_in_polygon(x, y, &poly), "outline {k}, point {x},{y}");
+        }
+    }
+}

@@ -50,45 +50,41 @@ impl GameEngine {
     /// Turn toward the target heading and step forward, staying inside the
     /// field. `prev_x/prev_y` is where the step started.
     pub(super) fn integrate_motion(&mut self, entity: Entity, dt: f32) {
+        // One lookup for the three components a step needs; this runs for
+        // every player every tick, and fetching each again per use cost more
+        // than the arithmetic. See docs/adr/0079.
+        let Ok((transform, steering, state)) =
+            self.world.query_one_mut::<(&mut Transform, &Steering, &PlayerState)>(entity)
+        else {
+            return;
+        };
         // Every step starts where the player stands, moving or not. A player
         // standing still can still be shoved (`resolve_body_collisions`), and
         // `prev → cur` is what the trail checks read as this tick's movement;
         // a stale `prev` from ticks ago made one short shove sweep across
         // everything between, killing whoever's trail lay there.
-        if let Ok(mut t) = self.world.get::<&mut Transform>(entity) {
-            t.prev_x = t.x;
-            t.prev_y = t.y;
-        }
-        if !self.is_moving(entity) {
+        transform.prev_x = transform.x;
+        transform.prev_y = transform.y;
+        if !(state.alive && steering.moving) {
             return;
         }
 
         // Smooth rotation toward target
-        {
-            let steering = self.world.get::<&Steering>(entity).unwrap();
-            let target = steering.target_angle;
-            drop(steering);
-
-            let mut transform = self.world.get::<&mut Transform>(entity).unwrap();
-            let mut diff = target - transform.angle;
-            while diff > std::f32::consts::PI {
-                diff -= 2.0 * std::f32::consts::PI;
-            }
-            while diff < -std::f32::consts::PI {
-                diff += 2.0 * std::f32::consts::PI;
-            }
-            let t = 1.0 - (-ROTATE_SPEED * dt).exp();
-            transform.angle += diff * t;
+        let mut diff = steering.target_angle - transform.angle;
+        while diff > std::f32::consts::PI {
+            diff -= 2.0 * std::f32::consts::PI;
         }
+        while diff < -std::f32::consts::PI {
+            diff += 2.0 * std::f32::consts::PI;
+        }
+        let t = 1.0 - (-ROTATE_SPEED * dt).exp();
+        transform.angle += diff * t;
 
         // Move forward. The edge of the field is a wall: a step into it is
         // projected back onto it, which keeps the part of the step along the
         // wall, so holding into the edge slides along it.
-        let mut transform = self.world.get::<&mut Transform>(entity).unwrap();
         let (fx, fy) = transform.forward();
-        let speed = self.world.get::<&Steering>(entity).unwrap().speed;
-        transform.prev_x = transform.x;
-        transform.prev_y = transform.y;
+        let speed = steering.speed;
         let (x, y) = self.field.clamp(
             transform.x + fx * speed * dt,
             transform.y + fy * speed * dt,
