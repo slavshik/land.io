@@ -51,7 +51,7 @@ interface KindLook {
 const LOOKS: Record<number, KindLook> = {
     // About the old 38 px skull on a phone; thrown up out of the cube.
     [SKULL]: { size: 1.3, aspect: 245 / 263, capacity: 256, spin: 1.8, from: 0.6, peak: 1.8, stagger: 0, airTurns: 1 },
-    [COIN]: { size: 0.85, aspect: 1, capacity: 4096 + 512, spin: 3.2, from: 2.6, peak: 2.6, stagger: 0.3, airTurns: 0 }
+    [COIN]: { size: 1.2, aspect: 1, capacity: 4096 + 512, spin: 3.2, from: 2.6, peak: 2.6, stagger: 0.3, airTurns: 0 }
 };
 
 /** One arrival, worked out per kind: a throw or fall, then one bounce. */
@@ -217,7 +217,7 @@ function groundAt(x: number, y: number): number {
 
 function init(scene: THREE.Scene) {
     meshes = new Map();
-    const models: Record<number, () => { geometry: THREE.BufferGeometry; material: THREE.Material[] }> = {
+    const models: Record<number, () => { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }> = {
         [SKULL]: skullModel,
         [COIN]: coinModel
     };

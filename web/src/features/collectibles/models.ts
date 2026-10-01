@@ -2,22 +2,30 @@ import * as THREE from "three";
 import { SKULL_PATH, SKULL_VIEWBOX } from "./skull-path";
 
 /**
- * The collectibles' 3D models: the flat 2D pictures given thickness.
+ * The collectibles' 3D models: the 2D pictures given body. Both are one unit
+ * across, centred on the origin, facing ±Z; the renderer scales, spins and
+ * places them.
  *
- * Each face is drawn unlit (`MeshBasicMaterial`) so it keeps the icon's exact
- * colours, and each rim is lit (`MeshLambertMaterial`) so the thickness reads
- * as the model turns. Both models are one unit across, centred on the origin,
- * facing ±Z; the renderer scales, spins and places them.
+ * The skull is the icon's silhouette inflated like a cushion: round all over,
+ * with no flat face or bevelled edge, so it reads as a skull and not as a
+ * coin stamped with one. The coin is a thick disc whose faces are drawn unlit
+ * (`MeshBasicMaterial`) to keep the icon's exact colours, with a lit rim.
  */
 
-/** Thickness, as a fraction of the width. */
-const SKULL_DEPTH = 0.2;
-/** Rounded edge round each face. */
-const SKULL_BEVEL = 0.025;
-const COIN_DEPTH = 0.16;
-const COIN_SEGMENTS = 20;
+/** Half the skull's thickness at its fullest, and how far in from its
+ *  outline the surface takes to get there: a quarter circle, so the edge is
+ *  round and the middle only gently domed. As fractions of its width. */
+const SKULL_PUFF = 0.12;
+const SKULL_ROUNDING = 0.14;
+/** Spacing of the points filled in across the silhouette, so there is
+ *  surface to curve. */
+const SKULL_MESH = 0.03;
+/** Bone white, and enough glow that the shadowed side stays bone. */
+const BONE = 0xffffff;
+const BONE_GLOW = 0xa8a8b0;
 
-const BONE_RIM = 0xd9d6e2;
+const COIN_DEPTH = 0.26;
+const COIN_SEGMENTS = 24;
 const COIN_RIM = 0xe39b00;
 
 /** One SVG subpath (`x y L x y L ... Z`) as points, in unit-width model space. */
@@ -32,31 +40,106 @@ function points(subpath: string): THREE.Vector2[] {
         });
 }
 
-/** The skull outline with its eyes and nose as holes. */
-function skullShape(): THREE.Shape {
-    const [outline, ...holes] = SKULL_PATH.split("M")
-        .map(s => s.trim())
-        .filter(Boolean);
-    const shape = new THREE.Shape(points(outline));
-    for (const hole of holes) shape.holes.push(new THREE.Path(points(hole)));
-    return shape;
+/** The skull's outline and its eye and nose holes, as loops of points. */
+function skullLoops(): THREE.Vector2[][] {
+    return SKULL_PATH.split("M")
+        .map(sub => sub.trim())
+        .filter(Boolean)
+        .map(points);
 }
 
-/** The skull, extruded: white faces with the holes through, a pale rim. */
-export function skullModel(): { geometry: THREE.BufferGeometry; material: THREE.Material[] } {
-    const geometry = new THREE.ExtrudeGeometry(skullShape(), {
-        depth: SKULL_DEPTH - 2 * SKULL_BEVEL,
-        bevelEnabled: true,
-        bevelThickness: SKULL_BEVEL,
-        bevelSize: SKULL_BEVEL,
-        bevelSegments: 2,
-        curveSegments: 1
+/** Distance from `p` to the nearest edge of any of `loops`. */
+function distanceToEdge(p: THREE.Vector2, loops: THREE.Vector2[][]): number {
+    let best = Infinity;
+    for (const loop of loops) {
+        for (let i = 0; i < loop.length; i++) {
+            const a = loop[i];
+            const b = loop[(i + 1) % loop.length];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len2 = dx * dx + dy * dy;
+            const t = len2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+            best = Math.min(best, Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y));
+        }
+    }
+    return best;
+}
+
+/** Even-odd: inside the outline and outside every hole. */
+function insideSkull(p: THREE.Vector2, loops: THREE.Vector2[][]): boolean {
+    let inside = false;
+    for (const loop of loops) {
+        for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+            const a = loop[i];
+            const b = loop[j];
+            if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+        }
+    }
+    return inside;
+}
+
+/**
+ * The skull as a cushion. The silhouette is filled with a lattice of points,
+ * triangulated with its outline and holes (earcut takes each lone point as a
+ * one-point hole, which is to say a point to triangulate through), and every
+ * point is raised by its distance in from the nearest edge: a quarter circle
+ * that is vertical at the outline, so front and back meet in a round rim,
+ * and the eye and nose holes curve in the same way. The back mirrors the
+ * front.
+ */
+function inflatedSkull(): THREE.BufferGeometry {
+    const loops = skullLoops();
+    const [outline, ...holes] = loops;
+    const fill: THREE.Vector2[] = [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of outline) {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+    }
+    for (let row = 0, y = minY; y <= maxY; row++, y += SKULL_MESH * 0.866) {
+        // Staggered rows make near-equilateral triangles.
+        for (let x = minX + (row % 2) * SKULL_MESH * 0.5; x <= maxX; x += SKULL_MESH) {
+            const p = new THREE.Vector2(x, y);
+            if (insideSkull(p, loops) && distanceToEdge(p, loops) > SKULL_MESH * 0.5) fill.push(p);
+        }
+    }
+    const faces = THREE.ShapeUtils.triangulateShape(outline, [...holes, ...fill.map(p => [p])]);
+    const all = [...outline, ...holes.flat(), ...fill];
+
+    const height = (p: THREE.Vector2) => {
+        const t = Math.min(1, distanceToEdge(p, loops) / SKULL_ROUNDING);
+        return SKULL_PUFF * Math.sqrt(1 - (1 - t) * (1 - t));
+    };
+    const n = all.length;
+    const positions = new Float32Array(n * 2 * 3);
+    all.forEach((p, i) => {
+        const z = height(p);
+        positions.set([p.x, p.y, z], i * 3);
+        positions.set([p.x, p.y, -z], (n + i) * 3);
     });
+    // Front faces must wind anticlockwise seen from +Z; the back, the other way.
+    const [i0, i1, i2] = faces[0];
+    const cross = (all[i1].x - all[i0].x) * (all[i2].y - all[i0].y) - (all[i1].y - all[i0].y) * (all[i2].x - all[i0].x);
+    const index: number[] = [];
+    for (const [a, b, c] of faces) {
+        if (cross > 0) index.push(a, b, c, n + a, n + c, n + b);
+        else index.push(a, c, b, n + a, n + b, n + c);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
     geometry.center();
-    // ExtrudeGeometry's groups: 0 is the two faces, 1 the sides and bevels.
+    return geometry;
+}
+
+/** The skull: a round white cushion, lit so its curves show. */
+export function skullModel(): { geometry: THREE.BufferGeometry; material: THREE.Material } {
     return {
-        geometry,
-        material: [new THREE.MeshBasicMaterial({ color: 0xffffff }), new THREE.MeshLambertMaterial({ color: BONE_RIM })]
+        geometry: inflatedSkull(),
+        material: new THREE.MeshLambertMaterial({ color: BONE, emissive: BONE_GLOW })
     };
 }
 

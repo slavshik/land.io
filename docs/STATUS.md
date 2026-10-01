@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-01 — Bigger coins, rounded skull
+
+- [x] Halved kill coins to 15% of cells, made coins bigger and thicker with a matching pickup radius, and remade the skull as a rounded cushion ([ADR 80](adr/0080-fewer-bigger-coins-and-a-rounded-skull.md)); passed `make check` (0 lint errors, 320 Rust tests, build, 48 Chromium regressions) and a mobile screenshot check.
+
 ## 2026-09-29 — Engine tick 2.4× cheaper, capture lag gone
 
 - [x] Profiled the tick and cut it without changing its output: scanline grid stamping, banded point-in-polygon, cached grooves, hunting trail boxes, edge box pre-filters, one lookup per step ([ADR 79](adr/0079-make-the-tick-cheaper-without-changing-its-output.md)); native mean 63 → 26 µs, big-zone capture 3 ms → 0.04 ms, browser WASM mean 0.41 → 0.21 ms; checksums identical on three runs; passed `make check` (0 lint errors, 320 Rust tests, build, 47 Chromium regressions).

@@ -32,7 +32,7 @@ impl Kind {
     pub fn radius(self) -> f32 {
         match self {
             Kind::Skull => 0.6,
-            Kind::Coin => 0.45,
+            Kind::Coin => 0.6,
         }
     }
 
@@ -72,8 +72,8 @@ const ID_WRAP: u32 = 1 << 24;
 /// Height of the bands a zone's edges are binned into for `collect_enclosed`.
 const ENCLOSE_BAND: f32 = 2.0;
 /// Share of a killed player's cells that get a coin. One per cell buried the
-/// field in coins after a big kill.
-pub const COIN_SHARE: f32 = 0.3;
+/// field in coins after a big kill, and so, once the coins grew, did 30%.
+pub const COIN_SHARE: f32 = 0.15;
 /// How far a coin may land from its cell's centre, as a share of the cell:
 /// spilled, not laid out on the grid.
 const COIN_SCATTER: f32 = 0.8;

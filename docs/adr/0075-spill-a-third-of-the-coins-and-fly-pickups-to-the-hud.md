@@ -12,6 +12,8 @@ Amends [74. Give collectibles depth and take them by enclosure](0074-give-collec
 
 Amended by [77. Fly pickups to the HUD as the 3D model](0077-fly-pickups-to-the-hud-as-the-3d-model.md)
 
+Amended by [80. Fewer, bigger coins and a rounded skull](0080-fewer-bigger-coins-and-a-rounded-skull.md)
+
 ## Context
 
 One coin per grid cell of a killed player's zone (ADR 73) put too many coins

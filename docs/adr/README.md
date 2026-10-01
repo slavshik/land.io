@@ -79,3 +79,4 @@
 * [77. Fly pickups to the HUD as the 3D model](0077-fly-pickups-to-the-hud-as-the-3d-model.md)
 * [78. Eat a cut trail away from the cut](0078-eat-a-cut-trail-away-from-the-cut.md)
 * [79. Make the tick cheaper without changing its output](0079-make-the-tick-cheaper-without-changing-its-output.md)
+* [80. Fewer, bigger coins and a rounded skull](0080-fewer-bigger-coins-and-a-rounded-skull.md)
