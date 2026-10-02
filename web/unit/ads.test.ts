@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+import { AdService, InterstitialCap, INTERSTITIAL_GAP_S, type AdProvider } from "../src/core/platform/ads";
+
+const GAP = INTERSTITIAL_GAP_S * 1000;
+
+describe("interstitial cap", () => {
+    test("none before the first win", () => {
+        expect(new InterstitialCap().allows(1e9, false)).toBe(false);
+        expect(new InterstitialCap().allows(1e9, true)).toBe(true);
+    });
+
+    test("at most one per gap after any ad", () => {
+        const cap = new InterstitialCap();
+        cap.note(1000);
+        expect(cap.allows(1000 + GAP - 1, true)).toBe(false);
+        expect(cap.allows(1000 + GAP, true)).toBe(true);
+    });
+});
+
+/** A service over `provider` that records the game's pause and resume. */
+function service(provider: Partial<AdProvider>, opts: { hasWon?: boolean; now?: () => number; timeoutMs?: number } = {}) {
+    const log: string[] = [];
+    const full: AdProvider = { name: "test", init: async () => {}, isReady: () => true, show: async () => ({ shown: true, rewarded: true }), ...provider };
+    const ads = new AdService(full, {
+        hasWon: () => opts.hasWon ?? true,
+        now: opts.now,
+        timeoutMs: opts.timeoutMs,
+        hold: { pause: () => log.push("pause"), resume: () => log.push("resume") }
+    });
+    return { ads, log };
+}
+
+describe("ad service", () => {
+    test("pauses for the ad and resumes after", async () => {
+        const seen: string[] = [];
+        const { ads, log } = service({
+            show: async () => {
+                seen.push(log.join());
+                return { shown: true, rewarded: true };
+            }
+        });
+        expect(await ads.rewarded("revive")).toEqual({ shown: true, rewarded: true });
+        expect(seen).toEqual(["pause"]);
+        expect(log).toEqual(["pause", "resume"]);
+    });
+
+    test("a throwing provider still resumes, unrewarded", async () => {
+        const { ads, log } = service({ show: () => Promise.reject(new Error("boom")) });
+        expect(await ads.rewarded("revive")).toEqual({ shown: false, rewarded: false });
+        expect(log).toEqual(["pause", "resume"]);
+    });
+
+    test("a hanging provider resumes on the timeout, unrewarded", async () => {
+        const { ads, log } = service({ show: () => new Promise(() => {}) }, { timeoutMs: 20 });
+        expect(await ads.rewarded("revive")).toEqual({ shown: false, rewarded: false });
+        expect(log).toEqual(["pause", "resume"]);
+    });
+
+    test("a provider that never finishes starting shows nothing", async () => {
+        const log: string[] = [];
+        const ads = new AdService(
+            { name: "stuck", init: () => new Promise(() => {}), isReady: () => false, show: async () => ({ shown: true, rewarded: true }) },
+            { hasWon: () => true, initWaitMs: 20, hold: { pause: () => log.push("pause"), resume: () => log.push("resume") } }
+        );
+        expect(await ads.rewarded("revive")).toEqual({ shown: false, rewarded: false });
+        expect(log).toEqual([]);
+    });
+
+    test("a provider that is not ready shows nothing and never pauses", async () => {
+        const { ads, log } = service({ isReady: () => false });
+        expect(await ads.rewarded("revive")).toEqual({ shown: false, rewarded: false });
+        expect(log).toEqual([]);
+    });
+
+    test("an interstitial is never a reward", async () => {
+        const { ads } = service({});
+        expect(await ads.interstitial("level-complete")).toEqual({ shown: true, rewarded: false });
+    });
+
+    test("interstitials follow the cap; rewarded ads do not", async () => {
+        let now = 0;
+        const { ads, log } = service({}, { now: () => now });
+        expect((await ads.interstitial("level-complete")).shown).toBe(true);
+        now = GAP - 1;
+        expect((await ads.interstitial("level-retry")).shown).toBe(false);
+        expect((await ads.rewarded("revive")).shown).toBe(true);
+        now += GAP;
+        expect((await ads.interstitial("level-retry")).shown).toBe(true);
+        expect(log.filter(l => l === "pause")).toHaveLength(3);
+    });
+
+    test("no interstitial before the first win", async () => {
+        const { ads, log } = service({}, { hasWon: false });
+        expect((await ads.interstitial("level-retry")).shown).toBe(false);
+        expect(log).toEqual([]);
+    });
+});

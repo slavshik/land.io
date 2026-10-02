@@ -1,5 +1,5 @@
 export { LEVELS, levelById, type LevelDef } from "./level-table";
-export { levelFill, nextLevel, progress, recordRun, runTarget, type RunResult } from "./progress";
+export { hasConquered, levelFill, nextLevel, progress, recordRun, runTarget, type RunResult } from "./progress";
 export { attemptGain, currentLevel, levelResult, levelShare, noteLevelShare, startAttempt } from "./level-state";
 export { LevelHud } from "./level-hud";
 export { LevelResult } from "./level-result";

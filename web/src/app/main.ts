@@ -20,7 +20,8 @@ import { botName } from "../core/identity/names";
 import { FollowCamera } from "../core/scene/camera";
 import { Renderer } from "../core/scene/renderer";
 import { parseGameParams } from "../shared/config/url-params";
-import { gamePaused } from "../shared/lib/game-pause";
+import { gamePaused, pause, resume } from "../core/engine/pause";
+import { AdService, providerByName, type AdPlacement } from "../core/platform/ads";
 import { initBugReport, triggerBugReport } from "../features/bug-report";
 import { collectibleRenderSystem } from "../features/collectibles";
 import { bindDevKeyboard, bindKeyboard, joystickDirection, keyboardDirection } from "../features/controls";
@@ -29,6 +30,7 @@ import { killTailRenderSystem, killTailSyncSystem } from "../features/kills";
 import {
     attemptGain,
     currentLevel,
+    hasConquered,
     levelById,
     levelResult,
     nextLevel,
@@ -103,6 +105,25 @@ async function start() {
     // The start screen shows over a game already under way: the human is
     // parked until Play, which starts a campaign level. Autoplay and `?play`
     // skip it for endless play; `?level` goes straight into a level.
+    // --- Ads: every ad pauses the game; interstitials are capped (ADR 96) ---
+    // An automated browser (the test suite) never asks a real network for ads.
+    const adProvider = gameParams.ads ?? (navigator.webdriver && __ADS__ === "adsense" ? "none" : __ADS__);
+    const ads = new AdService(providerByName(adProvider), { hasWon: hasConquered });
+    ads.loadingFinished();
+    let wasPlaying = false;
+    lobbyPhase.subscribe(phase => {
+        const playing = phase === "playing";
+        if (playing !== wasPlaying) {
+            if (playing) ads.gameplayStart();
+            else ads.gameplayStop();
+        }
+        wasPlaying = playing;
+    });
+    // A hidden tab holds the game rather than piling up time for later.
+    document.addEventListener("visibilitychange", () =>
+        document.hidden ? pause("hidden") : resume("hidden")
+    );
+
     const useLobby = gameParams.level !== undefined || (!gameParams.autoplay && !gameParams.play);
     if (useLobby) {
         worker.postMessage({ type: "leave" });
@@ -267,6 +288,15 @@ async function start() {
         }
     }
 
+    /** An interstitial, if the cap allows, before `then`. The joining phase
+     *  holds behind it, as it does behind a loading level. */
+    async function afterAd(placement: AdPlacement, then: () => void) {
+        levelLoading = true;
+        await ads.interstitial(placement);
+        levelLoading = false;
+        then();
+    }
+
     if (useLobby) {
         // Play again after a death starts another run of the level. Play on
         // the start screen, and Next after a conquest, open the globe on the
@@ -274,11 +304,15 @@ async function start() {
         setJoinHandler(from => {
             const retry = from === "over" ? currentLevel.peek() : null;
             if (retry) {
-                void startLevel(retry);
+                void afterAd("level-retry", () => void startLevel(retry));
                 return;
             }
-            globeFocus.value = nextLevel().id;
-            lobbyPhase.value = "globe";
+            const openGlobe = () => {
+                globeFocus.value = nextLevel().id;
+                lobbyPhase.value = "globe";
+            };
+            if (from === "won") void afterAd("level-complete", openGlobe);
+            else openGlobe();
         });
         setGlobePlayHandler(level => {
             lobbyPhase.value = "joining";

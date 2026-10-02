@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Pause reasons and ad layer
+
+- [x] Levels phase 2: pause by reason, `AdService` with AdSense (default), placeholder, instant and none providers, capped interstitials on Next and Play again, `public/ads.txt` ([ADR 96](adr/0096-pause-by-reason-and-an-ad-layer-with-adsense.md)); passed `make check` and a local check that the AdSense script loads and an unfilled break goes on.
+
 ## 2026-10-03 — Editable country SVG fields
 
 - [x] Replaced baked point JSON with editable country SVGs, safe missing-only baking and SVG-backed runtime/regressions ([ADR 95](adr/0095-author-country-fields-as-svg.md)); passed `make check` (348 Rust, 12 unit, 75 Chromium tests), exact outline comparison and mobile game/minimap/fill checks.

@@ -23,6 +23,8 @@ export interface GameParams {
     levelBots?: number;
     /** Override every level's winning share, 0..1. For tests. */
     winShare?: number;
+    /** Ad provider instead of the build's own. */
+    ads?: "adsense" | "placeholder" | "instant" | "none";
 }
 
 export interface UrlParamDoc {
@@ -71,6 +73,11 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
         usage: "winShare=X",
         key: "winShare",
         description: "Win every level at this share of the field, 0.01–1, instead of its own target. For tests."
+    },
+    {
+        usage: "ads=adsense|placeholder|instant|none",
+        key: "ads",
+        description: "Ad provider: Google AdSense, a stand-in card with a countdown, ads that finish at once (tests), or none. Default: the build's."
     },
     {
         usage: "snapshot",
@@ -122,8 +129,13 @@ export function parseGameParams(): GameParams {
         field: search.get("field") === "square" ? "square" : "circle",
         level: optionalClampInt(search.get("level"), 1, 999),
         levelBots: search.has("level") ? optionalClampInt(search.get("bots"), 0, 50) : undefined,
-        winShare: optionalClampFloat(search.get("winShare"), 0.01, 1)
+        winShare: optionalClampFloat(search.get("winShare"), 0.01, 1),
+        ads: oneOf(search.get("ads"), ["adsense", "placeholder", "instant", "none"] as const)
     };
+}
+
+function oneOf<T extends string>(value: string | null, options: readonly T[]): T | undefined {
+    return options.find(o => o === value);
 }
 
 function clampInt(value: string | null, min: number, max: number, fallback: number): number {

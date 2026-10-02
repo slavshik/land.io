@@ -34,6 +34,18 @@ const headers = coiHeaders(process.env.COI);
  */
 const debug = (mode: string) => mode !== "production" || process.env.DEBUG_BUILD === "1";
 
+/**
+ * Ad provider baked into the build — see `src/shared/types/ads-flag.d.ts`.
+ * `adsense` (the default) for the plain web build; each platform build will
+ * name its own (ADR 96):
+ *
+ *     ADS=placeholder bun run build  # a stand-in card instead of real ads
+ *     ADS=none bun run build         # a build that never shows ads
+ */
+const ADS_PROVIDERS = ["adsense", "placeholder", "instant", "none"];
+const ads = process.env.ADS ?? "adsense";
+if (!ADS_PROVIDERS.includes(ads)) throw new Error(`ADS must be one of ${ADS_PROVIDERS.join(", ")}, not "${ads}"`);
+
 export default defineConfig(({ mode }) => ({
   // Relative, so the build works under any path. It is served from
   // slavshik.me/games/theiogame/, but `vite preview` (and the Playwright
@@ -42,6 +54,7 @@ export default defineConfig(({ mode }) => ({
   // Applies to the worker bundle too.
   define: {
     __DEBUG__: JSON.stringify(debug(mode)),
+    __ADS__: JSON.stringify(ads),
   },
   plugins: [wasm(), topLevelAwait()],
   resolve: {
