@@ -8,7 +8,7 @@ WASM_PACK ?= $(CARGO_ENV) wasm-pack
 
 PW_PORT ?= 4173
 
-.PHONY: setup build test test-rust wasm lint lint-rust lint-web check hooks
+.PHONY: setup build test test-rust test-web-unit wasm lint lint-rust lint-web check hooks
 
 # The local file: dependency must exist before Bun installs it.
 setup: wasm
@@ -30,6 +30,10 @@ preview: build
 test-rust:
 	$(CARGO) test -p paper-io-engine
 
+# Pure TypeScript logic, no browser: Bun's built-in runner.
+test-web-unit:
+	cd web && bun run test:unit
+
 # Rust must build without warnings. Both targets, because part of the engine is
 # `cfg(target_arch = "wasm32")`-specific: native covers the lib, tests and
 # probes, wasm32 covers what actually ships. Run by CI and the pre-commit hook.
@@ -42,8 +46,8 @@ lint-web:
 
 lint: lint-rust lint-web
 
-# Unified verification gate: lint both Rust and web, run Rust tests, build, and run browser regressions.
-check: lint test-rust build test
+# Unified verification gate: lint both Rust and web, run Rust and web unit tests, build, and run browser regressions.
+check: lint test-rust test-web-unit build test
 
 # One-time, per clone: use the versioned hooks in .githooks/.
 hooks:

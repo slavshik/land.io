@@ -142,8 +142,14 @@ impl GameEngine {
 
         self.hunt_boxes = boxes;
 
-        // Respawn dead bots
+        // Respawn dead bots, while the level has respawns left. One that
+        // finds none stays dead; its timer just runs again.
         for (entity, idx) in to_respawn {
+            match &mut self.bot_respawns {
+                Some(0) => continue,
+                Some(left) => *left -= 1,
+                None => {}
+            }
             self.respawn_bot(entity, idx);
         }
     }

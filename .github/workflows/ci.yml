@@ -86,6 +86,9 @@ jobs:
         if: steps.cache-node.outputs.cache-hit != 'true'
         run: cd web && bun install
 
+      - name: Unit tests
+        run: cd web && bun run test:unit
+
       - name: Cache Playwright browsers
         id: cache-pw
         uses: actions/cache@v4

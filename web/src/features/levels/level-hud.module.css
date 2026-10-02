@@ -1,0 +1,70 @@
+/* Cream card under the collectible counter, top-left. */
+.chip {
+    position: fixed;
+    top: calc(max(26px, env(safe-area-inset-top)) + 64px);
+    left: max(26px, env(safe-area-inset-left));
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 5px;
+    box-shadow: 6px 6px 0 var(--ink);
+    rotate: 1.5deg;
+    pointer-events: none;
+}
+
+.level {
+    font: 22px/1 var(--font-display);
+    color: var(--ink);
+    white-space: nowrap;
+}
+
+.bar {
+    width: 110px;
+    height: 14px;
+    background: var(--world);
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.fill {
+    height: 100%;
+    background: var(--yellow);
+    transition: width 0.3s ease-out;
+}
+
+.share {
+    font: 700 15px/1 var(--font-body);
+    color: var(--ink);
+    white-space: nowrap;
+}
+
+/* Phones: two rows, narrow enough to clear the leaderboard. */
+@media (max-width: 480px) {
+    .chip {
+        top: calc(max(14px, env(safe-area-inset-top)) + 58px);
+        left: 14px;
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 4px 8px;
+        padding: 5px 9px 7px;
+    }
+    .level {
+        font-size: 17px;
+    }
+    .share {
+        font-size: 12px;
+        align-self: center;
+        justify-self: end;
+    }
+    .bar {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: auto;
+        height: 10px;
+    }
+}

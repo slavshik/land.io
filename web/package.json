@@ -12,9 +12,10 @@
     "wasm": "cd ../crates/engine && wasm-pack build --target web --out-dir pkg",
     "start": "bun run wasm && bun run dev",
     "format": "prettier --write \"src/**/*.{ts,tsx,js,json}\"",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests unit",
     "test": "npx playwright test",
     "test:e2e": "npx playwright test tests/e2e/",
+    "test:unit": "bun test ./unit",
     "test:perf": "npx playwright test tests/performance/"
   },
   "devDependencies": {

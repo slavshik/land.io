@@ -8,6 +8,7 @@ import {NameTags} from "../../features/players";
 import {CapturePopups} from "../../features/zones";
 import {Minimap} from "../../features/minimap";
 import {KillBanner} from "../../features/kills";
+import {LevelHud, LevelWon, TutorialHint} from "../../features/levels";
 
 export function App({ autoplay = false }: { autoplay?: boolean }) {
     return (
@@ -17,10 +18,13 @@ export function App({ autoplay = false }: { autoplay?: boolean }) {
             <CapturePopups />
             <Leaderboard />
             {lobbyPhase.value === "playing" && <CollectCounter />}
+            <LevelHud />
+            <TutorialHint />
             <Minimap />
             <KillBanner />
             <Lobby />
             <GameOver />
+            <LevelWon />
             <BugReportButton />
             <UrlParamsHelp />
         </>

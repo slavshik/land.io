@@ -12,6 +12,8 @@ Amended by [62. Deal names from a pool and show name bubbles](0062-deal-names-fr
 
 Amends [43. The simulation keeps running while the human is dead](0043-the-simulation-keeps-running-while-the-human-is-dead.md)
 
+Amended by [84. Play campaign levels, built in place](0084-play-campaign-levels-built-in-place.md)
+
 ## Context
 
 The game dropped the player straight into play and respawned them one second

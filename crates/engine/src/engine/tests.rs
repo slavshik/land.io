@@ -19,6 +19,7 @@ mod collectible;
 mod dead_human;
 mod field;
 mod kill;
+mod level;
 mod resync;
 mod share;
 mod spawn;

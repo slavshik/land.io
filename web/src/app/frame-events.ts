@@ -4,6 +4,7 @@ import { botName } from "../core/identity/names";
 import { clearFlights, humanCoins, humanSkulls, launchFlight, pendingCollects } from "../features/collectibles";
 import { emitKill } from "../features/kills";
 import { updateLeaderboard } from "../features/leaderboard";
+import { noteLevelShare, noteTutorialFrame } from "../features/levels";
 import { noteCollected, noteKill, noteShare } from "../features/lobby";
 import { clearMinimapZone, setMinimapZone } from "../features/minimap";
 import { emitCapture } from "../features/zones";
@@ -69,6 +70,13 @@ function queueCollects(events: Float32Array, humanId: number) {
 /** The human's kill-list length last frame; its list only grows in a life. */
 let humanKills = 0;
 
+/** A new game: nothing carries over from the last one's frames. */
+export function resetFrameEvents() {
+    humanKills = 0;
+    pendingCollects.length = 0;
+    clearFlights();
+}
+
 /** Feed the human's life stats and raise a kill banner for each new victim. */
 function trackHuman(headers: Float32Array, h: number, kills: Uint8Array | null) {
     if (headers[h + P.alive] <= 0) {
@@ -76,6 +84,8 @@ function trackHuman(headers: Float32Array, h: number, kills: Uint8Array | null) 
         return;
     }
     noteShare(headers[h + P.zoneShare]);
+    noteLevelShare(headers[h + P.zoneShare]);
+    noteTutorialFrame(headers[h + P.trailLen], headers[h + P.captureShare]);
     const skulls = headers[h + P.skulls];
     const coins = headers[h + P.coins];
     if (skulls < humanSkulls.peek() || coins < humanCoins.peek()) clearFlights();

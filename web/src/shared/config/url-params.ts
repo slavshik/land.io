@@ -17,6 +17,10 @@ export interface GameParams {
     waypoints?: boolean;
     /** Field shape. Defaults to a disc filling the square grid. */
     field?: "circle" | "square";
+    /** Start straight into this campaign level, skipping the start screen. */
+    level?: number;
+    /** Override every level's winning share, 0..1. For tests. */
+    winShare?: number;
 }
 
 export interface UrlParamDoc {
@@ -59,6 +63,12 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
         usage: "play",
         key: "play",
         description: "Skip the start screen: play at once and respawn automatically after dying."
+    },
+    { usage: "level=N", key: "level", description: "Skip the start screen and play campaign level N." },
+    {
+        usage: "winShare=X",
+        key: "winShare",
+        description: "Win every level at this share of the field, 0.01–1, instead of its own target. For tests."
     },
     {
         usage: "snapshot",
@@ -107,7 +117,9 @@ export function parseGameParams(): GameParams {
         weave: search.has("weave"),
         cells: __DEBUG__ && search.has("cells"),
         waypoints: __DEBUG__ && search.has("waypoints"),
-        field: search.get("field") === "square" ? "square" : "circle"
+        field: search.get("field") === "square" ? "square" : "circle",
+        level: optionalClampInt(search.get("level"), 1, 999),
+        winShare: optionalClampFloat(search.get("winShare"), 0.01, 1)
     };
 }
 

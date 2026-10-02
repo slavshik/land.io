@@ -1,12 +1,66 @@
-//! Installing a level's field outline.
+//! Installing a level's field outline, and how a level ends.
 
 use crate::components::*;
 use crate::field::Field;
+use crate::territory::zone::Zone;
 
 use super::GameEngine;
 use super::roster::spawn_fits;
 
+/// Where a level stands. Endless play (`win_share` 0) stays `Playing`.
+/// Every other state is final until `configure_level` starts a new one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[repr(u8)]
+pub enum LevelState {
+    #[default]
+    Playing = 0,
+    /// The main player's share reached the target.
+    Won = 1,
+    /// The main player died before reaching it.
+    Failed = 2,
+}
+
 impl GameEngine {
+    /// Make this a level: the main player wins on holding `win_share` of
+    /// the field. 0 (or anything not in 0..=1) means endless play. Dead bots
+    /// come back `bot_respawns` times in all, shared between them, or always
+    /// with `None`. Starts the level over as `Playing`.
+    pub fn configure_level(&mut self, win_share: f32, bot_respawns: Option<u32>) {
+        self.win_share = if win_share.is_finite() { win_share.clamp(0.0, 1.0) } else { 0.0 };
+        self.bot_respawns = bot_respawns;
+        self.level_state = LevelState::Playing;
+    }
+
+    /// Bot respawns left in this level; `None` is unlimited.
+    #[cfg(test)]
+    pub fn bot_respawns_left(&self) -> Option<u32> {
+        self.bot_respawns
+    }
+
+    pub fn level_state(&self) -> LevelState {
+        self.level_state
+    }
+
+    /// After the tick's captures and deaths: a level is won once the main
+    /// player holds its target share, and failed once that player is dead.
+    /// The first of the two to happen stands.
+    pub(super) fn update_level_state(&mut self) {
+        if self.win_share <= 0.0 || self.level_state != LevelState::Playing {
+            return;
+        }
+        let Some(&main) = self.player_entities.first() else {
+            return;
+        };
+        if !self.world.get::<&PlayerState>(main).is_ok_and(|s| s.alive) {
+            self.level_state = LevelState::Failed;
+            return;
+        }
+        let area = self.world.get::<&Zone>(main).map_or(0.0, |z| z.area);
+        if area / self.field_area() >= self.win_share {
+            self.level_state = LevelState::Won;
+        }
+    }
+
     /// Replace the field with a convex outline (flat `x, y` pairs) that fits
     /// inside the grid's world, and start everyone over inside it. Returns
     /// false, changing nothing, if the outline is not convex or does not fit.

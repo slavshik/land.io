@@ -2,10 +2,10 @@ import { test, expect } from "@playwright/test";
 
 /**
  * The game opens on a start screen over a match the bots are already
- * playing. Play joins it; dying shows the game over card, whose Menu returns
- * to the start screen.
+ * playing. Play starts the first level; dying shows the game over card,
+ * whose Menu returns to the start screen.
  */
-test("play joins the running game and death leads back to the lobby", async ({ page }) => {
+test("play starts a level and death leads back to the lobby", async ({ page }) => {
     test.setTimeout(90_000);
     // Watch the worker's frames from the test side only.
     await page.addInitScript(() => {

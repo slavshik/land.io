@@ -30,6 +30,11 @@ export class FollowCamera {
         });
     }
 
+    /** Pull the camera back (`k` > 1) or in, along its follow direction. */
+    setZoom(k: number) {
+        this.followOffset.copy(BASE_FOLLOW_OFFSET).multiplyScalar(k);
+    }
+
     update(playerPos: THREE.Vector3) {
         this.target.copy(playerPos).add(this.followOffset);
         this.camera.position.copy(this.target);

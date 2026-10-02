@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Campaign levels
+
+- [x] Added 14 levels won at a share of the field, built in place with win and retry cards, progress and `bun test` ([ADR 84](adr/0084-play-campaign-levels-built-in-place.md)); level 1 is a 20-cell tutorial with hints, one bot and a 50% target, and bots respawn from a per-level pool ([ADR 85](adr/0085-a-tutorial-first-level-and-a-bot-respawn-pool.md)); a win bursts over the land before its card ([ADR 86](adr/0086-celebrate-a-win-on-the-field-before-its-card.md)); passed `make check` (0 lint errors, 326 Rust tests, 8 unit tests, build, 52 Chromium regressions), unchanged attract-mode checksums and mobile screenshots.
+
 ## 2026-10-02 — Slow-runner specs
 
 - [x] Made the autoplay, lobby and shader-warmup specs wait for events instead of fixed windows ([ADR 83](adr/0083-browser-specs-wait-for-events-not-fixed-windows.md)); passed them at 40× CPU throttling with software GL, and `make check` (0 lint errors, 320 Rust tests, build, 48 Chromium regressions).

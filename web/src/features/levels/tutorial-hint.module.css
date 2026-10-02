@@ -1,0 +1,59 @@
+/* A cream sticker over the field, above the player, out of the thumbs' way. */
+.hint {
+    position: fixed;
+    top: 27%;
+    left: 50%;
+    z-index: 24;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100vw - 32px);
+    padding: 10px 20px 12px;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 5px;
+    box-shadow: 6px 6px 0 var(--ink);
+    text-align: center;
+    pointer-events: none;
+    translate: -50% 0;
+    rotate: -2deg;
+    animation: pop 0.45s ease-out both;
+}
+
+.title {
+    font: 34px/1 var(--font-display);
+    color: var(--ink);
+}
+
+.sub {
+    font: 700 15px/1.2 var(--font-body);
+    color: var(--ink);
+}
+
+@keyframes pop {
+    0% {
+        scale: 0.4;
+        opacity: 0;
+    }
+    60% {
+        scale: 1.08;
+        opacity: 1;
+    }
+    100% {
+        scale: 1;
+    }
+}
+
+@media (max-width: 480px) {
+    .hint {
+        top: 24%;
+        padding: 8px 14px 10px;
+    }
+    .title {
+        font-size: 26px;
+    }
+    .sub {
+        font-size: 13px;
+    }
+}

@@ -31,6 +31,12 @@ export function emitCapture(worldX: number, worldY: number, gain: number, color:
     captureEvents.value = [...captureEvents.value, { id: nextId++, worldX, worldY, gain }];
 }
 
+/** Drop every popup and pending burst: a new level starts clean. */
+export function clearCaptures() {
+    captureEvents.value = [];
+    pendingCaptureBursts.length = 0;
+}
+
 export function removeCapture(id: number) {
     captureEvents.value = captureEvents.value.filter(e => e.id !== id);
 }
