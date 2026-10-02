@@ -1,41 +1,20 @@
-# Level fields
+# Level Fields Specification
 
-The field is level data. `web/src/core/engine/level-field.ts` selects an SVG asset through
-`LevelField.svg`; the default is `web/public/levels/circle.svg`. The URL option
-`?field=square` selects the square asset for comparison. Future level selection
-can pass its own `LevelField` to `loadFieldOutline` without changing the worker
-or renderer.
+The arena field boundary is defined by SVG level assets (`web/public/levels/*.svg`). See [ADR 66](adr/0066-load-field-walls-from-level-svg-assets.md) and [ADR 68](adr/0068-render-the-field-as-translucent-blue-tiles.md).
 
-To author another field, add an SVG under `web/public/levels/` and select its
-relative URL in the level definition. For example:
+## Configuration
+- Asset path: `web/src/core/engine/level-field.ts` sets `LevelField.svg` (default: `circle.svg`).
+- URL override: `?field=square` for testing square walls.
 
-```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
-  <path d="M 40 0 L 160 0 L 200 200 L 0 200 Z" />
-</svg>
-```
+## SVG Authoring Constraints
+1. **Geometry Only:** Exactly one closed contour (`<path>`, `<polygon>`, `<circle>`, `<rect>`).
+2. **Convexity:** Must be strictly convex. Concave contours, holes, self-intersections, and multiple paths fail validation.
+3. **Vertex Limit:** Sampled outline capped at 512 vertices.
+4. **No Styling:** Paint, stroke width, fills, masks, and backgrounds are ignored.
+5. **ViewBox:** Finite, positive `viewBox` centered at world origin. Scaled uniformly so the longer axis covers the grid world extent (+y maps upward).
+6. **Margin:** Must leave room for initial player circles (radius 6 world units) plus body margin.
 
-Use one closed, convex outline: a closed path, polygon, circle, ellipse, or
-rectangle. Curves and SVG transforms are sampled during import; straight
-corners are preserved. The outline must fit a finite, positive `viewBox`.
-Export geometry only, without background rectangles, decorative paths, masks,
-or clipping paths. Paint and stroke widths are ignored; the contour itself
-defines the fence. Holes, multiple outlines, self-intersections, and concavity
-are unsupported and fail loading. Sampled outlines are limited to 512 vertices.
-
-The viewBox is centered at the game origin and scaled uniformly so its longer
-side fills the grid's world extent. Its top maps to positive game y. Keep
-enough interior space for initial territory circles (radius 6 world units)
-plus the player body margin. The grid stays square, including the cells
-outside the playable outline.
-
-The worker scales normalized points and passes them to Rust `set_field`.
-Rust owns validity, movement, wall sliding, spawns, and playable area. The
-renderer builds vertical quads from the accepted polygon; the floor and
-minimap use those same points. SVG is never parsed during simulation ticks.
-The floor is a translucent blue checker, one tile per grid cell, through
-which the star sphere shows ([ADR 68](adr/0068-render-the-field-as-translucent-blue-tiles.md)).
-
-Concave levels or holes will need changes to collision projection, territory
-clipping and spawn placement; changing an SVG alone does
-not enable them. See [ADR 66](adr/0066-load-field-walls-from-level-svg-assets.md).
+## Pipeline
+- **Sampling:** Browser samples outline once on startup (`level-field.ts`).
+- **Engine:** Worker passes scaled points to Rust `Game::set_field`. Rust validates convexity and bounds, owning collision, sliding wall physics, and spawns.
+- **Rendering:** Three.js generates 3D fence quads, minimap contour, and blue tiled checker floor from the accepted points. Never parsed during simulation ticks.

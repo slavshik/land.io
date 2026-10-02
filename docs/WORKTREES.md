@@ -1,112 +1,41 @@
-# Working in Git worktrees
+# Git Worktree Guide
 
-Use one checkout, dependency installation, and Vite process per task. Git shares
-history between worktrees; build outputs remain in each checkout.
+Manage isolated parallel checkouts under `.worktrees/`. See [ADR 50](adr/0050-isolate-worktree-builds-and-test-servers.md).
 
-## Create and initialize
+## Invariants
+1. **Location:** Worktrees live ONLY in `<primary-checkout>/.worktrees/<task-name>/`. Run `git worktree list` to locate the primary checkout. Never nest worktrees.
+2. **Isolation:** Never share or symlink `node_modules`, `target/`, or `crates/engine/pkg` across checkouts. Bun's package cache and Cargo toolchains are shared globally.
+3. **Ports:** Every worktree must use unique ports for dev, preview, and test servers.
 
-Create all task worktrees under the primary checkout's ignored `.worktrees/`
-directory. Run these commands from the primary checkout:
+## Quick Reference
 
 ```sh
+# 1. Create worktree from primary checkout
 mkdir -p .worktrees
-git worktree add -b feat/task-a .worktrees/task-a HEAD
-git worktree add -b feat/task-b .worktrees/task-b HEAD
-make -C .worktrees/task-a setup
-make -C .worktrees/task-b setup
+git worktree add -b feat/<task> .worktrees/<task> HEAD
+
+# 2. Setup (builds local WASM package before bun install)
+make -C .worktrees/<task> setup
+
+# 3. Dev server (allocate unique PORT, e.g. 5273)
+make -C .worktrees/<task> dev PORT=5273
+
+# 4. Browser tests (allocate unique PW_PORT, e.g. 6273)
+make -C .worktrees/<task> test PW_PORT=6273
+
+# 5. Teardown
+git worktree remove .worktrees/<task>
 ```
 
-If already inside a linked worktree, use `git worktree list` to locate the
-primary checkout and create worktrees there, not inside the current worktree.
-Every agent assignment must name the exact absolute path, for example
-`/path/to/paper-io/.worktrees/task-a`, and direct the agent to run edits, builds,
-tests, and commits from that checkout. All `make -C` examples below run from the
-primary checkout.
+## Directory Ownership
+Build outputs are strictly local to each worktree:
+- `target/` — Rust intermediates (`CARGO_TARGET_DIR` must remain local).
+- `crates/engine/pkg/` — Generated WASM/JS package (local `file:` dependency).
+- `web/node_modules/`, `web/dist/` — Isolated frontend dependencies and bundle.
+- `web/test-results/`, `web/playwright-report/` — Local test outputs.
 
-`make setup` builds `crates/engine/pkg` first, then runs
-`bun install --frozen-lockfile` in `web/`. The generated package is a local
-`file:` dependency, so a fresh worktree cannot install it before the WASM build.
-Use the prerequisites in the [README](../README.md).
-
-Each checkout needs its own `web/node_modules`. Bun's download cache is shared
-automatically; do not symlink the whole directory from another checkout. Branches
-can have different dependency versions, and the local engine dependency must
-resolve within the same checkout. After a lockfile change, run `make setup`
-again. For an intentional dependency change, use Bun normally and commit both
-`package.json` and `bun.lock`.
-
-Cargo downloads and installed toolchains can be shared. Keep Cargo's build
-directory local: do not set a global `CARGO_TARGET_DIR` or `build.target-dir` to
-a shared directory. If your shell already does this, run
-`CARGO_TARGET_DIR="$PWD/target" make setup` from the worktree root, and use the
-same override for subsequent Cargo/build commands.
-
-## Outputs
-
-The same relative paths in different worktrees are different files:
-
-| Path within each worktree | Contents |
-| --- | --- |
-| `target/` | Rust build intermediates |
-| `crates/engine/pkg/` | Generated WASM and JS bindings |
-| `web/node_modules/` | Installed dependencies and Vite's `.vite` cache |
-| `web/dist/` | Production JS, WASM, and static assets |
-| `web/test-results/`, `web/playwright-report/` | Browser test artifacts |
-| `.cf-assets/` | Deployment staging, when explicitly built |
-
-There is no need for `dist-a` and `dist-b`: use `.worktrees/task-a/web/dist` and
-`.worktrees/task-b/web/dist`. `make build` rebuilds both WASM and the frontend in the
-current checkout. Builds in separate worktrees can run concurrently; avoid two
-build/test jobs writing the same output directory within one worktree.
-
-## Vite runtime
-
-Start each server in its own terminal:
-
-```sh
-# Terminal A
-make -C .worktrees/task-a dev PORT=5173
-
-# Terminal B
-make -C .worktrees/task-b dev PORT=5273
-```
-
-Each process watches its own source tree, uses its local engine alias/cache,
-and serves its own HMR connection. Dev mode serves source modules; it does not
-serve `web/dist`. If the preferred port is busy, interactive targets select the
-next available port. Open the URL Vite actually prints. Keep that URL with the
-task's terminal/session, and stop only that process with Ctrl-C.
-
-TypeScript changes are handled by Vite. Rust changes need `make wasm` in that
-same worktree, followed by a browser reload to recreate the worker and WASM
-instance. `make dev` builds WASM at startup but does not watch Rust files.
-
-To compare production builds, run `make preview PREVIEW_PORT=4173` in A and
-`make preview PREVIEW_PORT=4273` in B. Each command builds its local output first.
-Preview does not provide source HMR; rebuild and reload after changes.
-
-## Browser tests
-
-Use a free, distinct port for each concurrent suite, separate from interactive
-dev and preview servers:
-
-```sh
-make -C .worktrees/task-a test PW_PORT=6173
-make -C .worktrees/task-b test PW_PORT=6273
-```
-
-`make test` rebuilds WASM and the frontend, then runs the Chromium regression
-project. Install Chromium once with `(cd web && npx playwright install chromium)`.
-Playwright starts and stops its own preview server on loopback. A busy port fails
-the run; tests never adopt another worktree's server or silently move ports.
-Direct commands such as `PW_PORT=6173 bun run test:perf` from `web/` need a prior
-`make build`. The default test port is 4173.
-
-The optional Nakama Docker stack has fixed host ports in `server/docker-compose.yml`.
-Use one shared local stack, or supply a Compose override with distinct host ports
-and a distinct project name for each stack; the frontend workflow above does not
-start Docker services.
-
-References: [Bun installs](https://bun.com/docs/pm/cli/install),
-[Vite server options](https://vite.dev/config/server-options), and
-[Playwright web servers](https://playwright.dev/docs/test-webserver).
+## Server & Test Port Rules
+- **Dev:** `PORT=5173` default; Vite binds next free port if occupied. Always check the printed URL.
+- **Preview:** `PREVIEW_PORT=4173` default. Rebuilds before serving (`make preview`).
+- **Tests:** `PW_PORT=4173` default. Playwright requires a strict port; collisions fail rather than rebinding.
+- **Multiplayer:** `server/docker-compose.yml` has fixed ports; share one stack or override compose ports.
