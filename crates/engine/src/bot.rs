@@ -410,13 +410,20 @@ pub fn zone_centroid(points: &[[f32; 2]]) -> (f32, f32) {
 }
 
 /// The point `length` from `from` along `angle`, shortened until it lies at
-/// least `margin` inside the field. Collapses to `from` when there is no room.
+/// least `margin` inside the field, and on a concave field until the way
+/// there does too. Collapses to `from` when there is no room.
 fn fit_leg(field: &Field, margin: f32, from: [f32; 2], angle: f32, length: f32) -> [f32; 2] {
     let (sin, cos) = angle.sin_cos();
     let mut length = length;
     for _ in 0..6 {
         let p = [from[0] + cos * length, from[1] + sin * length];
-        if field.contains(p[0], p[1], margin) {
+        let clear = if field.is_concave() {
+            // `from` may sit closer to a wall than `margin`: judge the way on.
+            field.path_inside(p, p, margin) && field.path_inside(from, p, margin.min(field.depth(from[0], from[1])).max(0.0))
+        } else {
+            field.contains(p[0], p[1], margin)
+        };
+        if clear {
             return p;
         }
         length *= 0.6;

@@ -11,8 +11,8 @@ Branch `feat/levels`. Each phase: focused commits, `make check` green, own ADR, 
 - [ ] 2. Pause + ad layer
 - [ ] 3. Revive
 - [ ] 4. Bot skill
-- [ ] 5. Concave fields
-- [ ] 6. Country levels
+- [x] 5. Concave fields (ADR 91)
+- [x] 6. Country levels, ordered simple → complex (ADR 91)
 - [ ] 7. Globe level select
 - [ ] 8. Polish + design passes
 
@@ -32,7 +32,7 @@ Level: country full → celebration → Fill screen "CONQUERED!" → [interstiti
 | Topic | Default |
 | --- | --- |
 | Level | Main landmass, one simple polygon; islands dropped, holes filled. |
-| Difficulty | Level table sets grid, bots, skill, target; ordered by real area. |
+| Difficulty | Level table sets grid, bots, skill, target; countries ordered by shape complexity (ADR 91). |
 | Progress | Each country fills run by run (ADR 87): a run banks its capture beyond the starting circle over `winShare` (50% on level 1, then 70% → 90%). Full = conquered, which ends the run at once (Rust gets what is left). |
 | Bots | Respawn as today. |
 | Death | No revive left → run ends on the fill screen → Play again starts a new run; the fill stays. |
@@ -46,8 +46,8 @@ Level: country full → celebration → Fill screen "CONQUERED!" → [interstiti
 | Exactness | Convex outlines keep half-plane field code → attract mode and checksums bit-identical. |
 | Entry | Play opens globe with next level focused. |
 
-## Chapter 1 (❓ countries: decide before phase 6; tune by playtest)
-Proposal, compact shapes by real area: Luxembourg, Slovenia, Belgium, Switzerland, Ireland, Czechia, Hungary, Bulgaria, Romania, Poland, Germany, Spain, France, Ukraine.
+## Chapter 1 (❓ countries still the player's call; tune by playtest)
+Ordered by shape complexity (ADR 91): Luxembourg, Poland, Belgium, Ireland, Estonia, Hungary, Romania, Czechia, Netherlands, Switzerland, Spain, Germany, France, Ukraine.
 - Grid (cells per side, longer outline side fills it): 40 → 120 (default today 100).
 - Bots: 3 → 22. Skill: 0.0 → 1.0. Win: 70% → 90%.
 - Chapter 2 candidates: Egypt, Iran, Algeria, India, Australia, Brazil, contiguous USA, China.

@@ -67,9 +67,10 @@ impl GameEngine {
         }
     }
 
-    /// Replace the field with a convex outline (flat `x, y` pairs) that fits
-    /// inside the grid's world, and start everyone over inside it. Returns
-    /// false, changing nothing, if the outline is not convex or does not fit.
+    /// Replace the field with a simple outline (flat `x, y` pairs; convex or
+    /// not, no crossing edges) that fits inside the grid's world, and start
+    /// everyone over inside it. Returns false, changing nothing, if the
+    /// outline is not simple or does not fit.
     pub fn set_field(&mut self, flat: &[f32]) -> bool {
         if !flat.len().is_multiple_of(2) {
             return false;
@@ -79,7 +80,7 @@ impl GameEngine {
         if points.iter().any(|p| p[0].abs() > half || p[1].abs() > half) {
             return false;
         }
-        let Some(field) = Field::convex(points) else {
+        let Some(field) = Field::simple(points) else {
             return false;
         };
         self.field = field;

@@ -17,6 +17,7 @@
     "test:e2e": "npx playwright test tests/e2e/",
     "test:unit": "bun test ./unit",
     "globe:data": "bun scripts/globe-data.ts",
+    "level:fields": "bun scripts/level-fields.ts",
     "test:perf": "npx playwright test tests/performance/"
   },
   "devDependencies": {
