@@ -119,6 +119,7 @@ impl GameEngine {
         {
             let mut steering = self.world.get::<&mut Steering>(entity).unwrap();
             steering.target_angle = 0.0;
+            steering.wall_hold = None;
             steering.moving = false;
         }
         {

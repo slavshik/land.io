@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Steer along closing walls
+
+- [x] Wall contact turns the player along closing walls and round corners, holding that way until the input moves, and never follows a wall that falls away ([ADR 93](adr/0093-steer-along-closing-walls-only.md)); passed `make check` (347 Rust tests, 12 unit tests, 58 Chromium regressions), unchanged render checksums and held-key runs on level 1.
+
 ## 2026-10-02 — Robust level specs
 
 - [x] Level specs now steer by distance and run without bots via `?level&bots=0` ([ADR 92](adr/0092-level-specs-steer-by-distance-without-bots.md)); passed `make check` (58 Chromium regressions) and the level specs twice at 40× CPU throttling with software GL.
