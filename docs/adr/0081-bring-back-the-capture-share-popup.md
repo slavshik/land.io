@@ -8,6 +8,8 @@ Accepted
 
 Amends [65. Restyle the HUD as Pop Print](0065-restyle-the-hud-as-pop-print.md)
 
+Amended by [82. Show the capture popup as text only](0082-show-the-capture-popup-as-text-only.md)
+
 ## Context
 
 ADR 65 removed the "+X.X%" capture popup and its star flash at the player's

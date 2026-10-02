@@ -26,24 +26,6 @@
     animation: pop-up 3s ease-out forwards;
 }
 
-/* A cream halftone star bursting from the cube in the first 28% of the cycle. */
-.flash {
-    position: absolute;
-    width: 130px;
-    height: 130px;
-    opacity: 0;
-    animation: ring 3s ease-out forwards;
-}
-
-.flash > i {
-    position: absolute;
-    inset: 0;
-    clip-path: var(--star14);
-    background-color: var(--cream);
-    background-image: radial-gradient(var(--yellow) 1.6px, transparent 2px);
-    background-size: 7px 7px;
-}
-
 @keyframes pop-up {
     0% {
         transform: translate(-50%, 16px) scale(0.2);
@@ -70,25 +52,9 @@
     }
 }
 
-@keyframes ring {
-    0% {
-        transform: translate(-50%, -50%) scale(0.2);
-        opacity: 1;
-    }
-    28%,
-    100% {
-        transform: translate(-50%, -50%) scale(2.4);
-        opacity: 0;
-    }
-}
-
 @media (max-width: 480px) {
     .popup {
         font-size: 54px;
         text-shadow: 3px 3px 0 var(--red), 6px 6px 0 var(--ink);
-    }
-    .flash {
-        width: 100px;
-        height: 100px;
     }
 }

@@ -9,13 +9,9 @@ const LIFT = 136;
 /** Gap between popups that are up at the same time. */
 const STACK = 40;
 
-/**
- * "+3.1%" over the human after a capture, popping then floating up, with a
- * halftone star flashing out from the cube.
- */
+/** "+3.1%" over the human after a capture, popping then floating up. */
 function CapturePopup({ event, slot }: { event: CaptureEvent; slot: number }) {
     const textRef = useRef<HTMLDivElement>(null);
-    const flashRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const timeout = setTimeout(() => removeCapture(event.id), ANIMATION_DURATION);
@@ -27,16 +23,10 @@ function CapturePopup({ event, slot }: { event: CaptureEvent; slot: number }) {
         let raf: number;
         function updatePos() {
             const text = textRef.current;
-            const flash = flashRef.current;
-            if (!text || !flash) return;
+            if (!text) return;
             const pos = worldToScreen(event.worldX, event.worldY);
-            const display = pos ? "" : "none";
-            text.style.display = display;
-            flash.style.display = display;
-            if (pos) {
-                text.style.transform = `translate3d(${pos.x}px, ${pos.y - LIFT - slot * STACK}px, 0)`;
-                flash.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
-            }
+            text.style.display = pos ? "" : "none";
+            if (pos) text.style.transform = `translate3d(${pos.x}px, ${pos.y - LIFT - slot * STACK}px, 0)`;
             raf = requestAnimationFrame(updatePos);
         }
         updatePos();
@@ -44,18 +34,11 @@ function CapturePopup({ event, slot }: { event: CaptureEvent; slot: number }) {
     }, [event.worldX, event.worldY, slot]);
 
     return (
-        <>
-            <div ref={flashRef} className={styles.pos}>
-                <div className={styles.flash}>
-                    <i />
-                </div>
+        <div ref={textRef} className={styles.pos}>
+            <div className={styles.popup} data-testid="capture-popup">
+                +{formatShare(event.gain)}
             </div>
-            <div ref={textRef} className={styles.pos}>
-                <div className={styles.popup} data-testid="capture-popup">
-                    +{formatShare(event.gain)}
-                </div>
-            </div>
-        </>
+        </div>
     );
 }
 
