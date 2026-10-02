@@ -4,19 +4,21 @@ import { signal } from "@preact/signals";
  * `lobby`: the start screen over a game the bots are already playing.
  * `globe`: picking a level on the globe.
  * `joining`: a level is starting; waiting for the frame that shows the human alive.
+ * `paused`: the pause menu over a level, the game held; Resume or Exit.
  * `playing`: in the game until the human dies, then `over`, or wins its
  *   level, then `won`.
  * `won`: the level's win card; Next joins, Menu returns to `lobby`.
  * `over`: the game over card; Play again joins, Menu returns to `lobby`.
  */
-export type LobbyPhase = "lobby" | "globe" | "joining" | "playing" | "won" | "over";
+export type LobbyPhase = "lobby" | "globe" | "joining" | "playing" | "paused" | "won" | "over";
 
 export const lobbyPhase = signal<LobbyPhase>("lobby");
 
 /** Gets the phase it was called from: `lobby`, `won` or `over`. */
 type JoinHandler = (from: LobbyPhase) => void;
 let onJoin: JoinHandler | null = null;
-let onMenu: (() => void) | null = null;
+/** Gets the phase it was called from. */
+let onMenu: ((from: LobbyPhase) => void) | null = null;
 
 /** main.ts supplies what Play does (start a level, or respawn the human). */
 export function setJoinHandler(handler: JoinHandler) {
@@ -24,7 +26,7 @@ export function setJoinHandler(handler: JoinHandler) {
 }
 
 /** main.ts supplies what leaving for the menu does (park the human). */
-export function setMenuHandler(handler: () => void) {
+export function setMenuHandler(handler: (from: LobbyPhase) => void) {
     onMenu = handler;
 }
 
@@ -37,7 +39,22 @@ export function joinGame() {
 
 export function backToMenu() {
     const from = lobbyPhase.value;
-    if (from !== "over" && from !== "won" && from !== "globe") return;
+    if (from !== "over" && from !== "won" && from !== "globe" && from !== "paused") return;
     lobbyPhase.value = "lobby";
-    onMenu?.();
+    onMenu?.(from);
+}
+
+/** Hold a level under the pause menu. */
+export function pauseGame() {
+    if (lobbyPhase.value === "playing") lobbyPhase.value = "paused";
+}
+
+export function resumeGame() {
+    if (lobbyPhase.value === "paused") lobbyPhase.value = "playing";
+}
+
+/** Escape: pause a level, or carry on. */
+export function togglePause() {
+    if (lobbyPhase.value === "paused") resumeGame();
+    else pauseGame();
 }

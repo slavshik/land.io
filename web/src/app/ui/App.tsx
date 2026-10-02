@@ -8,7 +8,7 @@ import {NameTags} from "../../features/players";
 import {CapturePopups} from "../../features/zones";
 import {Minimap} from "../../features/minimap";
 import {KillBanner} from "../../features/kills";
-import {currentLevel, LevelHud, LevelResult, TutorialHint} from "../../features/levels";
+import {currentLevel, LevelHud, LevelResult, PauseMenu, TutorialHint} from "../../features/levels";
 import {GlobeScreen} from "../../features/globe";
 
 export function App({ autoplay = false }: { autoplay?: boolean }) {
@@ -27,6 +27,7 @@ export function App({ autoplay = false }: { autoplay?: boolean }) {
             {/* A level's runs end on its fill screen instead. */}
             {!currentLevel.value && <GameOver />}
             <LevelResult />
+            <PauseMenu />
             <GlobeScreen />
             <BugReportButton />
             <UrlParamsHelp />

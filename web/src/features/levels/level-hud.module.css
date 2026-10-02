@@ -16,6 +16,30 @@
     pointer-events: none;
 }
 
+/* Two ink bars on a yellow button: the only part of the chip you can tap. */
+.pause {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    background: var(--yellow);
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.pause > i {
+    width: 4px;
+    height: 13px;
+    background: var(--ink);
+    border-radius: 1px;
+}
+
 .level {
     font: 22px/1 var(--font-display);
     color: var(--ink);
@@ -68,8 +92,16 @@
         align-self: center;
         justify-self: end;
     }
+    .chip {
+        grid-template-columns: auto auto auto;
+    }
+    .pause {
+        grid-row: 1 / 3;
+        width: 32px;
+        height: 32px;
+    }
     .bar {
-        grid-column: 1 / -1;
+        grid-column: 2 / -1;
         grid-row: 2;
         width: auto;
         height: 10px;

@@ -10,6 +10,8 @@ Amends [84. Play campaign levels, built in place](0084-play-campaign-levels-buil
 
 Amended by [89. Fill the country in 3D](0089-fill-the-country-in-3d.md)
 
+Amended by [90. Pause a level and exit to the menu](0090-pause-a-level-and-exit-to-the-menu.md)
+
 ## Context
 
 The player recalled how the original game works: a level is never taken in
