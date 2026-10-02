@@ -113,6 +113,11 @@ export function recordRun(level: LevelDef, gain: number, won: boolean): RunResul
     return { level, before, after: conquered ? 1 : after, won, conquered: conquered && before < FULL };
 }
 
+/** The player has conquered at least one country. */
+export function hasConquered(): boolean {
+    return Object.values(progress.peek().fill).some(f => f >= FULL);
+}
+
 /** The level Play starts: the furthest one open. */
 export function nextLevel(): LevelDef {
     return levelById(progress.peek().unlocked);
