@@ -1,0 +1,73 @@
+/* The held game under an ink wash. */
+.backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(17, 16, 24, 0.62);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    pointer-events: auto;
+    animation: fade 0.2s ease-out both;
+}
+
+@keyframes fade {
+    from {
+        opacity: 0;
+    }
+}
+
+.column {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+}
+
+.title {
+    rotate: -4deg;
+    font: 96px/0.9 var(--font-display);
+    color: var(--yellow);
+    text-shadow: 5px 5px 0 var(--ink), 10px 10px 0 var(--red);
+}
+
+.level {
+    font: 24px/1 var(--font-display);
+    color: var(--cream);
+}
+
+.buttons {
+    display: flex;
+    gap: 18px;
+}
+
+.buttons > button {
+    height: 66px;
+    padding: 0 26px;
+    font-size: 32px;
+}
+
+.note {
+    font: 700 14px var(--font-body);
+    color: var(--cream);
+    opacity: 0.85;
+}
+
+@media (max-width: 480px) {
+    .column {
+        width: 100%;
+    }
+    .title {
+        font-size: 72px;
+    }
+    .buttons {
+        flex-direction: column;
+        width: 100%;
+    }
+    .buttons > button {
+        width: 100%;
+    }
+}

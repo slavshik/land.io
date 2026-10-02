@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Pause and exit
+
+- [x] Added a pause button (and Escape) to levels, with Resume and an Exit that banks the run ([ADR 90](adr/0090-pause-a-level-and-exit-to-the-menu.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 57 Chromium regressions) and a phone screenshot check.
+
 ## 2026-10-02 — 3D fill screen
 
 - [x] The fill screen shows the country as a 3D slab filling west to east, with the player's cube on its edge, a flag and a percentage bubble ([ADR 89](adr/0089-fill-the-country-in-3d.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 56 Chromium regressions) and desktop and phone screenshot checks.

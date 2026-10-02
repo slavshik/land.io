@@ -89,3 +89,4 @@
 * [87. Countries fill run by run](0087-countries-fill-run-by-run.md)
 * [88. Pick levels on a globe](0088-pick-levels-on-a-globe.md)
 * [89. Fill the country in 3D](0089-fill-the-country-in-3d.md)
+* [90. Pause a level and exit to the menu](0090-pause-a-level-and-exit-to-the-menu.md)
