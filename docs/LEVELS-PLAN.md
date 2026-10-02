@@ -3,8 +3,8 @@
 Branch `feat/levels`. Each phase: focused commits, `make check` green, own ADR, tick here + STATUS line.
 
 ## Progress
-- [ ] 0. Green gate
-- [ ] 1. Level lifecycle, win/fail (circle/square stand-ins)
+- [x] 0. Green gate (ADR 83)
+- [x] 1. Level lifecycle, win/fail (circle/square stand-ins) (ADR 84)
 - [ ] 2. Pause + ad layer
 - [ ] 3. Revive
 - [ ] 4. Bot skill
@@ -30,7 +30,7 @@ Level: share ≥ target → Win → [interstitial] → Globe (next)
 | --- | --- |
 | Level | Main landmass, one simple polygon; islands dropped, holes filled. |
 | Difficulty | Level table sets grid, bots, skill, target; ordered by real area. |
-| Win | Human share ≥ level target, ramping 70% (level 1) → 90% (last of chapter); checked in Rust after captures; sticky; game pauses. |
+| Win | Human share ≥ level target: 50% on the tutorial level 1, then 70% → 90%; checked in Rust after captures; sticky; game pauses. |
 | Bots | Respawn as today. |
 | Death | No revive left → level failed → Retry from scratch. |
 | Revive | Once per attempt, only while holding ground. Paused 5 s countdown, rewarded ad. Reward: cut trail removed, human back where that trail left its zone, 2 s uncuttable. Else normal death. |
@@ -92,10 +92,11 @@ interface AdProvider {
 
 **1. Level lifecycle, win/fail**
 - Level table, `?level=N`, `loadLevel`, `configure_level`, win check, world reset, HUD bar, win popup (Next), failed popup (Retry), progress. Lobby Play → next unbeaten level until phase 7.
-- Test params in `URL_PARAMS`: `winShare`, `unlockAll`. Add `bun test` for pure TS (flow, storage, table) to `make check` (ADR).
+- Test params in `URL_PARAMS`: `level`, `winShare`. Add `bun test` for pure TS (flow, storage, table) to `make check` (ADR).
 - Rust: win fires exactly at target crossing, never with 0; bot count; attract checksums unchanged.
-- E2E: `levels.spec.ts` (`?level=1&winShare=0.02` → capture → win → Next → level 2 grid + bots); `level-fail.spec.ts` (die → failed → Retry); `shader-warmup` covers level switch; geometry/texture counts back to baseline after 3 switches.
+- E2E `levels.spec.ts`: win (autoplay, `winShare=0.04`) → ticks stop → progress saved → Next → level 2 grid + bots, 0 new shader programs; die → failed → Play again rebuilds level 1. Geometry/texture counts not checked: the production build exposes no renderer.
 - Done: levels 1→3 → menu without reload.
+- Follow-up (ADR 85): level 1 is a tutorial (grid 20, 1 bot, hints); bots respawn from a per-level pool.
 
 **2. Pause + ad layer**
 - Pause reasons; `AdService`, providers via build setting (ADR) + `?ads=placeholder|instant|none`; interstitial after win and on Retry, capped.
@@ -123,7 +124,7 @@ interface AdProvider {
 - Done: all chapter 1 fields pass; contact sheet reviewed.
 
 **7. Globe level select**
-- Lazy chunk; locked/open/beaten colours + borders; drag spin with inertia, pinch/wheel zoom bounds; tap → ray → lat/lon → point-in-polygon; card → Play → fly in, fade, load; result → zoom out, next focused.
+- Lazy chunk; `?unlockAll` test param; locked/open/beaten colours + borders; drag spin with inertia, pinch/wheel zoom bounds; tap → ray → lat/lon → point-in-polygon; card → Play → fly in, fade, load; result → zoom out, next focused.
 - E2E `globe.spec.ts`: tap at a country's projected point → right card; Play loads its outline (vertex count matches file); locked shows locked. Main bundle growth budget (already 218 KB gzip vs 200 KB target). Globe fps at phone size (diagnostic).
 - Done: globe → level → globe loop on a phone.
 
@@ -132,7 +133,7 @@ interface AdProvider {
 
 ## Testing
 - Gates: `make check` per commit; attract checksums hold unless an ADR says otherwise.
-- Rust: win, revive, field, skill, level files. `bun test`: pure TS. Playwright: flows via `level`, `winShare`, `ads`, `unlockAll`.
+- Rust: win, revive, field, skill, level files. `bun test`: pure TS. Playwright: flows via `level`, `winShare`, `ads`, `unlockAll` (phase 7).
 - Diagnostics: tick cost per level, globe fps, bundle size.
 
 ## Risks

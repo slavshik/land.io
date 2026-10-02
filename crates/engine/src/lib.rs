@@ -57,6 +57,18 @@ impl Game {
         self.engine.set_field_circle(segments)
     }
 
+    /// Make this game a level won at `win_share` of the field (0 = endless),
+    /// whose dead bots come back `bot_respawns` times in all (negative =
+    /// always), starting it as playing.
+    pub fn configure_level(&mut self, win_share: f32, bot_respawns: i32) {
+        self.engine.configure_level(win_share, u32::try_from(bot_respawns).ok());
+    }
+
+    /// 0 playing, 1 won, 2 failed. See `LevelState`.
+    pub fn level_state(&self) -> u8 {
+        self.engine.level_state() as u8
+    }
+
     /// The field outline, flat `x, y` pairs, counter-clockwise. A copy: it is
     /// read once, at start-up.
     pub fn field_points(&self) -> Vec<f32> {

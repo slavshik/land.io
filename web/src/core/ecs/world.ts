@@ -57,6 +57,16 @@ export class GameWorld {
         return eid;
     }
 
+    /** Every WASM player ID with a render entity. */
+    playerIds(): number[] {
+        return [...this.playerIdToEid.keys()];
+    }
+
+    /** The render entity for a WASM player ID, if it has one. */
+    eidOf(playerId: number): number | undefined {
+        return this.playerIdToEid.get(playerId);
+    }
+
     /** Mark an entity as camera target */
     setCameraTarget(eid: number) {
         if (!hasComponent(this.ecs, CameraTarget, eid)) {

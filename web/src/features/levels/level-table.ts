@@ -1,0 +1,61 @@
+/**
+ * The campaign, level by level. Each grows from the last: a bigger field,
+ * more bots, smarter ones (from phase 4), more respawns for them, and a
+ * higher target. Level 1 teaches the controls: a small field, one bot that
+ * stays dead once killed, hints, and half the field to win. Fields are circle and square stand-ins
+ * until countries land (docs/LEVELS-PLAN.md).
+ */
+export interface LevelDef {
+    /** 1-based, also the order of play. */
+    id: number;
+    name: string;
+    field: "circle" | "square";
+    /** Cells per side of the square grid; the field's longer side fills it. */
+    gridSize: number;
+    bots: number;
+    /** How many times dead bots come back, in all. */
+    botRespawns: number;
+    /** Bot skill, 0..1. */
+    skill: number;
+    /** Share of the field that wins, 0..1. */
+    winShare: number;
+    /** Show the how-to-play hints. */
+    tutorial: boolean;
+}
+
+const COUNT = 14;
+const GRID = [20, 120];
+const BOTS = [1, 22];
+/** Respawns per bot, so the pool grows with both. */
+const RESPAWNS_PER_BOT = [0, 2];
+const SKILL = [0, 1];
+const WIN = [0.7, 0.9];
+/** Level 1 only teaches, so it asks for less. */
+const TUTORIAL_WIN = 0.5;
+
+function ramp([from, to]: number[], t: number): number {
+    return from + (to - from) * t;
+}
+
+export const LEVELS: readonly LevelDef[] = Array.from({ length: COUNT }, (_, i) => {
+    const t = i / (COUNT - 1);
+    const bots = Math.round(ramp(BOTS, t));
+    return {
+        id: i + 1,
+        name: `Level ${i + 1}`,
+        field: i % 2 === 0 ? "circle" : "square",
+        // Even, so the grid stays centred on whole cells.
+        gridSize: Math.round(ramp(GRID, t) / 2) * 2,
+        bots,
+        botRespawns: Math.round(bots * ramp(RESPAWNS_PER_BOT, t)),
+        skill: Math.round(ramp(SKILL, t) * 100) / 100,
+        winShare: i === 0 ? TUTORIAL_WIN : Math.round(ramp(WIN, t) * 100) / 100,
+        tutorial: i === 0
+    };
+});
+
+/** The level with `id`, clamped into the campaign. */
+export function levelById(id: number): LevelDef {
+    const i = Math.min(LEVELS.length, Math.max(1, Math.round(id) || 1)) - 1;
+    return LEVELS[i];
+}

@@ -25,6 +25,7 @@ use crate::territory::grid::Grid;
 use crate::territory::trail::Trail;
 use crate::territory::zone;
 
+pub use level::LevelState;
 use roster::{spawn_fits, spawn_point};
 
 pub const DEFAULT_GRID_SIZE: u32 = 100;
@@ -81,6 +82,12 @@ pub struct GameEngine {
     groove: render::GrooveScratch,
     /// Reused by `tick_bots`: the box round each player's trail, for hunting.
     hunt_boxes: Vec<[f32; 4]>,
+    /// The main player's target share of the field; 0 is endless play.
+    /// See `level.rs`.
+    win_share: f32,
+    level_state: LevelState,
+    /// Bot respawns left, shared by every bot; `None` is unlimited.
+    bot_respawns: Option<u32>,
 }
 
 impl GameEngine {
@@ -124,6 +131,9 @@ impl GameEngine {
             collect_bodies: Vec::new(),
             groove: render::GrooveScratch::default(),
             hunt_boxes: Vec::new(),
+            win_share: 0.0,
+            level_state: LevelState::Playing,
+            bot_respawns: None,
         }
     }
 
@@ -197,6 +207,7 @@ impl GameEngine {
         // After every death this tick: the dead collect nothing, and the
         // skulls they dropped start moving now.
         self.tick_collectibles(dt);
+        self.update_level_state();
 
         self.update_render_buffer();
         phase!(render);

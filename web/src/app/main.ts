@@ -4,8 +4,17 @@ import { getCameraTargetPosition } from "../core/ecs/camera-target";
 import { wasmSyncSystem } from "../core/ecs/wasm-sync";
 import { GameWorld } from "../core/ecs/world";
 import { DEFAULT_FIELD, SQUARE_FIELD, loadFieldOutline } from "../core/engine/level-field";
+import { P } from "../core/engine/frame-layout";
 import { setOwnerGrid } from "../core/engine/owner-grid";
-import { attachWorkerHandlers, createFrameState, waitForReady } from "../core/engine/worker-bridge";
+import {
+    attachWorkerHandlers,
+    createFrameState,
+    LevelState,
+    loadLevel,
+    resetFrameState,
+    waitForReady,
+    type ReadyInfo
+} from "../core/engine/worker-bridge";
 import { playerColor } from "../core/identity/colors";
 import { botName } from "../core/identity/names";
 import { FollowCamera } from "../core/scene/camera";
@@ -17,13 +26,30 @@ import { collectibleRenderSystem } from "../features/collectibles";
 import { bindDevKeyboard, bindKeyboard, joystickDirection, keyboardDirection } from "../features/controls";
 import { deathDetectionSystem, deathEffectsSystem, deathFadeSystem } from "../features/death";
 import { killTailRenderSystem, killTailSyncSystem } from "../features/kills";
-import { endLife, lobbyFocus, lobbyPhase, setJoinHandler, startLife } from "../features/lobby";
-import { minimapVisible, setMinimapWorld, updateMinimap } from "../features/minimap";
-import { cubeRenderSystem, updateNameTags } from "../features/players";
-import { setTrailWeaveEnabled, trailRenderSystem, trailSyncSystem } from "../features/trails";
+import {
+    attemptBestShare,
+    currentLevel,
+    levelById,
+    levelShare,
+    levelWin,
+    nextLevel,
+    noteSteer,
+    recordResult,
+    resetWinCelebration,
+    startAttempt,
+    startWinCelebration,
+    winCelebrationSystem,
+    type LevelDef
+} from "../features/levels";
+import { endLife, lobbyFocus, lobbyPhase, setJoinHandler, setMenuHandler, startLife } from "../features/lobby";
+import { clearMinimapZone, minimapVisible, setMinimapWorld, updateMinimap } from "../features/minimap";
+import { cubeRenderSystem, disposeCube, updateNameTags } from "../features/players";
+import { disposeTrail, setTrailWeaveEnabled, trailRenderSystem, trailSyncSystem } from "../features/trails";
 import {
     captureBurstSystem,
+    clearCaptures,
     cutSparkSystem,
+    disposeZone,
     pendingCaptureBursts,
     spawnCaptureBurst,
     zoneGrowthSystem,
@@ -31,7 +57,7 @@ import {
     zoneSyncSystem
 } from "../features/zones";
 import type { FpsMeter as FpsMeterType } from "./debug/fps-meter";
-import { dispatchFrame } from "./frame-events";
+import { dispatchFrame, resetFrameEvents } from "./frame-events";
 import { initSentry } from "./sentry";
 import { startSnapshotMode } from "./snapshot-mode";
 import { warmUpShaders } from "./warm-up";
@@ -68,14 +94,17 @@ async function start() {
 
     attachWorkerHandlers(worker, frame, dispatchFrame);
 
-    const { gridSize, cellSize, field } = await waitForReady(worker, gameParams, fieldOutline);
+    const ready = await waitForReady(worker, gameParams, fieldOutline);
+    // A level brings its own grid; see `enterWorld`.
+    let { gridSize, cellSize } = ready;
+    const { field } = ready;
 
     // The start screen shows over a game already under way: the human is
-    // parked until Play. Autoplay and `?play` skip it.
-    const useLobby = !gameParams.autoplay && !gameParams.play;
+    // parked until Play, which starts a campaign level. Autoplay and `?play`
+    // skip it for endless play; `?level` goes straight into a level.
+    const useLobby = gameParams.level !== undefined || (!gameParams.autoplay && !gameParams.play);
     if (useLobby) {
         worker.postMessage({ type: "leave" });
-        setJoinHandler(() => worker.postMessage({ type: "respawn" }));
     } else {
         lobbyPhase.value = "playing";
     }
@@ -169,6 +198,86 @@ async function start() {
     /** Reused so the camera update does not allocate a Vector3 every frame. */
     const camVec = new THREE.Vector3();
 
+    // --- Levels ---
+    /** A level is being built: no ticks, and the old game's frames mean nothing. */
+    let levelLoading = false;
+
+    /**
+     * Swap the scene over to a freshly built game: its grid and outline, and
+     * no trace of the last game's players beyond those it still has. Player
+     * IDs restart at 1, so the rest keep their meshes and materials (no
+     * shader compiles) and simply take the new game's state.
+     */
+    function enterWorld(next: ReadyInfo) {
+        gridSize = next.gridSize;
+        cellSize = next.cellSize;
+        renderer.setField(gridSize, cellSize, next.field);
+        setMinimapWorld(gridSize * cellSize * 0.5, next.field);
+        for (const id of world.playerIds()) {
+            if (id <= next.playerCount) continue;
+            const eid = world.eidOf(id);
+            if (eid !== undefined) {
+                disposeCube(world, eid, scene);
+                disposeTrail(world, eid, scene);
+                disposeZone(world, eid, scene);
+            }
+            world.removePlayer(id);
+            clearMinimapZone(id);
+        }
+        resetFrameState(frame);
+        appliedSeq = -1;
+        resetFrameEvents();
+        clearCaptures();
+        respawnTimer = -1;
+        lobbyTimer = -1;
+        lobbyFollowId = -1;
+    }
+
+    async function startLevel(level: LevelDef) {
+        levelLoading = true;
+        startAttempt(level);
+        try {
+            const outline = await loadFieldOutline(level.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD);
+            const next = await loadLevel(
+                worker,
+                {
+                    bots: level.bots,
+                    gridSize: level.gridSize,
+                    cellSize,
+                    autoplay: gameParams.autoplay,
+                    winShare: gameParams.winShare ?? level.winShare,
+                    botRespawns: level.botRespawns
+                },
+                outline
+            );
+            enterWorld(next);
+        } catch (error) {
+            console.error("Level failed to load", error);
+            lobbyPhase.value = "lobby";
+        } finally {
+            levelLoading = false;
+        }
+    }
+
+    if (useLobby) {
+        // Play again after a death retries the level; anything else plays
+        // the furthest one open, which after a win is the next.
+        setJoinHandler(from => {
+            const retry = from === "over" ? currentLevel.peek() : null;
+            void startLevel(retry ?? nextLevel());
+        });
+        // The menu's game is the one just played, with the human parked and
+        // the camera back in from the win.
+        setMenuHandler(() => {
+            worker.postMessage({ type: "leave" });
+            resetWinCelebration();
+        });
+        if (gameParams.level !== undefined) {
+            lobbyPhase.value = "joining";
+            void startLevel(levelById(gameParams.level));
+        }
+    }
+
     function loop(timestamp: number = 0) {
         requestAnimationFrame(loop);
         timer.update(timestamp);
@@ -191,12 +300,16 @@ async function start() {
         const [dx, dy] = joy[0] !== 0 || joy[1] !== 0 ? joy : kb;
         if (!gameParams.autoplay && (dx !== 0 || dy !== 0)) {
             worker.postMessage({ type: "input", angle: Math.atan2(-dy, -dx) });
+            noteSteer();
         }
         // Up to two ticks in flight — see FrameState.ticksInFlight. With a
         // strict one-at-a-time gate the worker's reply routinely landed just
         // after the next rAF had already checked, skipping that frame and
         // handing the following tick a doubled dt.
-        if (frame.ticksInFlight < 2) {
+        // A won level holds still behind its card; a loading one has no game.
+        if (levelLoading || lobbyPhase.value === "won") {
+            pendingDt = 0;
+        } else if (frame.ticksInFlight < 2) {
             frame.ticksInFlight++;
             pendingDt = 0;
             worker.postMessage({ type: "tick", dt });
@@ -205,14 +318,27 @@ async function start() {
         // Lobby: Play respawns the human; dying shows the game over card.
         if (useLobby) {
             const phase = lobbyPhase.value;
-            if (phase === "joining" && frame.alive) {
+            const level = currentLevel.peek();
+            if (phase === "joining" && !levelLoading && frame.alive) {
                 lobbyPhase.value = "playing";
                 startLife();
+            } else if (phase === "playing" && level && frame.levelState === LevelState.Won) {
+                const h = frame.headers;
+                const share = h ? h[P.zoneShare] : levelShare.peek();
+                levelWin.value = { level, share };
+                recordResult(level.id, share, true);
+                lobbyPhase.value = "won";
+                if (h) {
+                    const eid = world.eidOf(h[P.id]);
+                    const zone = eid === undefined ? undefined : world.zoneData.get(eid);
+                    startWinCelebration([h[P.x], h[P.y]], zone, h[P.color]);
+                }
             } else if (phase === "playing" && !frame.alive) {
                 if (lobbyTimer < 0) {
                     lobbyTimer = GAME_OVER_DELAY;
                     const killer = frame.killedBy;
                     endLife(killer > 0 ? botName(killer) : null, playerColor(killer));
+                    if (level) recordResult(level.id, attemptBestShare(), false);
                 }
                 lobbyTimer -= renderDt;
                 if (lobbyTimer <= 0) {
@@ -287,6 +413,7 @@ async function start() {
         collectibleRenderSystem(scene, frame.collectibles, frame.headers, frame.pCount, renderDt);
         for (const b of pendingCaptureBursts) spawnCaptureBurst(scene, b.worldX, b.worldY, b.color, b.gain);
         pendingCaptureBursts.length = 0;
+        followCam.setZoom(winCelebrationSystem(scene, renderDt));
         captureBurstSystem(scene, renderDt);
         cutSparkSystem(scene, frame.headers, renderDt);
         // Advanced last, after the two renderers above have read it: the first

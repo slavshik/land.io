@@ -83,3 +83,6 @@
 * [81. Bring back the capture share popup](0081-bring-back-the-capture-share-popup.md)
 * [82. Show the capture popup as text only](0082-show-the-capture-popup-as-text-only.md)
 * [83. Browser specs wait for events, not fixed windows](0083-browser-specs-wait-for-events-not-fixed-windows.md)
+* [84. Play campaign levels, built in place](0084-play-campaign-levels-built-in-place.md)
+* [85. A tutorial first level and a bot respawn pool](0085-a-tutorial-first-level-and-a-bot-respawn-pool.md)
+* [86. Celebrate a win on the field before its card](0086-celebrate-a-win-on-the-field-before-its-card.md)

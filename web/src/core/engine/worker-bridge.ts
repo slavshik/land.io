@@ -14,6 +14,35 @@ export interface FrameMessage {
     collects?: Float32Array | null;
 }
 
+/** What the worker builds a game from: the start-up game or a level. */
+export interface LevelSetup {
+    bots: number;
+    gridSize: number | undefined;
+    cellSize: number | undefined;
+    /** Bot AI steers the main player. */
+    autoplay?: boolean;
+    /** Share of the field that wins; 0 is endless play. */
+    winShare: number;
+    /** Bot respawns in the whole game, shared; negative is unlimited. */
+    botRespawns: number;
+}
+
+/** The worker's answer once a game is built. */
+export interface ReadyInfo {
+    gridSize: number;
+    cellSize: number;
+    /** The accepted field outline, flat game-space x, y pairs. */
+    field: number[];
+    playerCount: number;
+}
+
+/** Mirrors the engine's `LevelState`. */
+export const enum LevelState {
+    Playing = 0,
+    Won = 1,
+    Failed = 2
+}
+
 export interface FrameState {
     ready: boolean;
     /**
@@ -39,6 +68,7 @@ export interface FrameState {
     alive: boolean;
     /** Who killed the human, once it is dead: a player id, or 0 for itself. */
     killedBy: number;
+    levelState: LevelState;
     pCount: number;
     /** Worker-side cost of the last `game.tick()`, milliseconds. */
     tickMs: number;
@@ -76,6 +106,7 @@ export function createFrameState(): FrameState {
         seq: 0,
         alive: true,
         killedBy: 0,
+        levelState: LevelState.Playing,
         pCount: 0,
         tickMs: 0,
         bytes: 0,
@@ -105,6 +136,7 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState, onFrame:
             frame.ticksInFlight = Math.max(0, frame.ticksInFlight - 1);
             frame.alive = msg.alive;
             frame.killedBy = msg.killedBy ?? 0;
+            frame.levelState = msg.levelState ?? LevelState.Playing;
             frame.pCount = msg.pCount;
             frame.tickMs = msg.tickMs ?? 0;
             frame.bytes = msg.bytes ?? 0;
@@ -167,11 +199,8 @@ export function attachWorkerHandlers(worker: Worker, frame: FrameState, onFrame:
  * Wait for worker "ready" message and return grid params and the field
  * outline (flat x, y pairs).
  */
-export function waitForReady(
-    worker: Worker,
-    gameParams: GameParams,
-    fieldOutline: number[]
-): Promise<{ gridSize: number; cellSize: number; field: number[] }> {
+/** Post `message` and resolve with the worker's next "ready". */
+function untilReady(worker: Worker, message: unknown, terminateOnError: boolean): Promise<ReadyInfo> {
     return new Promise((resolve, reject) => {
         worker.addEventListener("message", function handler(e) {
             if (e.data.type === "ready") {
@@ -179,12 +208,30 @@ export function waitForReady(
                 resolve(e.data);
             } else if (e.data.type === "init-error") {
                 worker.removeEventListener("message", handler);
-                worker.terminate();
+                if (terminateOnError) worker.terminate();
                 reject(new Error(e.data.message));
             }
         });
-        worker.postMessage({ type: "init", params: gameParams, fieldOutline });
+        worker.postMessage(message);
     });
+}
+
+export function waitForReady(worker: Worker, gameParams: GameParams, fieldOutline: number[]): Promise<ReadyInfo> {
+    return untilReady(worker, { type: "init", params: gameParams, fieldOutline }, true);
+}
+
+/**
+ * Replace the worker's game with a new one. Ticks already sent are answered
+ * first, by the old game; every frame after "ready" is the new one's.
+ */
+export function loadLevel(worker: Worker, level: LevelSetup, fieldOutline: number[]): Promise<ReadyInfo> {
+    return untilReady(worker, { type: "loadLevel", level, fieldOutline }, false);
+}
+
+/** Forget the previous game's frames: the next frame starts the new one. */
+export function resetFrameState(frame: FrameState) {
+    // Not alive until a frame of the new game says so.
+    Object.assign(frame, createFrameState(), { alive: false });
 }
 
 let snapshotResolve: ((json: string) => void) | null = null;

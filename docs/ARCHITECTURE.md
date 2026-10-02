@@ -48,7 +48,7 @@ crates/engine/src/
 
 web/src/
   app/              Entry (main.ts), frame loop, snapshot mode, root UI, debug tools
-  features/<slice>/ Autonomous gameplay slices (players, trails, zones, death, kills, collectibles, leaderboard, minimap, lobby, controls)
+  features/<slice>/ Autonomous gameplay slices (players, trails, zones, death, kills, collectibles, leaderboard, minimap, lobby, levels, controls)
   core/             Engine bridge/worker, bitecs ECS mirror, Three.js scene, player identity
   shared/           Config (URL params), utilities, UI primitives (no game logic)
 ```

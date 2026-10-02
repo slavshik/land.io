@@ -45,6 +45,25 @@ function wallGeometry(flat: ArrayLike<number>, height: number): THREE.BufferGeom
     return geo;
 }
 
+/** The field outline, or the whole square world when there is none. */
+function outlineOrSquare(field: ArrayLike<number> | undefined, half: number): ArrayLike<number> {
+    return field && field.length >= 6 ? field : [-half, -half, half, -half, half, half, -half, half];
+}
+
+/** The floor inside `outline`, laid flat, with UVs in world units so one
+ *  checker tile covers one grid cell on any level. */
+function floorGeometry(outline: ArrayLike<number>, cellSize: number): THREE.BufferGeometry {
+    const geo = new THREE.ShapeGeometry(shapeFromGamePoints(outline));
+    const positions = geo.getAttribute("position");
+    const uv = geo.getAttribute("uv");
+    const period = 2 * cellSize;
+    for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, positions.getX(i) / period, positions.getY(i) / period);
+    }
+    geo.rotateX(-Math.PI / 2);
+    return geo;
+}
+
 /**
  * A 2×2 checker of glassy blue tiles, close in tone, each with a faint bevel
  * and a grout edge, all translucent so the stars show through. Painted once.
@@ -86,8 +105,13 @@ export class Renderer {
      * painted at start-up, the star map loads (or fails) asynchronously.
      */
     readonly fieldTextureReady: Promise<void>;
-    private readonly gridSize: number;
-    private readonly cellSize: number;
+    private gridSize: number;
+    private cellSize: number;
+    private readonly floor: THREE.Mesh;
+    private readonly wall: THREE.Mesh;
+    private readonly stars: THREE.Mesh;
+    /** The star sphere's built radius; a new level scales it. */
+    private readonly starsRadius: number;
 
     /**
      * Debug overlay marking which grid cells a player owns. Off unless
@@ -131,48 +155,38 @@ export class Renderer {
         this.scene.add(dirLight);
 
         // Field (ground), shaped like the engine's field polygon.
-        const worldSize = gridSize * cellSize;
-        const half = worldSize * 0.5;
-        const outline = field && field.length >= 6
-            ? field
-            : [-half, -half, half, -half, half, half, -half, half];
+        const half = gridSize * cellSize * 0.5;
+        const outline = outlineOrSquare(field, half);
         // The whole game, camera included, sits inside a star-textured sphere,
         // visible beyond the field walls.
-        const radius = skyRadius(half);
-        const stars = createStarSphere(radius, this.renderer);
+        this.starsRadius = skyRadius(half);
+        const stars = createStarSphere(this.starsRadius, this.renderer);
+        this.stars = stars.mesh;
         this.scene.add(stars.mesh);
 
         // The SVG outline still defines the floor: see-through checker tiles,
-        // one per grid cell, with the star sphere showing through. UVs use
-        // world coordinates, so tiles line up with the cells on any level.
-        const fieldGeo = new THREE.ShapeGeometry(shapeFromGamePoints(outline));
-        const positions = fieldGeo.getAttribute("position");
-        const uv = fieldGeo.getAttribute("uv");
-        const period = 2 * cellSize;
-        for (let i = 0; i < uv.count; i++) {
-            uv.setXY(i, positions.getX(i) / period, positions.getY(i) / period);
-        }
-        fieldGeo.rotateX(-Math.PI / 2);
+        // one per grid cell, with the star sphere showing through.
         const tiles = new THREE.CanvasTexture(paintTiles());
         tiles.colorSpace = THREE.SRGBColorSpace;
         tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
         // Mipmaps plus modest anisotropy keep the grout lines stable at the
         // camera's grazing angle on mobile GPUs.
         tiles.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
-        this.scene.add(new THREE.Mesh(fieldGeo, new THREE.MeshBasicMaterial({
+        this.floor = new THREE.Mesh(floorGeometry(outline, cellSize), new THREE.MeshBasicMaterial({
             map: tiles,
             transparent: true,
             // Never hides the sky, trails or zones drawn after it.
             depthWrite: false
-        })));
+        }));
+        this.scene.add(this.floor);
         this.fieldTextureReady = stars.ready;
 
         // A low wall along the edge: it no longer kills, it stops you.
-        const wall = new THREE.Mesh(
+        this.wall = new THREE.Mesh(
             wallGeometry(outline, WALL_HEIGHT),
             new THREE.MeshLambertMaterial({ color: WALL_COLOR, side: THREE.DoubleSide })
         );
-        this.scene.add(wall);
+        this.scene.add(this.wall);
 
         // Zone territory — one quad per owned grid cell, behind `?cells`.
         //
@@ -217,16 +231,34 @@ export class Renderer {
         this.renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
+    /**
+     * A new level's world: floor and wall rebuilt for its outline, the sky
+     * scaled to hold it. Materials and textures stay, so no shader compiles.
+     */
+    setField(gridSize: number, cellSize: number, field: ArrayLike<number>) {
+        this.gridSize = gridSize;
+        this.cellSize = cellSize;
+        const half = gridSize * cellSize * 0.5;
+        const outline = outlineOrSquare(field, half);
+        this.floor.geometry.dispose();
+        this.floor.geometry = floorGeometry(outline, cellSize);
+        this.wall.geometry.dispose();
+        this.wall.geometry = wallGeometry(outline, WALL_HEIGHT);
+        this.stars.scale.setScalar(skyRadius(half) / this.starsRadius);
+    }
+
     updateZoneGrid(gridData: Uint8Array) {
         if (!this.zoneGridMesh) return;
         const cs = this.cellSize;
         const half = this.gridSize * cs * 0.5;
+        // Sized for the first level's grid; a bigger one shows what fits.
+        const capacity = this.zoneGridMesh.instanceMatrix.count;
         let count = 0;
 
         for (let row = 0; row < this.gridSize; row++) {
             for (let col = 0; col < this.gridSize; col++) {
                 const owner = gridData[row * this.gridSize + col];
-                if (owner !== 0) {
+                if (owner !== 0 && count < capacity) {
                     const wx = col * cs - half + cs * 0.5;
                     const wy = row * cs - half + cs * 0.5;
                     this.zoneGridDummy.position.set(wx, 0, wy);

@@ -70,7 +70,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `crates/engine/src/render_buffer.rs` | Flat buffers exported through WASM memory |
 | `crates/engine/src/probes/` | Test-only diagnostic probes |
 | `web/src/app/` | Entry and game loop (`main.ts`), UI root, frame fan-out, snapshot mode, debug tools |
-| `web/src/features/` | Gameplay slices (players, trails, zones, death, kills, collectibles, leaderboard, minimap, lobby, controls, …): 3D systems, HUD and state together |
+| `web/src/features/` | Gameplay slices (players, trails, zones, death, kills, collectibles, leaderboard, minimap, lobby, levels, controls, …): 3D systems, HUD and state together |
 | `web/src/core/` | Worker, bridge and frame layout (`engine/`), `bitecs` render-state mirror (`ecs/`), Three.js stage (`scene/`), player names and colours (`identity/`) |
 | `web/src/shared/` | URL params, small utilities, UI kit, ambient types; no game knowledge |
 | `web/tests/`, `web/playwright.config.ts` | Browser regressions and performance diagnostics |
@@ -104,6 +104,7 @@ make hooks
 | Full verification gate | `make check` |
 | Full lint (Rust + Web) | `make lint` |
 | Rust tests | `make test-rust` (or `cargo test -p paper-io-engine`) |
+| Web unit tests (pure TS, `web/unit/`) | `make test-web-unit` (or `cd web && bun run test:unit`) |
 | One Rust test | `cargo test -p paper-io-engine <test_name>` |
 | Rust lint, native and WASM, warnings as errors | `make lint-rust` |
 | Web lint | `make lint-web` (or `cd web && bun run lint`) |
@@ -195,6 +196,10 @@ diagnostic harnesses, not part of the Chromium regression gate.
   spills coins over 15% of the grid cells the victim held. A player
   takes one by touch, or every one in the ground a capture encloses. Add new
   kinds through `collectible::Kind` (ADRs 71, 73–75, 80).
+- A level is won when the main player holds its target share and failed when
+  that player dies, decided in Rust (`LevelState`); `win_share` 0 is endless
+  play. A level is a fresh `Game` built in place by `loadLevel`. Its bots
+  respawn from a shared pool; `None` is unlimited (ADRs 84, 85).
 
 ## Legacy algorithm references
 

@@ -8,9 +8,10 @@
  *   { type: "respawn" }
  *   { type: "leave" }                — park the human (the lobby) until respawn
  *   { type: "addBot" }
+ *   { type: "loadLevel", level: LevelSetup, fieldOutline } — a fresh game; answers "ready"
  *
  * Messages OUT:
- *   { type: "ready", gridSize, cellSize }
+ *   { type: "ready", gridSize, cellSize, field, playerCount }
  *   { type: "frame", ... }
  */
 
@@ -18,6 +19,7 @@ import init, { Game } from "paper-io-engine";
 import { playerColor } from "../identity/colors";
 import type { GameParams } from "../../shared/config/url-params";
 import { COLLECT_EVENT_STRIDE, COLLECTIBLE_STRIDE, P, PLAYER_HEADER } from "./frame-layout";
+import type { LevelSetup } from "./worker-bridge";
 
 let game: Game;
 let memory: WebAssembly.Memory;
@@ -52,10 +54,20 @@ const MAX_KILLS = 64;
  */
 let maxPlayers = 16;
 
-async function initialize({ bots, gridSize, cellSize, autoplay, waypoints }: GameParams, fieldOutline: number[]) {
-    sendWaypoints = __DEBUG__ && !!waypoints;
+async function initialize(params: GameParams, fieldOutline: number[]) {
+    sendWaypoints = __DEBUG__ && !!params.waypoints;
     const wasm = await init();
     memory = wasm.memory;
+    build({ ...params, winShare: 0, botRespawns: -1 }, fieldOutline);
+}
+
+/**
+ * A new game in place of the current one: the start-up game, or a level.
+ * Answers "ready" with what the main thread needs to rebuild its world.
+ */
+function build({ bots, gridSize, cellSize, autoplay, winShare, botRespawns }: LevelSetup, fieldOutline: number[]) {
+    game?.free();
+    pendingAngle = null;
     game = new Game(gridSize, cellSize);
     // The level supplies normalized geometry. Rust owns validation and walls;
     // install it before bots spawn, then send the accepted outline to rendering.
@@ -68,6 +80,7 @@ async function initialize({ bots, gridSize, cellSize, autoplay, waypoints }: Gam
     for (let i = 0; i < bots; i++) {
         game.add_bot();
     }
+    game.configure_level(winShare, botRespawns);
 
     stride = game.player_stride();
     if (game.collectible_stride() !== COLLECTIBLE_STRIDE || game.collect_event_stride() !== COLLECT_EVENT_STRIDE) {
@@ -87,7 +100,8 @@ async function initialize({ bots, gridSize, cellSize, autoplay, waypoints }: Gam
         type: "ready",
         gridSize: game.grid_size(),
         cellSize: game.cell_size(),
-        field: Array.from(game.field_points())
+        field: Array.from(game.field_points()),
+        playerCount: game.player_count()
     });
 }
 
@@ -276,6 +290,7 @@ function doTick(dt: number) {
             alive,
             // Read after the tick, so the game over screen can name the killer.
             killedBy: alive ? 0 : game.human_killed_by(),
+            levelState: game.level_state(),
             dt,
             pCount,
             headers: headerBuf,
@@ -316,6 +331,13 @@ function handleMessage(e: MessageEvent) {
             initialize(msg.params, msg.fieldOutline).catch(error => {
                 self.postMessage({ type: "init-error", message: String(error) });
             });
+            break;
+        case "loadLevel":
+            try {
+                build(msg.level, msg.fieldOutline);
+            } catch (error) {
+                self.postMessage({ type: "init-error", message: String(error) });
+            }
             break;
         case "tick":
             doTick(msg.dt);
