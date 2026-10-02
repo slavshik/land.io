@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — 3D fill screen
+
+- [x] The fill screen shows the country as a 3D slab filling west to east, with the player's cube on its edge, a flag and a percentage bubble ([ADR 89](adr/0089-fill-the-country-in-3d.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 56 Chromium regressions) and desktop and phone screenshot checks.
+
 ## 2026-10-02 — Globe level select
 
 - [x] Play now opens a 3D globe of the world to pick a level's country, with pins, arrows and taps, diving in to start it ([ADR 88](adr/0088-pick-levels-on-a-globe.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 56 Chromium regressions) and desktop and phone screenshot checks.

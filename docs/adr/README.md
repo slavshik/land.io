@@ -88,3 +88,4 @@
 * [86. Celebrate a win on the field before its card](0086-celebrate-a-win-on-the-field-before-its-card.md)
 * [87. Countries fill run by run](0087-countries-fill-run-by-run.md)
 * [88. Pick levels on a globe](0088-pick-levels-on-a-globe.md)
+* [89. Fill the country in 3D](0089-fill-the-country-in-3d.md)

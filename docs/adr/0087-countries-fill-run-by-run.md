@@ -8,6 +8,8 @@ Accepted
 
 Amends [84. Play campaign levels, built in place](0084-play-campaign-levels-built-in-place.md)
 
+Amended by [89. Fill the country in 3D](0089-fill-the-country-in-3d.md)
+
 ## Context
 
 The intended rule: a level is never taken in
