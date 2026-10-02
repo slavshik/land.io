@@ -6,6 +6,8 @@ Date: 2026-10-02
 
 Accepted
 
+Amended by [92. Level specs steer by distance, without bots](0092-level-specs-steer-by-distance-without-bots.md)
+
 ## Context
 
 CI renders with SwiftShader and gets a few frames a second (4–11 fps

@@ -249,7 +249,7 @@ async function start() {
             const next = await loadLevel(
                 worker,
                 {
-                    bots: level.bots,
+                    bots: gameParams.levelBots ?? level.bots,
                     gridSize: level.gridSize,
                     cellSize,
                     autoplay: gameParams.autoplay,
