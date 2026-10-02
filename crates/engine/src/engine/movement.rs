@@ -1,5 +1,5 @@
 //! Steering input, the step forward inside the field, and bodies pushing
-//! each other apart. See docs/adr/0047 and 0048.
+//! each other apart. See docs/adr/0047, 0048 and 0095.
 
 use hecs::Entity;
 
@@ -7,6 +7,50 @@ use crate::components::*;
 use crate::field::EDGE_MARGIN;
 
 use super::{GameEngine, ROTATE_SPEED};
+
+/// `angle` turned `amount` (0..1) of the shortest way to `target`.
+fn turn_toward(angle: f32, target: f32, amount: f32) -> f32 {
+    let mut diff = target - angle;
+    while diff > std::f32::consts::PI {
+        diff -= std::f32::consts::TAU;
+    }
+    while diff < -std::f32::consts::PI {
+        diff += std::f32::consts::TAU;
+    }
+    angle + diff * amount
+}
+
+/// How near square-on to a wall a heading counts as having no side to lean
+/// to: sin(2°), a tie and little more.
+const HEAD_ON: f32 = 0.035;
+
+/// How far the target may move, in radians, before a wall's hold on the
+/// heading lets go: joystick wobble stays under it.
+const HOLD_SLACK: f32 = 0.15;
+
+/// Which way along a wall whose inward normal is `n` a heading leans: true
+/// for counter-clockwise round the field. `None` when it meets the wall
+/// square-on.
+fn lean_along(n: [f32; 2], heading: f32) -> Option<bool> {
+    let len = n[0].hypot(n[1]).max(1e-6);
+    // Counter-clockwise along the wall is (n.y, -n.x): a counter-clockwise
+    // outline has its inside on the left of its edges.
+    let lean = (heading.cos() * n[1] - heading.sin() * n[0]) / len;
+    (lean.abs() >= HEAD_ON).then_some(lean > 0.0)
+}
+
+/// The heading along a wall whose inward normal is `n`, counter-clockwise
+/// round the field or not.
+fn along_wall(n: [f32; 2], ccw: bool) -> f32 {
+    let a = (-n[0]).atan2(n[1]);
+    if ccw { a } else { a + std::f32::consts::PI }
+}
+
+/// The smaller angle between two headings, 0..=PI.
+fn angle_between(a: f32, b: f32) -> f32 {
+    let d = (a - b).rem_euclid(std::f32::consts::TAU);
+    d.min(std::f32::consts::TAU - d)
+}
 
 impl GameEngine {
     /// JS sends the target angle from joystick. Applies to human player (first entity).
@@ -54,7 +98,7 @@ impl GameEngine {
         // every player every tick, and fetching each again per use cost more
         // than the arithmetic. See docs/adr/0079.
         let Ok((transform, steering, state)) =
-            self.world.query_one_mut::<(&mut Transform, &Steering, &PlayerState)>(entity)
+            self.world.query_one_mut::<(&mut Transform, &mut Steering, &PlayerState)>(entity)
         else {
             return;
         };
@@ -69,27 +113,48 @@ impl GameEngine {
             return;
         }
 
-        // Smooth rotation toward target
-        let mut diff = steering.target_angle - transform.angle;
-        while diff > std::f32::consts::PI {
-            diff -= 2.0 * std::f32::consts::PI;
+        // A wall's turn holds while the target stays where it was; moving it
+        // hands the heading back to the target.
+        if steering.wall_hold.is_some_and(|(held, _)| angle_between(held, steering.target_angle) > HOLD_SLACK) {
+            steering.wall_hold = None;
         }
-        while diff < -std::f32::consts::PI {
-            diff += 2.0 * std::f32::consts::PI;
-        }
+
+        // Smooth rotation toward target, or none while a wall's turn holds.
+        let previous = transform.angle;
+        let target = if steering.wall_hold.is_some() { previous } else { steering.target_angle };
         let t = 1.0 - (-ROTATE_SPEED * dt).exp();
-        transform.angle += diff * t;
+        transform.angle = turn_toward(previous, target, t);
 
         // Move forward. The edge of the field is a wall: a step into it is
         // projected back onto it, which keeps the part of the step along the
         // wall, so holding into the edge slides along it.
         let (fx, fy) = transform.forward();
         let speed = steering.speed;
-        let (x, y) = self.field.clamp(
-            transform.x + fx * speed * dt,
-            transform.y + fy * speed * dt,
-            EDGE_MARGIN,
-        );
+        let (want_x, want_y) = (transform.x + fx * speed * dt, transform.y + fy * speed * dt);
+        let (x, y) = self.field.clamp(want_x, want_y, EDGE_MARGIN);
+        if x != want_x || y != want_y {
+            // Running into a wall that closes across the way (a slanted hit,
+            // a corner ahead), the heading eases round to run along it, faster
+            // for faster players. A fresh contact goes the way the target
+            // leans, else the way the heading does; while a turn holds, the
+            // same way round the field as it began, so the player rounds
+            // corners and never turns back over its trail. Dead square-on to
+            // a flat wall there is no way to choose, and it is left alone. A
+            // wall that falls away is never touched, so never steers: the
+            // hold sends the player off it straight. See docs/adr/0093.
+            if let Some(n) = self.field.away_from_edge(x, y, EDGE_MARGIN + 0.01) {
+                let way = match steering.wall_hold {
+                    Some((_, ccw)) => Some(ccw),
+                    None => lean_along(n, steering.target_angle).or_else(|| lean_along(n, previous)),
+                };
+                if let Some(ccw) = way {
+                    transform.angle = turn_toward(previous, along_wall(n, ccw), 1.0 - (-speed * dt).exp());
+                    if steering.wall_hold.is_none() {
+                        steering.wall_hold = Some((steering.target_angle, ccw));
+                    }
+                }
+            }
+        }
         transform.x = x;
         transform.y = y;
     }

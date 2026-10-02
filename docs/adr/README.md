@@ -92,3 +92,4 @@
 * [90. Pause a level and exit to the menu](0090-pause-a-level-and-exit-to-the-menu.md)
 * [91. Rounded country-shaped fields](0091-rounded-country-shaped-fields.md)
 * [92. Level specs steer by distance, without bots](0092-level-specs-steer-by-distance-without-bots.md)
+* [93. Steer along closing walls, not opening ones](0093-steer-along-closing-walls-only.md)

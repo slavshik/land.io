@@ -10,6 +10,8 @@ Amended by [48. Players are solid discs of equal mass; contact pushes, trails st
 
 Amended by [66. Load field walls from level SVG assets](0066-load-field-walls-from-level-svg-assets.md)
 
+Amended by [93. Steer along closing walls, not opening ones](0093-steer-along-closing-walls-only.md)
+
 ## Context
 
 Touching the edge of the map killed you (`Grid::in_bounds` → `kill_entity`).
