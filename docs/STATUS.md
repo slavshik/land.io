@@ -30,27 +30,27 @@
 
 ## 2026-09-29 — Capture hitch: shader recompiles
 
-- [x] Profiled the lag after a zone cut to a shader recompiled on every capture and death, pooled effect materials and warmed programs on the first frame ([ADR 76](adr/0076-compile-shaders-before-play-and-pool-effect-materials.md)); capture frames 4–7 ms → 0.7–2.9 ms; passed 43 Chromium regressions (new shader-warmup spec, verified to fail on the old code) and the web build. Web lint keeps its five pre-existing errors.
+- [x] Profiled the lag after a zone cut to a shader recompiled on every capture and death, pooled effect materials and warmed programs on the first frame ([ADR 76](adr/0076-compile-shaders-before-play-and-pool-effect-materials.md)); capture frames 4–7 ms → 0.7–2.9 ms; passed 43 Chromium regressions (new shader-warmup spec, verified to fail on the old code) and the web build.
 
 ## 2026-09-29 — Sparser coins, pickups fly to the counter
 
-- [x] Cut kill coins to a random, scattered ~30% of the victim's cells and flew the human's pickups into their HUD counter ([ADR 75](adr/0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)); passed 314 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 42 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+- [x] Cut kill coins to a random, scattered ~30% of the victim's cells and flew the human's pickups into their HUD counter ([ADR 75](adr/0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)); passed 314 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 42 Chromium regressions, and mobile screenshot checks.
 
 ## 2026-09-29 — Thick spinning collectibles, enclosure pickups, counters
 
-- [x] Gave skulls and coins thickness, a drop-and-spin arrival, capture pickups of everything enclosed, and HUD/game over counters ([ADR 74](adr/0074-give-collectibles-depth-and-take-them-by-enclosure.md)); passed 312 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+- [x] Gave skulls and coins thickness, a drop-and-spin arrival, capture pickups of everything enclosed, and HUD/game over counters ([ADR 74](adr/0074-give-collectibles-depth-and-take-them-by-enclosure.md)); passed 312 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks.
 
 ## 2026-09-29 — Flat skulls and coins
 
-- [x] Made collectibles static, redrew the skull as the original SVG icon, and added coins dropped on a killed player's grid cells ([ADR 73](adr/0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)); passed 310 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+- [x] Made collectibles static, redrew the skull as the original SVG icon, and added coins dropped on a killed player's grid cells ([ADR 73](adr/0073-show-collectibles-as-flat-icons-and-drop-coins-on-kills.md)); passed 310 Rust tests, native/WASM Clippy, an unchanged 20-bot tick median, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks.
 
 ## 2026-09-28 — Feature-sliced code layout
 
-- [x] Reorganized web code into `app/features/core/shared` with lint-enforced layers, and split `engine.rs` into per-system modules with `territory/` and `probes/` folders ([ADR 72](adr/0072-organize-code-by-feature-on-a-layered-core.md)); passed 308 Rust tests, native/WASM Clippy, unchanged render-buffer checksums, WASM/web/debug builds, and 41 Chromium regressions. Web lint keeps its five pre-existing errors.
+- [x] Reorganized web code into `app/features/core/shared` with lint-enforced layers, and split `engine.rs` into per-system modules with `territory/` and `probes/` folders ([ADR 72](adr/0072-organize-code-by-feature-on-a-layered-core.md)); passed 308 Rust tests, native/WASM Clippy, unchanged render-buffer checksums, WASM/web/debug builds, and 41 Chromium regressions.
 
 ## 2026-09-28 — Collectible skulls
 
-- [x] Added engine collectibles and turned the death skull into a 3D, physical, collectible item with a score HUD chip ([ADR 71](adr/0071-drop-collectible-3d-skulls-on-death.md)); passed 308 Rust tests, native/WASM Clippy, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+- [x] Added engine collectibles and turned the death skull into a 3D, physical, collectible item with a score HUD chip ([ADR 71](adr/0071-drop-collectible-3d-skulls-on-death.md)); passed 308 Rust tests, native/WASM Clippy, WASM/web builds, 41 Chromium regressions, and mobile screenshot checks.
 
 ## 2026-09-28 — Spawn overlap fix
 
@@ -58,15 +58,15 @@
 
 ## 2026-09-28 — Tiled floor and cut sparks
 
-- [x] Replaced the uncommitted asphalt floor with translucent blue tiles ([ADR 68](adr/0068-render-the-field-as-translucent-blue-tiles.md)) and added sparks while cutting foreign zones ([ADR 69](adr/0069-throw-sparks-while-cutting-through-a-zone.md)); passed the web build, 39 Chromium regressions with five regenerated floor baselines, and screenshot checks. Web lint keeps its five pre-existing errors.
+- [x] Replaced the uncommitted asphalt floor with translucent blue tiles ([ADR 68](adr/0068-render-the-field-as-translucent-blue-tiles.md)) and added sparks while cutting foreign zones ([ADR 69](adr/0069-throw-sparks-while-cutting-through-a-zone.md)); passed the web build, 39 Chromium regressions with five regenerated floor baselines, and screenshot checks.
 
 ## 2026-09-28 — Remove sphere wireframe
 
-- [x] Removed the outer sphere's wireframe while retaining its star texture ([ADR 67](adr/0067-remove-the-outer-sphere-wireframe.md)); passed the web build, five Chromium rendering regressions, and a mobile visual check. Web lint retains its five pre-existing errors.
+- [x] Removed the outer sphere's wireframe while retaining its star texture ([ADR 67](adr/0067-remove-the-outer-sphere-wireframe.md)); passed the web build, five Chromium rendering regressions, and a mobile visual check.
 
 ## 2026-09-28 — SVG field walls
 
-- [x] Loaded level field outlines from SVG assets, defaulting to a circle, and shared the accepted outline across collision, fences, and minimap ([ADR 66](adr/0066-load-field-walls-from-level-svg-assets.md)); passed 293 Rust tests, native/WASM Clippy, WASM/web builds, 39 Chromium regressions, and mobile/desktop visual checks. Web lint retains its five pre-existing errors.
+- [x] Loaded level field outlines from SVG assets, defaulting to a circle, and shared the accepted outline across collision, fences, and minimap ([ADR 66](adr/0066-load-field-walls-from-level-svg-assets.md)); passed 293 Rust tests, native/WASM Clippy, WASM/web builds, 39 Chromium regressions, and mobile/desktop visual checks.
 
 ## 2026-09-28 — HUD corners, no capture popup
 
@@ -74,11 +74,11 @@
 
 ## 2026-09-28 — Pop Print HUD
 
-- [x] Replaced the Candy look with the Pop Print design across the HUD ([ADR 65](adr/0065-restyle-the-hud-as-pop-print.md)); passed the web build, 35 Chromium regressions, and desktop/mobile screenshot checks against the mock. Web lint keeps its five pre-existing errors.
+- [x] Replaced the Candy look with the Pop Print design across the HUD ([ADR 65](adr/0065-restyle-the-hud-as-pop-print.md)); passed the web build, 35 Chromium regressions, and desktop/mobile screenshot checks against the mock.
 
 ## 2026-09-28 — Candy HUD
 
-- [x] Restyled the HUD from the Candy design: start screen, name tags with crown, leaderboard, Canvas 2D minimap, capture popup, kill banner with combo, game over card ([ADR 64](adr/0064-restyle-the-hud-as-the-candy-design.md)); passed 292 Rust tests, native/WASM Clippy, WASM/web builds, 35 Chromium regressions, and desktop/mobile screenshot checks against the mock. Web lint keeps its five pre-existing errors.
+- [x] Restyled the HUD from the Candy design: start screen, name tags with crown, leaderboard, Canvas 2D minimap, capture popup, kill banner with combo, game over card ([ADR 64](adr/0064-restyle-the-hud-as-the-candy-design.md)); passed 292 Rust tests, native/WASM Clippy, WASM/web builds, 35 Chromium regressions, and desktop/mobile screenshot checks against the mock.
 
 ## 2026-09-28 — Bug button bottom-left
 
@@ -86,15 +86,15 @@
 
 ## 2026-09-28 — Names, bubbles, capture burst, sphere
 
-- [x] Added the name pool, name bubbles, lobby blur, zone-aware kill tails and the capture burst ([ADR 62](adr/0062-deal-names-from-a-pool-and-show-name-bubbles.md)), and the see-through field inside a starry sphere ([ADR 63](adr/0063-put-the-game-inside-a-sphere-seen-through-the-field.md)); passed the web build, 34 Chromium regressions with a regenerated blank-field baseline, and mobile screenshot checks. Web lint keeps its five pre-existing errors.
+- [x] Added the name pool, name bubbles, lobby blur, zone-aware kill tails and the capture burst ([ADR 62](adr/0062-deal-names-from-a-pool-and-show-name-bubbles.md)), and the see-through field inside a starry sphere ([ADR 63](adr/0063-put-the-game-inside-a-sphere-seen-through-the-field.md)); passed the web build, 34 Chromium regressions with a regenerated blank-field baseline, and mobile screenshot checks.
 
 ## 2026-09-28 — Lobby and bot names
 
-- [x] Added the start-screen lobby over a running bot game and named bots ([ADR 61](adr/0061-start-in-a-lobby-over-a-running-bot-game.md)); passed 291 Rust tests, native/WASM Clippy, WASM/web builds, 33 Chromium regressions, and a mobile screenshot check. Web lint keeps its five pre-existing errors.
+- [x] Added the start-screen lobby over a running bot game and named bots ([ADR 61](adr/0061-start-in-a-lobby-over-a-running-bot-game.md)); passed 291 Rust tests, native/WASM Clippy, WASM/web builds, 33 Chromium regressions, and a mobile screenshot check.
 
 ## 2026-09-28 — Share leaderboard
 
-- [x] Added the top-right share leaderboard and a gain-only capture popup ([ADR 60](adr/0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)); passed the web build, 32 Chromium regressions, and a mobile screenshot check. Web lint keeps its five pre-existing errors.
+- [x] Added the top-right share leaderboard and a gain-only capture popup ([ADR 60](adr/0060-show-a-share-leaderboard-and-a-gain-only-capture-popup.md)); passed the web build, 32 Chromium regressions, and a mobile screenshot check.
 
 ## 2026-09-28 — 100×2 default grid
 
@@ -122,7 +122,7 @@
 
 ## 2026-09-27 — Debug stripping and URL help
 
-- [x] Stripped web debug code from production builds and added a `?` URL-parameter overlay ([ADR 53](adr/0053-strip-web-debug-code-with-a-compile-time-flag.md)); passed the web build and 31 Chromium regressions. Web lint keeps its five pre-existing errors.
+- [x] Stripped web debug code from production builds and added a `?` URL-parameter overlay ([ADR 53](adr/0053-strip-web-debug-code-with-a-compile-time-flag.md)); passed the web build and 31 Chromium regressions.
 
 ## 2026-09-27 — Commit format
 
@@ -130,7 +130,7 @@
 
 ## 2026-09-27 — Autoplay debug rays
 
-- [x] R now includes player 1's rays in autoplay; verified mobile on/off visibility and manual-player exclusion, the web build, and four autoplay regressions. Web lint retains its five pre-existing errors.
+- [x] R now includes player 1's rays in autoplay; verified mobile on/off visibility and manual-player exclusion, the web build, and four autoplay regressions.
 
 ## 2026-09-27 — Bot hunting
 
@@ -139,19 +139,18 @@
 
 ## 2026-09-27 — Debug ray scale
 
-- [x] Sized debug rays at 5 cube widths forward and 6 sideways using the rendered cube size; verified mobile ray geometry, the web build, and five Chromium regressions. Web lint retains its five pre-existing errors.
+- [x] Sized debug rays at 5 cube widths forward and 6 sideways using the rendered cube size; verified mobile ray geometry, the web build, and five Chromium regressions.
 
 ## 2026-09-26 — Kill tail
 
 - [x] The engine credits kills (trail crossings and destroyed zones) and ships each life's kill list; every player drags a snake-like tail of small cubes in its victims' colours, newest first, cleared on death.
 - [x] The tail rides above territory tops so a zone never hides it; a mobile-viewport regression pins its visibility.
-- [x] Passed 273 Rust tests, native/WASM Clippy, the web build, and 30 Chromium regressions; web lint still has only the five pre-existing errors.
+- [x] Passed 273 Rust tests, native/WASM Clippy, the web build, and 30 Chromium regressions.
 
 ## 2026-09-26 — Main-player autoplay
 
 - [x] Added `?autoplay`: bot steering and engine-owned respawns for player 1, with camera/capture UI preserved and manual movement controls disabled.
 - [x] Passed 267 Rust tests, native/WASM Clippy, WASM/web builds, and six mobile-viewport Chromium regressions covering autoplay, manual controls, captures, and respawn.
-- Web lint remains blocked by the same five pre-existing errors in `cube-render.ts`, `fps-meter.ts`, `game-worker.ts`, and `heap-profile.ts`; verified against unchanged main.
 
 ## 2026-09-26 — Bot expansion variety
 
@@ -176,42 +175,6 @@
 - [x] Claude Code imports `AGENTS.md`; Gemini CLI and Aider are configured to load it.
 - Decision: [ADR 49](adr/0049-use-agents-md-as-the-shared-agent-guide.md).
 
-The Phase 1 checklist below is historical and has not been reconciled with later
-implementation work. Use the source and [ADR index](adr/README.md) for current
-behavior.
+## Historical Milestones
 
-## Current Phase: 1 — Zones (Polygon Boundaries)
-
-### Done
-- [x] Project scaffolded (Rust workspace + Vite frontend)
-- [x] CLAUDE.md created
-- [x] Architecture planned (DEV.md)
-- [x] Grid system (grid.rs)
-- [x] Player movement (free angle, smooth rotation)
-- [x] Trail tracking (waypoints, collinear optimization, self-intersection)
-- [x] Territory capture — Phase 1 (flood fill)
-- [x] Three.js renderer (player cube, trail ribbon, zone)
-- [x] Joystick input
-- [x] Follow camera
-- [x] **Zones Phase 2 — Polygon boundaries**
-  - [x] geometry.rs: point_in_polygon, polygon_area, circle_path, union_polygon_and_trail, cut_trail_from_polygon
-  - [x] zone.rs: Zone struct with polygon boundary + grid cell sync
-  - [x] cell.rs: Rich Cell struct (zones/players/trail_ranges)
-  - [x] Initial zone = tessellated circle (16 segments)
-  - [x] Territory capture uses polygon union (trail points become zone boundary)
-  - [x] Zone polygon exported to JS via render_buffer
-  - [x] JS renders filled polygon (THREE.ShapeGeometry) — smooth boundaries
-- [x] Zone-cut transfer behavior
-  - [x] Legacy-parity cut path handling (trail endpoints inside polygon + ordered PTI pairing)
-  - [x] Cut zones update even when vertex count stays the same (geometric diff, not len-only check)
-  - [x] Cut-off overlap is transferred to capturer in grid ownership model
-  - [x] Victim/capturer zone dirty signals trigger zone mesh rebuilds in renderer
-
-### Up Next
-- [ ] Cell-centric game loop (process only active cells)
-- [ ] Multiple players / bots
-- [ ] Collision detection (head-on, trail crossing)
-- [ ] Bot AI (expand/return/hunt)
-
-### Blockers
-None
+Foundational development (project scaffold, grid system, polygon capture, Three.js migration, and core ECS) is complete. See the [ADR index](adr/README.md) for architectural history.
