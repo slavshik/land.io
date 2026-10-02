@@ -12,6 +12,8 @@ Amended by [85. A tutorial first level and a bot respawn pool](0085-a-tutorial-f
 
 Amended by [86. Celebrate a win on the field before its card](0086-celebrate-a-win-on-the-field-before-its-card.md)
 
+Amended by [87. Countries fill run by run](0087-countries-fill-run-by-run.md)
+
 ## Context
 
 Phase 1 of [LEVELS-PLAN](../LEVELS-PLAN.md): levels that grow from small to

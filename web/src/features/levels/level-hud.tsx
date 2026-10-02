@@ -1,27 +1,33 @@
 import { lobbyPhase } from "../lobby";
-import { currentLevel, levelShare } from "./level-state";
+import { currentLevel, levelBanked, levelShare, levelStart } from "./level-state";
+import { runCredit } from "./progress";
 import styles from "./level-hud.module.css";
 
-/** Whole percent, rounded down: 69.9% held is not yet 70%. */
-function percent(share: number): string {
-    return `${Math.floor(share * 100 + 1e-6)}%`;
+/** Whole percent, rounded down: 99.9% is not yet conquered. */
+function percent(fill: number): string {
+    return `${Math.floor(fill * 100 + 1e-6)}%`;
 }
 
-/** The level and how far its target is: "LEVEL 3", a bar, "54% / 75%". */
+/**
+ * The level and its country's fill: "LEVEL 3", a bar of what earlier runs
+ * banked and, after it, what this run has captured so far, and the total.
+ */
 export function LevelHud() {
     const level = currentLevel.value;
     const phase = lobbyPhase.value;
     if (!level || (phase !== "playing" && phase !== "won")) return null;
-    const share = levelShare.value;
-    const fill = Math.min(1, share / level.winShare);
+    const banked = levelBanked.value;
+    const start = levelStart.value;
+    const run = start < 0 ? 0 : Math.min(1 - banked, runCredit(level, levelShare.value - start));
     return (
         <div className={styles.chip} data-testid="level-hud">
             <span className={styles.level}>LEVEL {level.id}</span>
             <div className={styles.bar}>
-                <div className={styles.fill} style={{ width: `${fill * 100}%` }} />
+                <div className={styles.banked} style={{ width: `${banked * 100}%` }} />
+                <div className={styles.run} style={{ width: `${run * 100}%` }} />
             </div>
             <span className={styles.share} data-testid="level-share">
-                {percent(share)} / {percent(level.winShare)}
+                {percent(banked + run)}
             </span>
         </div>
     );

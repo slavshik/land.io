@@ -2,34 +2,51 @@ import { signal } from "@preact/signals";
 import { LEVELS, levelById, type LevelDef } from "./level-table";
 
 /**
- * How far the player has got: the highest level open to play and the best
- * share held on each. Kept in `localStorage`; without it (private mode,
+ * How far the player has got: each level's country fills up run by run, and
+ * a full one opens the next level. A run is credited with the share of the
+ * field it captured beyond its starting circle, over the level's `winShare`
+ * (what would take the whole country in one run). Kept in `localStorage`; without it (private mode,
  * blocked storage) progress lasts the session.
  */
 export interface Progress {
-    v: 1;
+    v: 2;
+    /** The furthest level open to play. */
     unlocked: number;
-    /** Best share by level id, 0..1. */
-    best: Record<number, number>;
+    /** Each level's country fill by id, 0..1; 1 is conquered. */
+    fill: Record<number, number>;
 }
 
 const KEY = "paperio.progress";
+/** Fills this close to 1 count as full, against float drift. */
+const FULL = 1 - 1e-6;
 
 function fresh(): Progress {
-    return { v: 1, unlocked: 1, best: {} };
+    return { v: 2, unlocked: 1, fill: {} };
 }
 
-/** A stored value, or a fresh start if it is missing or not ours. */
+function clampUnlocked(n: number): number {
+    return Math.min(LEVELS.length, Math.max(1, n));
+}
+
+/** A stored value, or a fresh start if it is missing or not ours. Version 1
+ *  (a best share per level) becomes full countries below its unlocked level. */
 export function parseProgress(raw: string | null): Progress {
     if (!raw) return fresh();
     try {
         const p = JSON.parse(raw);
-        if (p?.v !== 1 || !Number.isInteger(p.unlocked) || typeof p.best !== "object" || !p.best) return fresh();
-        const best: Record<number, number> = {};
-        for (const [id, share] of Object.entries(p.best)) {
-            if (typeof share === "number" && share >= 0 && share <= 1) best[Number(id)] = share;
+        if (!p || !Number.isInteger(p.unlocked)) return fresh();
+        const unlocked = clampUnlocked(p.unlocked);
+        if (p.v === 1) {
+            const fill: Record<number, number> = {};
+            for (let id = 1; id < unlocked; id++) fill[id] = 1;
+            return { v: 2, unlocked, fill };
         }
-        return { v: 1, unlocked: Math.min(LEVELS.length, Math.max(1, p.unlocked)), best };
+        if (p.v !== 2 || typeof p.fill !== "object" || !p.fill) return fresh();
+        const fill: Record<number, number> = {};
+        for (const [id, f] of Object.entries(p.fill)) {
+            if (typeof f === "number" && f > 0 && f <= 1) fill[Number(id)] = f;
+        }
+        return { v: 2, unlocked, fill };
     } catch {
         return fresh();
     }
@@ -54,15 +71,46 @@ function save(p: Progress) {
     }
 }
 
-function withBest(p: Progress, id: number, share: number): Record<number, number> {
-    return share > (p.best[id] ?? 0) ? { ...p.best, [id]: share } : p.best;
+/** How full `id`'s country is, 0..1. */
+export function levelFill(id: number): number {
+    return progress.peek().fill[id] ?? 0;
 }
 
-/** A level ended: keep its best share, and open the next one on a win. */
-export function recordResult(id: number, share: number, won: boolean) {
+/** What a run that captured `gain` of the field adds to its country, before
+ *  capping. */
+export function runCredit(level: LevelDef, gain: number): number {
+    return Math.max(0, gain) / level.winShare;
+}
+
+/** The capture, beyond the starting circle, that finishes `level`'s country
+ *  this run: what is left of it. A conquered country is played again for the
+ *  full target. */
+export function runTarget(level: LevelDef): number {
+    const left = 1 - levelFill(level.id);
+    return level.winShare * (left > 1 - FULL ? left : 1);
+}
+
+/** A finished run, for the fill screen. */
+export interface RunResult {
+    level: LevelDef;
+    /** The country's fill before and after this run, 0..1. */
+    before: number;
+    after: number;
+    /** The run took the rest of the country. */
+    won: boolean;
+    /** This run filled the country for the first time, opening the next level. */
+    conquered: boolean;
+}
+
+/** Bank a finished run: the most it `gain`ed, `won` if it took the rest. */
+export function recordRun(level: LevelDef, gain: number, won: boolean): RunResult {
     const p = progress.peek();
-    const unlocked = won ? Math.min(LEVELS.length, Math.max(p.unlocked, id + 1)) : p.unlocked;
-    save({ v: 1, unlocked, best: withBest(p, id, share) });
+    const before = p.fill[level.id] ?? 0;
+    const after = won ? 1 : Math.min(1, before + runCredit(level, gain));
+    const conquered = after >= FULL;
+    const unlocked = conquered ? clampUnlocked(Math.max(p.unlocked, level.id + 1)) : p.unlocked;
+    save({ v: 2, unlocked, fill: { ...p.fill, [level.id]: conquered ? 1 : after } });
+    return { level, before, after: conquered ? 1 : after, won, conquered: conquered && before < FULL };
 }
 
 /** The level Play starts: the furthest one open. */

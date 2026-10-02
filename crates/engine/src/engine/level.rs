@@ -21,14 +21,20 @@ pub enum LevelState {
 }
 
 impl GameEngine {
-    /// Make this a level: the main player wins on holding `win_share` of
-    /// the field. 0 (or anything not in 0..=1) means endless play. Dead bots
-    /// come back `bot_respawns` times in all, shared between them, or always
-    /// with `None`. Starts the level over as `Playing`.
+    /// Make this a level: the main player wins on capturing `win_share` of
+    /// the field beyond the land it holds now (its starting circle). 0 (or
+    /// anything not in 0..=1) means endless play. Dead bots come back
+    /// `bot_respawns` times in all, shared between them, or always with
+    /// `None`. Starts the level over as `Playing`.
     pub fn configure_level(&mut self, win_share: f32, bot_respawns: Option<u32>) {
         self.win_share = if win_share.is_finite() { win_share.clamp(0.0, 1.0) } else { 0.0 };
         self.bot_respawns = bot_respawns;
         self.level_state = LevelState::Playing;
+        self.start_area = self
+            .player_entities
+            .first()
+            .and_then(|&main| self.world.get::<&Zone>(main).ok().map(|z| z.area))
+            .unwrap_or(0.0);
     }
 
     /// Bot respawns left in this level; `None` is unlimited.
@@ -42,8 +48,8 @@ impl GameEngine {
     }
 
     /// After the tick's captures and deaths: a level is won once the main
-    /// player holds its target share, and failed once that player is dead.
-    /// The first of the two to happen stands.
+    /// player has captured its target share beyond its starting land, and
+    /// failed once that player is dead. The first of the two to happen stands.
     pub(super) fn update_level_state(&mut self) {
         if self.win_share <= 0.0 || self.level_state != LevelState::Playing {
             return;
@@ -56,7 +62,7 @@ impl GameEngine {
             return;
         }
         let area = self.world.get::<&Zone>(main).map_or(0.0, |z| z.area);
-        if area / self.field_area() >= self.win_share {
+        if (area - self.start_area) / self.field_area() >= self.win_share {
             self.level_state = LevelState::Won;
         }
     }

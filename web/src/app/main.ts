@@ -27,15 +27,15 @@ import { bindDevKeyboard, bindKeyboard, joystickDirection, keyboardDirection } f
 import { deathDetectionSystem, deathEffectsSystem, deathFadeSystem } from "../features/death";
 import { killTailRenderSystem, killTailSyncSystem } from "../features/kills";
 import {
-    attemptBestShare,
+    attemptGain,
     currentLevel,
     levelById,
-    levelShare,
-    levelWin,
+    levelResult,
     nextLevel,
     noteSteer,
-    recordResult,
+    recordRun,
     resetWinCelebration,
+    runTarget,
     startAttempt,
     startWinCelebration,
     winCelebrationSystem,
@@ -233,8 +233,10 @@ async function start() {
         lobbyFollowId = -1;
     }
 
-    async function startLevel(level: LevelDef) {
+    async function startLevel(def: LevelDef) {
         levelLoading = true;
+        // `?winShare` stands in for the level's own target, in tests.
+        const level = gameParams.winShare === undefined ? def : { ...def, winShare: gameParams.winShare };
         startAttempt(level);
         try {
             const outline = await loadFieldOutline(level.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD);
@@ -245,7 +247,8 @@ async function start() {
                     gridSize: level.gridSize,
                     cellSize,
                     autoplay: gameParams.autoplay,
-                    winShare: gameParams.winShare ?? level.winShare,
+                    // What is left of the country, after the runs before.
+                    winShare: runTarget(level),
                     botRespawns: level.botRespawns
                 },
                 outline
@@ -324,9 +327,7 @@ async function start() {
                 startLife();
             } else if (phase === "playing" && level && frame.levelState === LevelState.Won) {
                 const h = frame.headers;
-                const share = h ? h[P.zoneShare] : levelShare.peek();
-                levelWin.value = { level, share };
-                recordResult(level.id, share, true);
+                levelResult.value = recordRun(level, attemptGain(), true);
                 lobbyPhase.value = "won";
                 if (h) {
                     const eid = world.eidOf(h[P.id]);
@@ -337,8 +338,12 @@ async function start() {
                 if (lobbyTimer < 0) {
                     lobbyTimer = GAME_OVER_DELAY;
                     const killer = frame.killedBy;
-                    endLife(killer > 0 ? botName(killer) : null, playerColor(killer));
-                    if (level) recordResult(level.id, attemptBestShare(), false);
+                    const killerName = killer > 0 ? botName(killer) : null;
+                    endLife(killerName, playerColor(killer));
+                    if (level) {
+                        const cause = { killerName, killerColor: playerColor(killer) };
+                        levelResult.value = { ...recordRun(level, attemptGain(), false), cause };
+                    }
                 }
                 lobbyTimer -= renderDt;
                 if (lobbyTimer <= 0) {

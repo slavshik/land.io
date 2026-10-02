@@ -2,8 +2,8 @@ import { test, expect } from "@playwright/test";
 
 /**
  * The game opens on a start screen over a match the bots are already
- * playing. Play starts the first level; dying shows the game over card,
- * whose Menu returns to the start screen.
+ * playing. Play starts the first level; dying shows its fill screen, whose
+ * Menu returns to the start screen.
  */
 test("play starts a level and death leads back to the lobby", async ({ page }) => {
     test.setTimeout(90_000);
@@ -51,12 +51,12 @@ test("play starts a level and death leads back to the lobby", async ({ page }) =
     await page.keyboard.up(held);
     expect(dead, "human never died").toBe(true);
 
-    // The game over card, naming the cause, and no automatic respawn. A bot
-    // can cut the human before it crosses itself, so either title is right.
-    const over = page.getByTestId("game-over");
+    // The fill screen, naming the cause, and no automatic respawn. A bot can
+    // cut the human before it crosses itself, so either title is right.
+    const over = page.getByTestId("level-result");
     await expect(over).toBeVisible({ timeout: 4000 });
     await expect(over).toContainText(/OOPS\.|SPLAT\./);
-    await expect(over).toContainText("Kills");
+    await expect(over).toContainText("LEVEL 1");
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as any).__alive)).toBe(false);
 
@@ -76,7 +76,7 @@ test("play again from the game over card rejoins at once", async ({ page }) => {
     let held = "KeyW";
     await page.keyboard.down(held);
     await page.waitForTimeout(900);
-    const over = page.getByTestId("game-over");
+    const over = page.getByTestId("level-result");
     for (let i = 0; i < 200 && (await over.count()) === 0; i++) {
         await page.keyboard.up(held);
         held = spin[i % 4];
