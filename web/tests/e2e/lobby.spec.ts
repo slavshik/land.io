@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
  * to the start screen.
  */
 test("play joins the running game and death leads back to the lobby", async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     // Watch the worker's frames from the test side only.
     await page.addInitScript(() => {
         const Orig = window.Worker;
@@ -33,13 +33,15 @@ test("play joins the running game and death leads back to the lobby", async ({ p
     await expect.poll(() => page.evaluate(() => (window as any).__alive)).toBe(true);
     await expect(page.getByTestId("joystick")).toHaveCount(1);
 
-    // Spin until the human crosses its own trail.
+    // Spin until the human dies: crossing its own trail, or cut by a bot.
+    // Bounded by time, not turns, since a slow runner turns less per press.
     const spin = ["KeyW", "KeyD", "KeyS", "KeyA"];
     let held = "KeyW";
     await page.keyboard.down(held);
     await page.waitForTimeout(900);
     let dead = false;
-    for (let i = 0; i < 200 && !dead; i++) {
+    const giveUp = Date.now() + 40_000;
+    for (let i = 0; Date.now() < giveUp && !dead; i++) {
         await page.keyboard.up(held);
         held = spin[i % 4];
         await page.keyboard.down(held);
@@ -49,10 +51,11 @@ test("play joins the running game and death leads back to the lobby", async ({ p
     await page.keyboard.up(held);
     expect(dead, "human never died").toBe(true);
 
-    // The game over card, naming the cause, and no automatic respawn.
+    // The game over card, naming the cause, and no automatic respawn. A bot
+    // can cut the human before it crosses itself, so either title is right.
     const over = page.getByTestId("game-over");
     await expect(over).toBeVisible({ timeout: 4000 });
-    await expect(over).toContainText("OOPS.");
+    await expect(over).toContainText(/OOPS\.|SPLAT\./);
     await expect(over).toContainText("Kills");
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as any).__alive)).toBe(false);
