@@ -46,8 +46,9 @@ impl Game {
         self.engine.tick(dt);
     }
 
-    /// Replace the square field with a convex outline, as flat `x, y` pairs
-    /// inside the world. Everyone respawns inside it. False if refused.
+    /// Replace the square field with a simple outline (convex or not), as
+    /// flat `x, y` pairs inside the world. Everyone respawns inside it. False
+    /// if refused.
     pub fn set_field(&mut self, points: &[f32]) -> bool {
         self.engine.set_field(points)
     }

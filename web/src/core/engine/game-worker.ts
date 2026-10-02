@@ -73,7 +73,7 @@ function build({ bots, gridSize, cellSize, autoplay, winShare, botRespawns }: Le
     // install it before bots spawn, then send the accepted outline to rendering.
     const half = game.grid_size() * game.cell_size() * 0.5;
     if (!game.set_field(new Float32Array(fieldOutline.map(n => n * half)))) {
-        throw new Error("Unsupported field outline: the engine requires a convex polygon inside the grid");
+        throw new Error("Unsupported field outline: the engine requires a simple polygon inside the grid");
     }
     if (autoplay) game.enable_autoplay();
 

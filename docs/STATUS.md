@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Rounded country-shaped fields
+
+- [x] Fields are each level's country, concave and all, rounded so players slide along every wall, with levels ordered simple to complex ([ADR 91](adr/0091-rounded-country-shaped-fields.md)); passed `make check` (338 Rust tests incl. concave, baked-field bot and full-lap slide runs, 12 unit tests, 58 Chromium regressions), unchanged attract-mode checksums and screenshots.
+
 ## 2026-10-02 — Pause and exit
 
 - [x] Added a pause button (and Escape) to levels, with Resume and an Exit that banks the run ([ADR 90](adr/0090-pause-a-level-and-exit-to-the-menu.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 57 Chromium regressions) and a phone screenshot check.

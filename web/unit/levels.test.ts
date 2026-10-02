@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { LEVELS, levelById } from "../src/features/levels/level-table";
 import { levelFill, nextLevel, parseProgress, progress, recordRun, runTarget } from "../src/features/levels/progress";
 import { nextStep } from "../src/features/levels/tutorial";
+import { selfIntersects } from "../src/features/levels/level-fields";
 
 describe("level table", () => {
     test("grows level by level and ends at the plan's targets", () => {
@@ -92,5 +93,40 @@ describe("tutorial", () => {
         expect(nextStep("leave", at(true, true, true))).toBe("goal");
         expect(nextStep("goal", at(true, true, false))).toBe("goal");
         expect(nextStep("done", at(true, true, true))).toBe("done");
+    });
+});
+
+describe("level fields", () => {
+    test("the baked fields match the level table and a fresh bake", async () => {
+        const { bakeFields } = await import("../scripts/level-fields");
+        const countries = JSON.parse(await Bun.file(new URL("../public/globe/countries.json", import.meta.url)).text());
+        const baked = JSON.parse(await Bun.file(new URL("../public/levels/fields.json", import.meta.url)).text());
+        expect(baked).toEqual(bakeFields(countries));
+        expect(baked.levels.map((l: { id: number }) => l.id)).toEqual(LEVELS.map(l => l.id));
+    });
+
+    test("every outline is simple, counter-clockwise and inside the grid", async () => {
+        const baked = JSON.parse(await Bun.file(new URL("../public/levels/fields.json", import.meta.url)).text());
+        for (const level of baked.levels as { outline: number[] }[]) {
+            const ring: [number, number][] = [];
+            for (let i = 0; i < level.outline.length; i += 2) ring.push([level.outline[i], level.outline[i + 1]]);
+            expect(selfIntersects(ring)).toBe(false);
+            let s = 0;
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) s += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
+            expect(s).toBeLessThan(0);
+            expect(level.outline.every(v => Math.abs(v) <= 1)).toBe(true);
+        }
+    });
+
+    test("the shapes run simple to ragged: the first is convex", async () => {
+        const baked = JSON.parse(await Bun.file(new URL("../public/levels/fields.json", import.meta.url)).text());
+        const first: number[] = baked.levels[0].outline;
+        const n = first.length / 2;
+        for (let i = 0; i < n; i++) {
+            const [a, b, c] = [i, (i + 1) % n, (i + 2) % n].map(k => [first[2 * k], first[2 * k + 1]]);
+            const turn = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+            expect(turn).toBeGreaterThan(0);
+        }
+        expect(baked.levels.at(-1).outline.length).toBeGreaterThan(first.length * 4);
     });
 });

@@ -106,6 +106,7 @@ make hooks
 | Rust tests | `make test-rust` (or `cargo test -p paper-io-engine`) |
 | Web unit tests (pure TS, `web/unit/`) | `make test-web-unit` (or `cd web && bun run test:unit`) |
 | Rebake globe countries (`public/globe/`) | `(cd web && bun run globe:data)` |
+| Rebake level fields (`public/levels/fields.json`) | `(cd web && bun run level:fields)` |
 | One Rust test | `cargo test -p paper-io-engine <test_name>` |
 | Rust lint, native and WASM, warnings as errors | `make lint-rust` |
 | Web lint | `make lint-web` (or `cd web && bun run lint`) |

@@ -31,22 +31,24 @@ export interface LevelDef {
 }
 
 /**
- * The first chapter's countries, smallest first: compact shapes only. A
- * proposal until the player picks the list (docs/LEVELS-PLAN.md).
+ * The first chapter's countries, simplest shape first: each is less convex
+ * and more ragged than the one before (area over its hull's, perimeter over
+ * its hull's; see ADR 91). Long or thin countries are left out. A proposal
+ * until the player picks the list (docs/LEVELS-PLAN.md).
  */
 const COUNTRIES: readonly LevelCountry[] = [
     { id: "442", name: "Luxembourg" },
-    { id: "705", name: "Slovenia" },
-    { id: "056", name: "Belgium" },
-    { id: "756", name: "Switzerland" },
-    { id: "372", name: "Ireland" },
-    { id: "203", name: "Czechia" },
-    { id: "348", name: "Hungary" },
-    { id: "100", name: "Bulgaria" },
-    { id: "642", name: "Romania" },
     { id: "616", name: "Poland" },
-    { id: "276", name: "Germany" },
+    { id: "056", name: "Belgium" },
+    { id: "372", name: "Ireland" },
+    { id: "233", name: "Estonia" },
+    { id: "348", name: "Hungary" },
+    { id: "642", name: "Romania" },
+    { id: "203", name: "Czechia" },
+    { id: "528", name: "Netherlands" },
+    { id: "756", name: "Switzerland" },
     { id: "724", name: "Spain" },
+    { id: "276", name: "Germany" },
     { id: "250", name: "France" },
     { id: "804", name: "Ukraine" }
 ];
