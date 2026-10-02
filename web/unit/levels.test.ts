@@ -101,8 +101,10 @@ describe("level fields", () => {
         const { bakeFields } = await import("../scripts/level-fields");
         const countries = JSON.parse(await Bun.file(new URL("../public/globe/countries.json", import.meta.url)).text());
         const baked = JSON.parse(await Bun.file(new URL("../public/levels/fields.json", import.meta.url)).text());
+        // Exact: the bake is plain arithmetic, the same on every platform.
         expect(baked).toEqual(bakeFields(countries));
-        expect(baked.levels.map((l: { id: number }) => l.id)).toEqual(LEVELS.map(l => l.id));
+        const levels = baked.levels as { id: number }[];
+        expect(levels.map(l => l.id)).toEqual(LEVELS.map(l => l.id));
     });
 
     test("every outline is simple, counter-clockwise and inside the grid", async () => {
