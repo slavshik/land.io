@@ -1,2 +1,2 @@
 export { GlobeScreen } from "./globe-screen";
-export { globeFocus, setGlobePlayHandler } from "./globe-state";
+export { globeDived, globeFocus, setGlobePlayHandler } from "./globe-state";

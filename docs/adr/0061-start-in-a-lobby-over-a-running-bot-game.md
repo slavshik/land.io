@@ -6,6 +6,8 @@ Date: 2026-09-28
 
 Accepted
 
+Amended by [98. Start on the globe, and dive into the field](0098-start-on-the-globe-and-dive-into-the-field.md)
+
 Amended by [64. Restyle the HUD as the Candy design](0064-restyle-the-hud-as-the-candy-design.md)
 
 Amended by [62. Deal names from a pool and show name bubbles](0062-deal-names-from-a-pool-and-show-name-bubbles.md)

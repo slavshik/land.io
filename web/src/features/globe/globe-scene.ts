@@ -1,5 +1,6 @@
 import { BufferAttribute, Color, DirectionalLight, Group, HemisphereLight, LineBasicMaterial, LineSegments, Material, MathUtils, Mesh, MeshLambertMaterial, PerspectiveCamera, Quaternion, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import type { GlobeCountry } from "../../core/geo/countries";
+import { OVERVIEW_FILL } from "../../core/scene/camera";
 import { createStarSphere } from "../../core/scene/sky";
 import { buildCountryMesh, countryOfFace, LAND_RADIUS, toXYZ, type CountryMesh } from "./globe-mesh";
 
@@ -33,8 +34,13 @@ const OPEN = 3.2;
 const FAR_MARGIN = 1.3;
 /** How fast a fling's spin dies away, per second. */
 const SPIN_DECAY = 4;
-/** Seconds a focus turn takes. */
+/** Seconds a focus turn takes, and the zoom in from the whole globe. */
 const TURN_S = 0.9;
+const ARRIVE_S = 1.3;
+/** The start screen's slow spin, radians per second. */
+const IDLE_SPIN = 0.12;
+/** Seconds of the dive's final close-in. */
+const DIVE_S = 0.8;
 /** A tap moves less than this, in CSS pixels. */
 const TAP_SLOP = 8;
 
@@ -60,6 +66,10 @@ export class GlobeScene {
     private readonly mesh: CountryMesh;
     private readonly raycaster = new Raycaster();
     private distance = OPEN;
+    /** Not yet sized: the first resize puts the camera at `far`. */
+    private sized = false;
+    /** The start screen: the whole globe turning slowly, no input. */
+    private idle = false;
     /** The farthest the camera may go: further on a tall, narrow screen, so
      *  the whole globe fits across it. */
     private far = FAR;
@@ -122,12 +132,31 @@ export class GlobeScene {
         colors.needsUpdate = true;
     }
 
-    /** Turn to face country `index`, closer for a small one. */
+    /** Face country `index` at once, keeping the camera's distance. */
+    face(index: number) {
+        const { lon, lat } = this.mesh.centres[index];
+        this.turn = null;
+        this.globe.quaternion.copy(facing(lon, lat));
+    }
+
+    /** The start screen's globe: the whole of it, turning slowly, deaf to
+     *  input. Off hands it back for picking. */
+    setIdle(on: boolean) {
+        this.idle = on;
+        if (on) {
+            this.turn = null;
+            this.spin.set(0, 0);
+        }
+    }
+
+    /** Turn to face country `index`, closer for a small one. From the whole
+     *  globe (the start screen, or opening) it is the slower arrival zoom. */
     focus(index: number, instant = false) {
         if (this.diving) return;
         const { lon, lat, span } = this.mesh.centres[index];
         const distance = MathUtils.clamp(1.7 + span / 25, 1.8, OPEN);
-        this.turnTo(facing(lon, lat), distance, instant ? 0 : TURN_S);
+        const fromAfar = this.distance > OPEN + 0.1;
+        this.turnTo(facing(lon, lat), distance, instant ? 0 : fromAfar ? ARRIVE_S : TURN_S);
     }
 
     /**
@@ -136,9 +165,13 @@ export class GlobeScene {
      */
     diveInto(index: number): Promise<void> {
         this.diving = true;
-        const { lon, lat } = this.mesh.centres[index];
+        const { lon, lat, span } = this.mesh.centres[index];
         const front = facing(lon, lat);
-        const dive = (done: () => void) => this.turnTo(front, NEAR - 0.25, 0.7, done);
+        // Close enough that the country fills the screen as the level's
+        // opening view will frame its field.
+        const across = 2 * Math.tan((FOV / 2) * DEG) * Math.min(1, this.camera.aspect);
+        const end = 1 + (span * DEG) / (OVERVIEW_FILL * across);
+        const dive = (done: () => void) => this.turnTo(front, end, DIVE_S, done);
         return new Promise(done => {
             const off = this.globe.quaternion.angleTo(front);
             if (off < FACING) return dive(done);
@@ -201,6 +234,8 @@ export class GlobeScene {
                 this.turn = null;
                 tr.done?.();
             }
+        } else if (this.idle) {
+            this.rotate(IDLE_SPIN * dt, 0);
         } else if (this.pointers.size === 0 && this.spin.lengthSq() > 1e-8) {
             this.rotate(this.spin.x * dt, this.spin.y * dt);
             this.spin.multiplyScalar(Math.exp(-SPIN_DECAY * dt));
@@ -224,7 +259,8 @@ export class GlobeScene {
             // Far enough that the globe, with a margin, fits the narrower way.
             const across = Math.tan((FOV / 2) * DEG) * Math.min(1, this.camera.aspect);
             this.far = Math.max(FAR, 1 + FAR_MARGIN / across);
-            this.distance = Math.min(this.distance, this.far);
+            this.distance = this.sized ? Math.min(this.distance, this.far) : this.far;
+            this.sized = true;
         }
     }
 
@@ -244,7 +280,7 @@ export class GlobeScene {
     }
 
     private onDown = (e: PointerEvent) => {
-        if (this.diving) return;
+        if (this.diving || this.idle) return;
         this.canvas.setPointerCapture(e.pointerId);
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         this.turn = null;
@@ -288,7 +324,7 @@ export class GlobeScene {
 
     private onWheel = (e: WheelEvent) => {
         e.preventDefault();
-        if (this.diving) return;
+        if (this.diving || this.idle) return;
         this.turn = null;
         this.zoomBy(Math.exp(e.deltaY * 0.0015));
     };

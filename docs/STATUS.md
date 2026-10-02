@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Globe start screen and dive into the field
+
+- [x] Start screen over the turning globe (no background game), zoom in on Play, dive framed as the level's top-down opening view, then descent to the player ([ADR 98](adr/0098-start-on-the-globe-and-dive-into-the-field.md)); passed `make check` (84 Chromium) and phone/desktop frame captures.
+
 ## 2026-10-03 — Ad-paid revive
 
 - [x] Levels phase 3: downed state, revive, 2 s shield, 5 s offer with rewarded ad; a later run's downed human is never held ([ADR 97](adr/0097-ad-paid-revive-downs-the-human-in-level-mode.md)); passed `make check` (353 Rust, 85 Chromium) and phone screenshots of the offer.

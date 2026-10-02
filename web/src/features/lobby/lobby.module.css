@@ -1,21 +1,18 @@
 /*
- * The running game shows through, blurred, under an ink screen of cream dots.
- * The blur is a backdrop-filter, redone every frame because the canvas behind
- * it redraws; it exists only while this screen is up. Phones blur less.
+ * Over the slowly turning globe (its screen sits below this one): a light
+ * ink wash of cream dots, no blur, so the globe stays clear and cheap.
  */
 .backdrop {
     position: fixed;
     inset: 0;
-    z-index: 40;
+    z-index: 46;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background-color: rgba(17, 16, 24, 0.6);
+    background-color: rgba(17, 16, 24, 0.35);
     background-image: radial-gradient(rgba(255, 244, 220, 0.08) 2px, transparent 2.4px);
     background-size: 11px 11px;
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
     pointer-events: auto;
     touch-action: manipulation;
 }
@@ -97,17 +94,7 @@
     color: rgba(255, 244, 220, 0.6);
 }
 
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .backdrop {
-        background-color: rgba(17, 16, 24, 0.85);
-    }
-}
-
 @media (max-width: 480px) {
-    .backdrop {
-        -webkit-backdrop-filter: blur(6px);
-        backdrop-filter: blur(6px);
-    }
     .column {
         gap: 36px;
     }

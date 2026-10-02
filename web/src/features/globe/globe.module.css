@@ -13,7 +13,7 @@
 }
 
 .closing {
-    animation: close 0.45s ease-in both;
+    animation: close 0.45s ease-out both;
     pointer-events: none;
 }
 
@@ -32,6 +32,17 @@
 .view {
     position: absolute;
     inset: 0;
+}
+
+/* Behind the start screen: only the globe, its picking UI out of the way. */
+.idle .pin,
+.idle .top,
+.idle .card {
+    display: none;
+}
+
+.idle .canvas {
+    pointer-events: none;
 }
 
 .canvas {
