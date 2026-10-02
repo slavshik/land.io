@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Robust level specs
+
+- [x] Level specs now steer by distance and run without bots via `?level&bots=0` ([ADR 92](adr/0092-level-specs-steer-by-distance-without-bots.md)); passed `make check` (58 Chromium regressions) and the level specs twice at 40× CPU throttling with software GL.
+
 ## 2026-10-02 — Rounded country-shaped fields
 
 - [x] Fields are each level's country, concave and all, rounded so players slide along every wall, with levels ordered simple to complex ([ADR 91](adr/0091-rounded-country-shaped-fields.md)); passed `make check` (338 Rust tests incl. concave, baked-field bot and full-lap slide runs, 12 unit tests, 58 Chromium regressions), unchanged attract-mode checksums and screenshots.
