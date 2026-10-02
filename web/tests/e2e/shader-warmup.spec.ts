@@ -15,7 +15,7 @@ interface Probe {
  * before play gets going, so none is created while it runs.
  */
 test("captures, deaths and pickups compile no shader programs during play", async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     await page.addInitScript(
         ({ stride, alive, captureShare, items }) => {
             const w = window as unknown as Probe;
@@ -49,11 +49,25 @@ test("captures, deaths and pickups compile no shader programs during play", asyn
         },
         { stride: PLAYER_HEADER, alive: P.alive, captureShare: P.captureShare, items: 0 }
     );
-    await page.goto("/?autoplay&bots=20");
+    // A small field keeps 20 bots crowded, so deaths come quickly.
+    await page.goto("/?autoplay&bots=20&gridSize=60");
     await page.waitForTimeout(4000);
     const before = await page.evaluate(() => (window as unknown as Probe).__programs);
     await page.evaluate(() => ((window as unknown as Probe).__events = { captures: 0, deaths: 0, drops: 0 }));
-    await page.waitForTimeout(16_000);
+    // Wait for every kind of event rather than a fixed window: a software-GL
+    // CI runner draws a few frames a second and can go 16 s without a death.
+    // Then give the last one's effects time to start.
+    await expect
+        .poll(
+            () =>
+                page.evaluate(() => {
+                    const e = (window as unknown as Probe).__events;
+                    return Math.min(e.captures, e.deaths, e.drops);
+                }),
+            { timeout: 90_000, intervals: [500] }
+        )
+        .toBeGreaterThan(0);
+    await page.waitForTimeout(2000);
     const { programs, events } = await page.evaluate(() => {
         const w = window as unknown as Probe;
         return { programs: w.__programs, events: w.__events };

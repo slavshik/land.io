@@ -71,11 +71,12 @@ test("autoplay leaves respawn scheduling to the engine", async ({ page }) => {
     await page.goto("/?autoplay&bots=0");
     await expect.poll(() => page.evaluate(() => window.autoplayProbe.headers.length)).toBeGreaterThan(0);
     await page.evaluate(() => { window.autoplayProbe.forceDead = true; });
-    // The ordinary human respawn timer would send a request after one second.
+    // The ordinary human respawn timer would send a request after one second
+    // of frame time, and frame time is capped at 50 ms: on a slow runner that
+    // second needs more than 20 frames, not just 1.8 s of wall clock.
     await page.waitForTimeout(1800);
-    const probe = await page.evaluate(() => window.autoplayProbe);
-    expect(probe.deadFrames).toBeGreaterThan(20);
-    expect(probe.respawns).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.autoplayProbe.deadFrames), { timeout: 30_000 }).toBeGreaterThan(20);
+    expect(await page.evaluate(() => window.autoplayProbe.respawns)).toBe(0);
 });
 
 test("without autoplay the main player waits for manual input", async ({ page }) => {

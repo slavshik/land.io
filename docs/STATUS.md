@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Slow-runner specs
+
+- [x] Made the autoplay, lobby and shader-warmup specs wait for events instead of fixed windows ([ADR 83](adr/0083-browser-specs-wait-for-events-not-fixed-windows.md)); passed them at 40× CPU throttling with software GL, and `make check` (0 lint errors, 320 Rust tests, build, 48 Chromium regressions).
+
 ## 2026-10-02 — Levels plan
 
 - [x] Wrote the phased plan for country levels, the globe, revive and ads ([LEVELS-PLAN](LEVELS-PLAN.md)); checked its links and the facts it cites against the code.
