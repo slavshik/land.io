@@ -93,3 +93,4 @@
 * [91. Rounded country-shaped fields](0091-rounded-country-shaped-fields.md)
 * [92. Level specs steer by distance, without bots](0092-level-specs-steer-by-distance-without-bots.md)
 * [93. Steer along closing walls, not opening ones](0093-steer-along-closing-walls-only.md)
+* [94. Stars round the globe, and turn before diving](0094-stars-round-the-globe-and-turn-before-diving.md)

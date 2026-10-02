@@ -103,7 +103,8 @@ export function GlobeView() {
     const play = async () => {
         if (state === "locked" || diving) return;
         setDiving(true);
-        await scene.current?.diveIn();
+        const at = indexOf.current[level.id - 1];
+        if (scene.current && at >= 0) await scene.current.diveInto(at);
         playFromGlobe(level);
     };
 
