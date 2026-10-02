@@ -8,8 +8,8 @@ import { roundShape } from "./field-smoothing";
  * `roundShape`), so a player can slide along every wall; the result is then
  * simplified (Douglas–Peucker) to a quarter of a cell. A small grid gives a
  * simple shape and a big one keeps more of the coast.
- * Baked into `public/levels/fields.json` by `scripts/level-fields.ts`; the
- * engine is the judge of the result (see the Rust test over that file).
+ * Baked into `public/levels/countries/*.svg` by `scripts/level-fields.ts`; the
+ * engine is the judge of the result (see the Rust test over those files).
  */
 
 /** How much of the grid the longer side spans, leaving the wall a margin. */
@@ -105,37 +105,4 @@ export function fieldOutline(country: GlobeCountry, gridSize: number): number[] 
     }
     if (signedArea(out) < 0) out.reverse();
     return out.flatMap(([x, y]) => [Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4]);
-}
-
-/** The baked file's shape. */
-interface BakedFields {
-    levels: { id: number; outline: number[] }[];
-}
-
-let loading: Promise<Map<number, number[]>> | null = null;
-
-/** Every level's baked outline by id, fetched once. */
-function loadFields(): Promise<Map<number, number[]>> {
-    loading ??= fetch("./levels/fields.json")
-        .then(res => {
-            if (!res.ok) throw new Error(`level fields: ${res.status}`);
-            return res.json() as Promise<BakedFields>;
-        })
-        .then(baked => new Map(baked.levels.map(l => [l.id, l.outline])))
-        .catch(error => {
-            loading = null;
-            throw error;
-        });
-    return loading;
-}
-
-/** Level `id`'s field outline (normalised, see `fieldOutline`), or null if
- *  the baked file will not load or lacks it. */
-export async function levelFieldOutline(id: number): Promise<number[] | null> {
-    try {
-        return (await loadFields()).get(id) ?? null;
-    } catch (error) {
-        console.error(error);
-        return null;
-    }
 }

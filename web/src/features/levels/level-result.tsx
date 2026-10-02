@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { countryOutline, loadCountries } from "../../core/geo/countries";
+import { DEFAULT_FIELD, SQUARE_FIELD, loadFieldOutline } from "../../core/engine/level-field";
 import { playerColor } from "../../core/identity/colors";
 import { backToMenu, joinGame, lobbyPhase } from "../lobby";
 import { hex } from "../../shared/lib/hex-color";
 import { fallbackOutline, FillScene } from "./fill-scene";
-import { levelFieldOutline } from "./level-fields";
 import type { LevelDef } from "./level-table";
 import { levelResult } from "./level-state";
 import { winCardShown } from "./win-celebration";
@@ -65,17 +64,11 @@ function Fill({ level, before, after }: { level: LevelDef; before: number; after
             };
             raf = requestAnimationFrame(step);
         };
-        // The field the player played (spanning ±FIELD_SPAN), halved to the
-        // slab's unit size; else the country's outline; else a disc or square.
-        void levelFieldOutline(level.id).then(field => {
-            if (field) return start(field.map(v => v / 2));
-            loadCountries()
-                .then(countries => {
-                    const country = countries.find(c => c.id === level.country.id);
-                    start(country ? countryOutline(country) : fallbackOutline(level.field));
-                })
-                .catch(() => start(fallbackOutline(level.field)));
-        });
+        // The playable SVG, halved to the slab's unit size.
+        void loadFieldOutline(level)
+            .catch(() => loadFieldOutline(level.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD))
+            .then(field => start(field.map(v => v / 2)))
+            .catch(() => start(fallbackOutline(level.field)));
         return () => {
             gone = true;
             cancelAnimationFrame(raf);

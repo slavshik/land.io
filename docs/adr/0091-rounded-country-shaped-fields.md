@@ -10,6 +10,8 @@ Amends [66. Load field walls from level SVG assets](0066-load-field-walls-from-l
 
 Amends [88. Pick levels on a globe](0088-pick-levels-on-a-globe.md)
 
+Amended by [95. Author country fields as SVG](0095-author-country-fields-as-svg.md)
+
 ## Context
 
 Phases 5–6 of [LEVELS-PLAN](../LEVELS-PLAN.md). The player asked for each

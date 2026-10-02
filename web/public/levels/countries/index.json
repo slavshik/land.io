@@ -1,0 +1,100 @@
+[
+  {
+    "id": 1,
+    "slug": "luxembourg",
+    "country": "Luxembourg",
+    "gridSize": 20,
+    "bots": 1
+  },
+  {
+    "id": 2,
+    "slug": "poland",
+    "country": "Poland",
+    "gridSize": 28,
+    "bots": 3
+  },
+  {
+    "id": 3,
+    "slug": "belgium",
+    "country": "Belgium",
+    "gridSize": 36,
+    "bots": 4
+  },
+  {
+    "id": 4,
+    "slug": "ireland",
+    "country": "Ireland",
+    "gridSize": 44,
+    "bots": 6
+  },
+  {
+    "id": 5,
+    "slug": "estonia",
+    "country": "Estonia",
+    "gridSize": 50,
+    "bots": 7
+  },
+  {
+    "id": 6,
+    "slug": "hungary",
+    "country": "Hungary",
+    "gridSize": 58,
+    "bots": 9
+  },
+  {
+    "id": 7,
+    "slug": "romania",
+    "country": "Romania",
+    "gridSize": 66,
+    "bots": 11
+  },
+  {
+    "id": 8,
+    "slug": "czechia",
+    "country": "Czechia",
+    "gridSize": 74,
+    "bots": 12
+  },
+  {
+    "id": 9,
+    "slug": "netherlands",
+    "country": "Netherlands",
+    "gridSize": 82,
+    "bots": 14
+  },
+  {
+    "id": 10,
+    "slug": "switzerland",
+    "country": "Switzerland",
+    "gridSize": 90,
+    "bots": 16
+  },
+  {
+    "id": 11,
+    "slug": "spain",
+    "country": "Spain",
+    "gridSize": 96,
+    "bots": 17
+  },
+  {
+    "id": 12,
+    "slug": "germany",
+    "country": "Germany",
+    "gridSize": 104,
+    "bots": 19
+  },
+  {
+    "id": 13,
+    "slug": "france",
+    "country": "France",
+    "gridSize": 112,
+    "bots": 20
+  },
+  {
+    "id": 14,
+    "slug": "ukraine",
+    "country": "Ukraine",
+    "gridSize": 120,
+    "bots": 22
+  }
+]
