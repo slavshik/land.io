@@ -30,6 +30,7 @@ import {
     attemptGain,
     currentLevel,
     levelById,
+    levelFieldOutline,
     levelResult,
     nextLevel,
     noteSteer,
@@ -241,7 +242,10 @@ async function start() {
         const level = gameParams.winShare === undefined ? def : { ...def, winShare: gameParams.winShare };
         startAttempt(level);
         try {
-            const outline = await loadFieldOutline(level.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD);
+            // The country's own outline; the old disc or square if it will not load.
+            const outline =
+                (await levelFieldOutline(level.id)) ??
+                (await loadFieldOutline(level.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD));
             const next = await loadLevel(
                 worker,
                 {

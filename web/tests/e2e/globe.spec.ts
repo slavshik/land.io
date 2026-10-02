@@ -1,5 +1,11 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { LEVELS } from "../../src/features/levels/level-table";
+
+/** The baked country fields the game loads. */
+const FIELDS = JSON.parse(readFileSync(new URL("../../public/levels/fields.json", import.meta.url), "utf8")) as {
+    levels: { id: number; outline: number[] }[];
+};
 
 /**
  * The level select: Play on the start screen opens a globe on the furthest
@@ -8,14 +14,18 @@ import { LEVELS } from "../../src/features/levels/level-table";
  */
 test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
-        const w = window as unknown as { __ready: number[] };
+        const w = window as unknown as { __ready: number[]; __fieldPoints: number[] };
         w.__ready = [];
+        w.__fieldPoints = [];
         const Original = window.Worker;
         window.Worker = class extends Original {
             constructor(...args: ConstructorParameters<typeof Worker>) {
                 super(...args);
                 this.addEventListener("message", (e: MessageEvent) => {
-                    if (e.data.type === "ready") w.__ready.push(e.data.gridSize);
+                    if (e.data.type === "ready") {
+                        w.__ready.push(e.data.gridSize);
+                        w.__fieldPoints.push(e.data.field.length / 2);
+                    }
                 });
             }
         };
@@ -34,8 +44,13 @@ test("play opens the globe on level 1 and its play starts it", async ({ page }) 
     await page.getByTestId("globe-play").click();
     await expect(page.getByTestId("globe")).toHaveCount(0, { timeout: 5000 });
     await expect(page.getByTestId("level-hud")).toContainText("LEVEL 1", { timeout: 15_000 });
-    const grids = await page.evaluate(() => (window as unknown as { __ready: number[] }).__ready);
+    const { grids, points } = await page.evaluate(() => {
+        const w = window as unknown as { __ready: number[]; __fieldPoints: number[] };
+        return { grids: w.__ready, points: w.__fieldPoints };
+    });
     expect(grids.at(-1)).toBe(LEVELS[0].gridSize);
+    // The field is the country's outline, not a disc.
+    expect(points.at(-1)).toBe(FIELDS.levels[0].outline.length / 2);
 });
 
 test("arrows and pins pick levels, and a locked one cannot be played", async ({ page }) => {

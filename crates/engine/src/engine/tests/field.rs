@@ -69,17 +69,21 @@ fn a_circular_field_holds_every_player_and_zone_inside_it() {
     }
 }
 
+/// Concave outlines are fields too (countries); crossing, oversized,
+/// ragged and non-finite ones are refused and change nothing.
 #[test]
-fn set_field_refuses_a_concave_or_oversized_outline_and_changes_nothing() {
+fn set_field_refuses_a_crossing_or_oversized_outline_and_changes_nothing() {
     let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
     let before = engine.field.points.clone();
-    let notch = [-50.0, -50.0, 50.0, -50.0, 50.0, 50.0, 0.0, 0.0, -50.0, 50.0];
-    assert!(!engine.set_field(&notch));
+    let bow_tie = [-50.0, -50.0, 50.0, 50.0, 50.0, -50.0, -50.0, 50.0];
+    assert!(!engine.set_field(&bow_tie));
     let huge = [-500.0, -500.0, 500.0, -500.0, 0.0, 500.0];
     assert!(!engine.set_field(&huge));
     assert!(!engine.set_field(&[-10.0, -10.0, 10.0, -10.0, 0.0, 10.0, 5.0]));
     assert!(!engine.set_field(&[-10.0, -10.0, f32::NAN, -10.0, 0.0, 10.0]));
     assert_eq!(engine.field.points, before);
+    let notch = [-50.0, -50.0, 50.0, -50.0, 50.0, 50.0, 0.0, 0.0, -50.0, 50.0];
+    assert!(engine.set_field(&notch), "a concave outline is a field");
 }
 
 #[test]

@@ -38,7 +38,7 @@ test("a level SVG supplies the scaled field outline without changing the grid", 
 for (const [label, outline] of [
     ["open path", '<path d="M 10 20 L 210 20 L 110 120" />'],
     ["multiple outlines", '<circle cx="60" cy="70" r="30"/><circle cx="160" cy="70" r="30"/>'],
-    ["concave outline", '<path d="M 10 20 L 210 20 L 210 120 L 110 70 L 10 120 Z" />']
+    ["self-crossing outline", '<path d="M 10 20 L 210 120 L 210 20 L 10 120 Z" />']
 ]) {
     test(`rejects an unsupported SVG ${label} without starting a different arena`, async ({ page }) => {
         await page.route("**/levels/circle.svg", route => route.fulfill({
@@ -49,3 +49,14 @@ for (const [label, outline] of [
         await expect(page.getByTestId("minimap")).toHaveCount(0);
     });
 }
+
+/** Countries are concave, so a concave outline is a field like any other. */
+test("a concave SVG outline is accepted", async ({ page }) => {
+    await page.route("**/levels/circle.svg", route => route.fulfill({
+        contentType: "image/svg+xml",
+        body: svg('<path d="M 10 20 L 210 20 L 210 120 L 110 70 L 10 120 Z" />')
+    }));
+    await page.goto("/?play&bots=0");
+    await expect(page.getByTestId("minimap")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("alert")).toHaveCount(0);
+});

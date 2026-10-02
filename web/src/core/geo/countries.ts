@@ -10,7 +10,8 @@ export interface GlobeCountry {
     polygons: number[][][];
 }
 
-interface Baked {
+/** The baked file's shape. */
+export interface BakedCountries {
     countries: { id: string; name: string; polygons: number[][][] }[];
 }
 
@@ -30,17 +31,20 @@ function decodeRing(ring: number[]): number[] {
     return out;
 }
 
+/** The baked file, decoded to degrees. */
+export function decodeCountries(baked: BakedCountries): GlobeCountry[] {
+    return baked.countries.map(c => ({ id: c.id, name: c.name, polygons: c.polygons.map(p => p.map(decodeRing)) }));
+}
+
 let loading: Promise<GlobeCountry[]> | null = null;
 
 export function loadCountries(): Promise<GlobeCountry[]> {
     loading ??= fetch(URL)
         .then(res => {
             if (!res.ok) throw new Error(`globe data: ${res.status}`);
-            return res.json() as Promise<Baked>;
+            return res.json() as Promise<BakedCountries>;
         })
-        .then(baked =>
-            baked.countries.map(c => ({ id: c.id, name: c.name, polygons: c.polygons.map(p => p.map(decodeRing)) }))
-        )
+        .then(decodeCountries)
         .catch(error => {
             loading = null;
             throw error;

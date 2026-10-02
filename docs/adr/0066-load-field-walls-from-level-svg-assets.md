@@ -10,6 +10,8 @@ Amended by [68. Render the field as translucent blue tiles](0068-render-the-fiel
 
 Amends [47. The field is a convex polygon and its edge is a wall you slide along](0047-the-field-is-a-convex-polygon-and-its-edge-is-a-wall-you-slide-along.md)
 
+Amended by [91. Rounded country-shaped fields](0091-rounded-country-shaped-fields.md)
+
 ## Context
 
 The first arena is circular, but future levels need their own field shapes,

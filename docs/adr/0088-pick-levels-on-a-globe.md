@@ -8,6 +8,8 @@ Accepted
 
 Amends [84. Play campaign levels, built in place](0084-play-campaign-levels-built-in-place.md)
 
+Amended by [91. Rounded country-shaped fields](0091-rounded-country-shaped-fields.md)
+
 ## Context
 
 Phase 7 of [LEVELS-PLAN](../LEVELS-PLAN.md), moved ahead of phases 2–6 at
