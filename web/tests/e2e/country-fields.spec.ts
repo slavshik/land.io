@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { LEVELS } from "../../src/features/levels/level-table";
 import { countryField } from "../helpers/country-field";
+import { toGameOutline } from "../../src/core/engine/level-field";
 
 type Ready = { gridSize: number; field: number[] };
 type Probe = { __fields: Ready[] };
@@ -32,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 for (const level of LEVELS) {
     test(`level ${level.id} loads ${level.country.name}'s SVG`, async ({ page }) => {
         const loaded = await ready(page, level.id);
-        const outline = countryField(level.svg, level.country.name);
+        const outline = toGameOutline(countryField(level.svg, level.country.name));
         expect(loaded.gridSize).toBe(level.gridSize);
         expect(loaded.field.length).toBe(outline.length);
         // Cell size is two, so normalized coordinates scale by gridSize.
@@ -50,8 +51,10 @@ test("moving an SVG vertex changes the field accepted by the worker", async ({ p
         body: svg.replace(/M (-?[\d.]+)/, `M ${x.toFixed(4)}`)
     }));
     const loaded = await ready(page, level.id);
-    expect(loaded.field[0]).toBeCloseTo(x * level.gridSize, 4);
-    expect(loaded.field[0]).not.toBeCloseTo(outline[0] * level.gridSize, 4);
+    // The SVG's first point is the game's last, mirrored (`toGameOutline`).
+    const last = loaded.field.length - 2;
+    expect(loaded.field[last]).toBeCloseTo(-x * level.gridSize, 4);
+    expect(loaded.field[last]).not.toBeCloseTo(-outline[0] * level.gridSize, 4);
 });
 
 for (const level of LEVELS.slice(0, 2)) {

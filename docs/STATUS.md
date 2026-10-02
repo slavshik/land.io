@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Country fields mirrored
+
+- [x] Country fields showed mirrored in the game; every outline reaches the worker with x negated, and a trace of SVG → worker → engine → scene/minimap/overlays/fill screen found no other doubled scale or flip ([ADR 99](adr/0099-mirror-field-outlines-for-the-game.md)); passed `make check` and a globe/game comparison of Poland.
+
 ## 2026-10-03 — Globe start screen and dive into the field
 
 - [x] Start screen over the turning globe (no background game), zoom in on Play, dive framed as the level's top-down opening view, then descent to the player ([ADR 98](adr/0098-start-on-the-globe-and-dive-into-the-field.md)); passed `make check` (84 Chromium) and phone/desktop frame captures.
