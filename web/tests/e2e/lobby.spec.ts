@@ -29,6 +29,9 @@ test("play starts a level and death leads back to the lobby", async ({ page }) =
     // Typing a name must not steer or trigger shortcuts.
     await page.getByTestId("lobby-name").fill("wasd");
     await page.getByTestId("lobby-name").press("Enter");
+    // Play opens the globe on level 1; its Play starts it.
+    await page.getByTestId("globe-play").click();
+    await expect(page.getByTestId("globe")).toHaveCount(0, { timeout: 5000 });
     await expect(lobby).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as any).__alive)).toBe(true);
     await expect(page.getByTestId("joystick")).toHaveCount(1);
@@ -71,13 +74,18 @@ test("play again from the game over card rejoins at once", async ({ page }) => {
     test.setTimeout(60_000);
     await page.goto("/?bots=0&gridSize=30");
     await page.getByTestId("lobby-play").click();
+    await page.getByTestId("globe-play").click();
+    // Steer once the globe has dived in and the level is up.
+    await expect(page.getByTestId("globe")).toHaveCount(0, { timeout: 5000 });
+    await expect(page.getByTestId("level-hud")).toBeVisible({ timeout: 15_000 });
 
     const spin = ["KeyW", "KeyD", "KeyS", "KeyA"];
     let held = "KeyW";
     await page.keyboard.down(held);
     await page.waitForTimeout(900);
     const over = page.getByTestId("level-result");
-    for (let i = 0; i < 200 && (await over.count()) === 0; i++) {
+    const giveUp = Date.now() + 40_000;
+    for (let i = 0; Date.now() < giveUp && (await over.count()) === 0; i++) {
         await page.keyboard.up(held);
         held = spin[i % 4];
         await page.keyboard.down(held);

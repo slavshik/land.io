@@ -50,8 +50,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
- * A won level holds still behind its card, keeps the win, and Next builds
- * the next level's game in place: its grid, its bots, no new shaders.
+ * A won level holds still behind its card, keeps the win, and Next goes by
+ * the globe to the next level's game, built in place: its grid, its bots,
+ * no new shaders.
  * Autoplay makes the capture; a 3% target (beyond the starting circle)
  * makes one capture enough.
  */
@@ -75,9 +76,15 @@ test("winning a level opens the next one", async ({ page }) => {
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("paperio.progress") ?? "null"));
     expect(stored).toMatchObject({ v: 2, unlocked: 2, fill: { 1: 1 } });
 
-    const programs = (await probe(page)).programs;
+    // Next opens the globe on level 2. The globe's own canvas compiles its
+    // own shaders; the game's must compile none for the switch.
     await page.getByTestId("level-next").click();
     await expect(won).toHaveCount(0);
+    await expect(page.locator('[data-testid="globe"] [data-ready="true"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("globe-level")).toContainText("LEVEL 2");
+    await page.waitForTimeout(300);
+    const programs = (await probe(page)).programs;
+    await page.getByTestId("globe-play").click();
     await expect(page.getByTestId("level-hud")).toContainText("LEVEL 2", { timeout: 15_000 });
 
     const two = LEVELS[1];
@@ -126,8 +133,8 @@ test("dying ends the run and play again retries the level", async ({ page }) => 
     await expect.poll(async () => (await probe(page)).alive).toBe(true);
 });
 
-/** Menu from the win card returns to the lobby; Play goes on to the next
- *  level, the furthest one open. (Autoplay's player is never parked.) */
+/** Menu from the win card returns to the lobby; Play opens the globe on the
+ *  next level, the furthest one open. (Autoplay's player is never parked.) */
 test("menu after a win returns to the lobby and play continues", async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto("/?level=1&winShare=0.03&autoplay");
@@ -137,6 +144,8 @@ test("menu after a win returns to the lobby and play continues", async ({ page }
     await expect(page.getByTestId("level-hud")).toHaveCount(0);
 
     await page.getByTestId("lobby-play").click();
+    await expect(page.getByTestId("globe-level")).toContainText("LEVEL 2");
+    await page.getByTestId("globe-play").click();
     await expect(page.getByTestId("level-hud")).toContainText("LEVEL 2", { timeout: 15_000 });
     await expect.poll(async () => (await probe(page)).ready.at(-1)?.gridSize).toBe(LEVELS[1].gridSize);
 });

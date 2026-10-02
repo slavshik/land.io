@@ -14,6 +14,8 @@ Amended by [86. Celebrate a win on the field before its card](0086-celebrate-a-w
 
 Amended by [87. Countries fill run by run](0087-countries-fill-run-by-run.md)
 
+Amended by [88. Pick levels on a globe](0088-pick-levels-on-a-globe.md)
+
 ## Context
 
 Phase 1 of [LEVELS-PLAN](../LEVELS-PLAN.md): levels that grow from small to

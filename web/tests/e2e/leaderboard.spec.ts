@@ -19,6 +19,7 @@ test("the leaderboard shows the top five and the human's row", async ({ page }) 
 
     await page.getByTestId("lobby-name").fill("Tester");
     await page.getByTestId("lobby-play").click();
+    await page.getByTestId("globe-play").click();
 
     const you = page.getByTestId("leaderboard-you");
     await expect(you).toHaveCount(1, { timeout: 5000 });

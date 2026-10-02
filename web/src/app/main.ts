@@ -41,6 +41,7 @@ import {
     winCelebrationSystem,
     type LevelDef
 } from "../features/levels";
+import { globeFocus, setGlobePlayHandler } from "../features/globe";
 import { endLife, lobbyFocus, lobbyPhase, setJoinHandler, setMenuHandler, startLife } from "../features/lobby";
 import { clearMinimapZone, minimapVisible, setMinimapWorld, updateMinimap } from "../features/minimap";
 import { cubeRenderSystem, disposeCube, updateNameTags } from "../features/players";
@@ -263,11 +264,21 @@ async function start() {
     }
 
     if (useLobby) {
-        // Play again after a death retries the level; anything else plays
-        // the furthest one open, which after a win is the next.
+        // Play again after a death starts another run of the level. Play on
+        // the start screen, and Next after a conquest, open the globe on the
+        // furthest level open, which after a conquest is the next.
         setJoinHandler(from => {
             const retry = from === "over" ? currentLevel.peek() : null;
-            void startLevel(retry ?? nextLevel());
+            if (retry) {
+                void startLevel(retry);
+                return;
+            }
+            globeFocus.value = nextLevel().id;
+            lobbyPhase.value = "globe";
+        });
+        setGlobePlayHandler(level => {
+            lobbyPhase.value = "joining";
+            void startLevel(level);
         });
         // The menu's game is the one just played, with the human parked and
         // the camera back in from the win.
@@ -309,8 +320,10 @@ async function start() {
         // strict one-at-a-time gate the worker's reply routinely landed just
         // after the next rAF had already checked, skipping that frame and
         // handing the following tick a doubled dt.
-        // A won level holds still behind its card; a loading one has no game.
-        if (levelLoading || lobbyPhase.value === "won") {
+        // A won level holds still behind its card, the globe covers the game,
+        // and a loading level has no game yet.
+        const phaseNow = lobbyPhase.value;
+        if (levelLoading || phaseNow === "won" || phaseNow === "globe") {
             pendingDt = 0;
         } else if (frame.ticksInFlight < 2) {
             frame.ticksInFlight++;
@@ -361,6 +374,9 @@ async function start() {
                 respawnTimer = -1;
             }
         }
+
+        // The globe draws on its own canvas over the game; skip drawing this one.
+        if (lobbyPhase.value === "globe") return;
 
         // Render latest frame
         if (!frame.ready || !frame.headers) {

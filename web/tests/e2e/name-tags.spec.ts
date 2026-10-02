@@ -21,6 +21,7 @@ test("names come from the pool and ride above the players", async ({ page }) => 
     }
 
     await page.getByTestId("lobby-play").click();
+    await page.getByTestId("globe-play").click();
     // Following the human's circular-field spawn can put a bot behind the
     // camera. Its pooled tag remains, but only projected tags are visible.
     await expect(page.getByTestId("name-tag")).toHaveCount(5, { timeout: 5000 });
