@@ -7,7 +7,7 @@ Branch `feat/levels`. Each phase: focused commits, `make check` green, own ADR, 
 - [x] 1. Level lifecycle, win/fail (circle/square stand-ins) (ADR 84)
 - [x] 1b. Countries fill run by run, fill screen (ADR 87)
 - [x] 7. Globe level select — moved up at the player's request (ADR 88)
-- [ ] 1c. 3D fill screen: the country as a slab filling across, cube and flag (player's reference) — next
+- [x] 1c. 3D fill screen: the country as a slab filling across, cube and flag (ADR 89)
 - [ ] 2. Pause + ad layer
 - [ ] 3. Revive
 - [ ] 4. Bot skill
