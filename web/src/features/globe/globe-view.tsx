@@ -30,7 +30,7 @@ function percent(fill: number): string {
  * coloured by state and pinned with their level numbers. Tap a country or a
  * pin, or step with the arrows; Play dives into it and starts the level.
  */
-export function GlobeView() {
+export function GlobeView({ idle }: { idle: boolean }) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const pins = useRef<(HTMLButtonElement | null)[]>([]);
     const scene = useRef<GlobeScene | null>(null);
@@ -65,8 +65,10 @@ export function GlobeView() {
                     });
                 };
                 scene.current = s;
+                // The whole globe, its focus country to the front; the
+                // effects below zoom in once it is picking time.
                 const focus = indexOf.current[globeFocus.peek() - 1];
-                if (focus >= 0) s.focus(focus, true);
+                if (focus >= 0) s.face(focus);
                 setReady(true);
             })
             .catch(error => {
@@ -94,9 +96,13 @@ export function GlobeView() {
             colors.set(at, l.id === selected ? SELECTED : state === "locked" ? LOCKED : state === "conquered" ? CONQUERED : OPEN);
         });
         s.paint(i => colors.get(i) ?? LAND);
+        s.setIdle(idle);
         const at = indexOf.current[selected - 1];
-        if (at >= 0) s.focus(at);
-    }, [selected, ready, unlocked]);
+        if (at >= 0 && !idle) s.focus(at);
+    }, [selected, ready, unlocked, idle]);
+
+    // Each visit starts on the level the globe was told to open on.
+    useEffect(() => setSelected(globeFocus.peek()), [idle]);
 
     const state = stateOf(level);
     const step = (by: number) => setSelected(id => Math.min(LEVELS.length, Math.max(1, id + by)));
@@ -109,7 +115,7 @@ export function GlobeView() {
     };
 
     return (
-        <div className={styles.view} data-ready={ready ? "true" : "false"}>
+        <div className={`${styles.view} ${idle ? styles.idle : ""}`} data-ready={ready ? "true" : "false"}>
             <canvas ref={canvas} className={styles.canvas} />
             {LEVELS.map((l, i) => (
                 <button

@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * The game opens on a start screen over a match the bots are already
- * playing. Play starts the first level; dying shows its fill screen, whose
- * Menu returns to the start screen.
+ * The game opens on a start screen over the turning globe, with no game
+ * running behind it. Play starts the first level; dying shows its fill
+ * screen, whose Menu returns to the start screen.
  */
 test("play starts a level and death leads back to the lobby", async ({ page }) => {
     test.setTimeout(90_000);
@@ -14,7 +14,10 @@ test("play starts a level and death leads back to the lobby", async ({ page }) =
             constructor(...args: ConstructorParameters<typeof Worker>) {
                 super(...args);
                 this.addEventListener("message", (e: MessageEvent) => {
-                    if (e.data?.type === "frame") (window as any).__alive = e.data.alive;
+                    if (e.data?.type === "frame") {
+                        (window as any).__alive = e.data.alive;
+                        (window as any).__frames = ((window as any).__frames ?? 0) + 1;
+                    }
                 });
             }
         };
@@ -24,7 +27,10 @@ test("play starts a level and death leads back to the lobby", async ({ page }) =
     const lobby = page.getByTestId("lobby");
     await expect(lobby).toBeVisible();
     await expect(page.getByTestId("joystick")).toHaveCount(0);
-    await expect.poll(() => page.evaluate(() => (window as any).__alive)).toBe(false);
+    // The globe behind it, and no game ticking.
+    await expect(page.locator('[data-testid="globe"] [data-ready="true"]')).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as any).__frames ?? 0), "frames on the start screen").toBe(0);
 
     // Typing a name must not steer or trigger shortcuts.
     await page.getByTestId("lobby-name").fill("wasd");

@@ -44,7 +44,7 @@ import {
     winCelebrationSystem,
     type LevelDef
 } from "../features/levels";
-import { globeFocus, setGlobePlayHandler } from "../features/globe";
+import { globeDived, globeFocus, setGlobePlayHandler } from "../features/globe";
 import { offerRevive } from "../features/revive";
 import { endLife, lobbyFocus, lobbyPhase, setJoinHandler, setMenuHandler, startLife, togglePause } from "../features/lobby";
 import { clearMinimapZone, minimapVisible, setMinimapWorld, updateMinimap } from "../features/minimap";
@@ -71,7 +71,7 @@ import { mountUI, showStartupError } from "./ui";
 const RESPAWN_DELAY = 1.0;
 /** Seconds between the human's death and the game over card: long enough to see it. */
 const GAME_OVER_DELAY = 1.0;
-/** How fast the lobby camera eases toward the player it follows, per second. */
+/** How fast the game over camera eases toward the bot it follows, per second. */
 const LOBBY_CAMERA_EASE = 3;
 
 // Prevent pull-to-refresh / pull-to-close in Telegram WebView
@@ -104,9 +104,6 @@ async function start() {
     let { gridSize, cellSize } = ready;
     const { field } = ready;
 
-    // The start screen shows over a game already under way: the human is
-    // parked until Play, which starts a campaign level. Autoplay and `?play`
-    // skip it for endless play; `?level` goes straight into a level.
     // --- Ads: every ad pauses the game; interstitials are capped (ADR 96) ---
     // An automated browser (the test suite) never asks a real network for ads.
     const adProvider = gameParams.ads ?? (navigator.webdriver && __ADS__ === "adsense" ? "none" : __ADS__);
@@ -126,9 +123,14 @@ async function start() {
         document.hidden ? pause("hidden") : resume("hidden")
     );
 
+    // The start screen shows the globe, turning, with no game behind it: the
+    // start-up game is parked and not ticked until Play, which opens the
+    // globe on the furthest level open. Autoplay and `?play` skip it for
+    // endless play; `?level` goes straight into a level.
     const useLobby = gameParams.level !== undefined || (!gameParams.autoplay && !gameParams.play);
     if (useLobby) {
         worker.postMessage({ type: "leave" });
+        globeFocus.value = nextLevel().id;
     } else {
         lobbyPhase.value = "playing";
     }
@@ -223,6 +225,28 @@ async function start() {
     /** Reused so the camera update does not allocate a Vector3 every frame. */
     const camVec = new THREE.Vector3();
 
+    /** The field's box: what a level's opening view frames. Game x, y map
+     *  to scene x, z. */
+    const fieldCentre = new THREE.Vector3();
+    let fieldExtent = 0;
+    function frameField(outline: ArrayLike<number>) {
+        let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (let i = 0; i + 1 < outline.length; i += 2) {
+            minX = Math.min(minX, outline[i]);
+            maxX = Math.max(maxX, outline[i]);
+            minY = Math.min(minY, outline[i + 1]);
+            maxY = Math.max(maxY, outline[i + 1]);
+        }
+        if (minX > maxX) {
+            // No outline: the square grid.
+            const half = gridSize * cellSize * 0.5;
+            [minX, maxX, minY, maxY] = [-half, half, -half, half];
+        }
+        fieldCentre.set((minX + maxX) / 2, 0, (minY + maxY) / 2);
+        fieldExtent = Math.max(maxX - minX, maxY - minY);
+    }
+    frameField(field);
+
     // --- Levels ---
     /** A level is being built: no ticks, and the old game's frames mean nothing. */
     let levelLoading = false;
@@ -236,6 +260,7 @@ async function start() {
     function enterWorld(next: ReadyInfo) {
         gridSize = next.gridSize;
         cellSize = next.cellSize;
+        frameField(next.field);
         renderer.setField(gridSize, cellSize, next.field);
         setMinimapWorld(gridSize * cellSize * 0.5, next.field);
         for (const id of world.playerIds()) {
@@ -288,6 +313,7 @@ async function start() {
             enterWorld(next);
         } catch (error) {
             console.error("Level failed to load", error);
+            globeDived.value = false;
             lobbyPhase.value = "lobby";
         } finally {
             levelLoading = false;
@@ -357,6 +383,7 @@ async function start() {
             if (from === "paused" && level) recordRun(level, attemptGain(), false);
             worker.postMessage({ type: "leave" });
             resetWinCelebration();
+            globeFocus.value = nextLevel().id;
         });
         if (gameParams.level !== undefined) {
             lobbyPhase.value = "joining";
@@ -395,7 +422,13 @@ async function start() {
         // A won level holds still behind its card, the globe covers the game,
         // and a loading level has no game yet.
         const phaseNow = lobbyPhase.value;
-        if (levelLoading || phaseNow === "won" || phaseNow === "globe" || phaseNow === "paused") {
+        if (
+            levelLoading ||
+            phaseNow === "lobby" ||
+            phaseNow === "won" ||
+            phaseNow === "globe" ||
+            phaseNow === "paused"
+        ) {
             pendingDt = 0;
         } else if (frame.ticksInFlight < 2) {
             frame.ticksInFlight++;
@@ -408,6 +441,9 @@ async function start() {
             const phase = lobbyPhase.value;
             const level = currentLevel.peek();
             if (phase === "joining" && !levelLoading && frame.alive) {
+                // From the globe's dive: open on the whole field, framed as
+                // the dive left the country, and come down to the player.
+                if (globeDived.peek()) followCam.startIntro(fieldCentre, fieldExtent);
                 lobbyPhase.value = "playing";
                 startLife();
             } else if (
@@ -455,7 +491,7 @@ async function start() {
         }
 
         // The globe draws on its own canvas over the game; skip drawing this one.
-        if (lobbyPhase.value === "globe") return;
+        if (lobbyPhase.value === "globe" || lobbyPhase.value === "lobby") return;
 
         // Render latest frame
         if (!frame.ready || !frame.headers) {
@@ -542,8 +578,8 @@ async function start() {
             camVec.set(camTarget.x, 0, camTarget.y);
             followCam.update(camVec);
             camReady = true;
-        } else if (useLobby && (lobbyPhase.value === "lobby" || lobbyPhase.value === "over")) {
-            // Watch the game: follow a bot, easing across when it changes.
+        } else if (useLobby && lobbyPhase.value === "over") {
+            // Behind the game over card: follow a bot, easing across when it changes.
             const [pick, x, y] = lobbyFocus(frame.headers, frame.pCount, lobbyFollowId);
             if (pick >= 0) {
                 lobbyFollowId = pick;

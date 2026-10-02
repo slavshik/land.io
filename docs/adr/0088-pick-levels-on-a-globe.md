@@ -6,6 +6,8 @@ Date: 2026-10-02
 
 Accepted
 
+Amended by [98. Start on the globe, and dive into the field](0098-start-on-the-globe-and-dive-into-the-field.md)
+
 Amends [84. Play campaign levels, built in place](0084-play-campaign-levels-built-in-place.md)
 
 Amended by [91. Rounded country-shaped fields](0091-rounded-country-shaped-fields.md)
