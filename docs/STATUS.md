@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Globe stars and dive turn
+
+- [x] Added the star sphere round the globe, let phones zoom out to the whole globe, and made Play turn the chosen country to the front before diving; the globe ignores input while diving, so the dive always starts the level ([ADR 94](adr/0094-stars-round-the-globe-and-turn-before-diving.md)); passed `make check`, globe-flow specs 70/70 and desktop/phone screenshots.
+
 ## 2026-10-02 — Steer along closing walls
 
 - [x] Wall contact turns the player along closing walls and round corners, holding that way until the input moves, and never follows a wall that falls away ([ADR 93](adr/0093-steer-along-closing-walls-only.md)); passed `make check` (347 Rust tests, 12 unit tests, 58 Chromium regressions), unchanged render checksums and held-key runs on level 1.

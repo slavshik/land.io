@@ -10,6 +10,8 @@ Amends [84. Play campaign levels, built in place](0084-play-campaign-levels-buil
 
 Amended by [91. Rounded country-shaped fields](0091-rounded-country-shaped-fields.md)
 
+Amended by [94. Stars round the globe, and turn before diving](0094-stars-round-the-globe-and-turn-before-diving.md)
+
 ## Context
 
 Phase 7 of [LEVELS-PLAN](../LEVELS-PLAN.md), moved ahead of phases 2–6 at
