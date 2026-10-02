@@ -1,27 +1,169 @@
 use super::*;
 
-/// The campaign's baked fields (`web/public/levels/fields.json`), each judged
-/// by the engine itself: accepted, room for everyone to start, and a minute of
-/// bots on it with nobody leaving it or pressed into a wall.
-#[derive(serde::Deserialize)]
-struct Fields {
-    levels: Vec<LevelField>,
-}
-
+/// The campaign's editable SVG fields, judged by the engine itself.
 #[derive(serde::Deserialize)]
 struct LevelField {
     id: u32,
+    slug: String,
     country: String,
     #[serde(rename = "gridSize")]
     grid_size: u32,
     bots: u32,
+    #[serde(skip)]
     outline: Vec<f32>,
 }
 
-fn fields() -> Fields {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/public/levels/fields.json");
-    let text = std::fs::read_to_string(path).expect("web/public/levels/fields.json (bun run level:fields)");
-    serde_json::from_str(&text).expect("fields.json parses")
+const SVG_HELP: &str = "flatten curves, absolute M/L/Z only";
+
+/// Read a quoted attribute, allowing either quote style and editor whitespace.
+fn attribute<'a>(tag: &'a str, wanted: &str) -> Option<&'a str> {
+    let mut rest = tag;
+    while let Some(eq) = rest.find('=') {
+        let name = rest[..eq].trim();
+        rest = rest[eq + 1..].trim_start();
+        let quote = rest.chars().next()?;
+        if quote != '\'' && quote != '"' {
+            return None;
+        }
+        rest = &rest[1..];
+        let end = rest.find(quote)?;
+        let value = &rest[..end];
+        if name == wanted {
+            return Some(value);
+        }
+        rest = rest[end + 1..].trim_start();
+    }
+    None
+}
+
+/// This fixture reader deliberately does not sample curves or apply transforms.
+fn svg_outline(svg: &str) -> Result<Vec<f32>, &'static str> {
+    let fail = || SVG_HELP;
+    let root = svg
+        .split_once("<svg")
+        .ok_or_else(fail)?
+        .1
+        .split('>')
+        .next()
+        .ok_or_else(fail)?;
+    if attribute(root, "viewBox") != Some("-1 -1 2 2") || svg.contains("transform=") {
+        return Err(SVG_HELP);
+    }
+    let mut paths = svg.split("<path");
+    paths.next();
+    let tag = paths
+        .next()
+        .ok_or_else(fail)?
+        .split('>')
+        .next()
+        .ok_or_else(fail)?;
+    if paths.next().is_some() {
+        return Err(SVG_HELP);
+    }
+    let d = attribute(tag, "d").ok_or_else(fail)?;
+    // Tokenize SVG numbers, separators and commands, including adjacent signs.
+    let mut tokens = Vec::new();
+    let mut rest = d;
+    while !rest.is_empty() {
+        rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == ',');
+        if rest.is_empty() {
+            break;
+        }
+        let end = if rest.starts_with(['M', 'L', 'Z']) {
+            1
+        } else {
+            let mut end = 0;
+            let mut prev = ' ';
+            for (i, c) in rest.char_indices() {
+                if c.is_ascii_digit()
+                    || c == '.'
+                    || c == 'e'
+                    || c == 'E'
+                    || ((c == '-' || c == '+') && (i == 0 || prev == 'e' || prev == 'E'))
+                {
+                    end = i + 1;
+                    prev = c;
+                } else {
+                    break;
+                }
+            }
+            end
+        };
+        if end == 0 {
+            return Err(SVG_HELP);
+        }
+        tokens.push(&rest[..end]);
+        rest = &rest[end..];
+    }
+    if tokens.first() != Some(&"M") || tokens.last() != Some(&"Z") {
+        return Err(SVG_HELP);
+    }
+    let mut points = Vec::new();
+    let mut i = 0;
+    while i < tokens.len() - 1 {
+        if tokens[i] == "M" || tokens[i] == "L" {
+            if i > 0 && tokens[i] == "M" {
+                return Err(SVG_HELP);
+            }
+            i += 1;
+        }
+        let x = tokens
+            .get(i)
+            .ok_or_else(fail)?
+            .parse::<f32>()
+            .map_err(|_| SVG_HELP)?;
+        let y = tokens
+            .get(i + 1)
+            .ok_or_else(fail)?
+            .parse::<f32>()
+            .map_err(|_| SVG_HELP)?;
+        if !x.is_finite() || !y.is_finite() || x.abs() > 1.0 || y.abs() > 1.0 {
+            return Err(SVG_HELP);
+        }
+        points.extend([x, -y]);
+        i += 2;
+    }
+    if i != tokens.len() - 1 || points.len() < 6 || points.len() > 1024 {
+        return Err(SVG_HELP);
+    }
+    Ok(points)
+}
+
+fn fields() -> Vec<LevelField> {
+    let directory = std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../web/public/levels/countries"
+    ));
+    let text = std::fs::read_to_string(directory.join("index.json"))
+        .expect("country index.json (bun run level:fields)");
+    let mut levels: Vec<LevelField> =
+        serde_json::from_str(&text).expect("country index.json parses");
+    for level in &mut levels {
+        let path = directory.join(format!("{}.svg", level.slug));
+        let svg = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        level.outline =
+            svg_outline(&svg).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    }
+    levels
+}
+
+#[test]
+fn country_svg_reader_requires_absolute_straight_segments() {
+    let svg = |d: &str| format!("<svg viewBox=\"-1 -1 2 2\"><path id=\"Test\" d=\"{d}\"/></svg>");
+    assert_eq!(
+        svg_outline(&svg("M0,0L1 0L0 -1Z")),
+        Ok(vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0])
+    );
+    for d in [
+        "m0 0 l1 0 l0 1 z",
+        "M0 0 Q1 0 0 1 Z",
+        "M0 0 H1 V1 Z",
+        "M0 0 L1 0 L0 1",
+        "M0 0 M1 0 L0 1 Z",
+    ] {
+        assert_eq!(svg_outline(&svg(d)), Err(SVG_HELP), "{d}");
+    }
 }
 
 fn build(level: &LevelField) -> GameEngine {
@@ -38,7 +180,7 @@ fn build(level: &LevelField) -> GameEngine {
 
 #[test]
 fn every_level_field_has_room_for_everyone_to_start() {
-    for level in fields().levels {
+    for level in fields() {
         let engine = build(&level);
         for (i, &e) in engine.player_entities.iter().enumerate() {
             let t = engine.world.get::<&Transform>(e).unwrap();
@@ -57,7 +199,7 @@ fn every_level_field_has_room_for_everyone_to_start() {
 fn bots_play_every_level_field_without_escaping_or_sticking() {
     const DT: f32 = 1.0 / 30.0;
     const WINDOW: usize = 90;
-    for level in fields().levels {
+    for level in fields() {
         let mut engine = build(&level);
         let count = engine.player_entities.len();
         let mut anchor = vec![None::<(f32, f32)>; count];
@@ -143,7 +285,7 @@ fn slides_all_the_way_round(field: &Field) -> Result<(), String> {
 #[test]
 fn a_body_slides_along_every_level_wall() {
     let mut failures = Vec::new();
-    for level in fields().levels {
+    for level in fields() {
         let engine = build(&level);
         if let Err(why) = slides_all_the_way_round(&engine.field) {
             failures.push(format!("level {} ({}): {why}", level.id, level.country));
@@ -159,7 +301,7 @@ fn a_body_slides_along_every_level_wall() {
 fn held_input_never_loops_back_on_any_level_wall() {
     use std::f32::consts::FRAC_PI_4;
     let mut failures = Vec::new();
-    for level in fields().levels {
+    for level in fields() {
         for k in 0..8 {
             let target = k as f32 * FRAC_PI_4 + 0.3;
             let mut engine = GameEngine::new(level.grid_size, DEFAULT_CELL_SIZE);

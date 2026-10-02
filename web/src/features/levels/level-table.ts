@@ -2,8 +2,7 @@
  * The campaign, level by level. Each grows from the last: a bigger field,
  * more bots, smarter ones (from phase 4), more respawns for them, and a
  * higher target. Level 1 teaches the controls: a small field, one bot that
- * stays dead once killed, hints, and half the field to win. Fields are circle and square stand-ins
- * until countries land (docs/LEVELS-PLAN.md).
+ * stays dead once killed, hints, and half the field to win.
  */
 /** A level's country on the globe: world-atlas's ISO 3166-1 numeric id. */
 export interface LevelCountry {
@@ -16,6 +15,8 @@ export interface LevelDef {
     id: number;
     name: string;
     country: LevelCountry;
+    /** Playable country outline, with a circle/square fallback. */
+    svg: string;
     field: "circle" | "square";
     /** Cells per side of the square grid; the field's longer side fills it. */
     gridSize: number;
@@ -74,6 +75,7 @@ export const LEVELS: readonly LevelDef[] = Array.from({ length: COUNT }, (_, i) 
         id: i + 1,
         name: COUNTRIES[i].name,
         country: COUNTRIES[i],
+        svg: `./levels/countries/${COUNTRIES[i].name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.svg`,
         field: i % 2 === 0 ? "circle" : "square",
         // Even, so the grid stays centred on whole cells.
         gridSize: Math.round(ramp(GRID, t) / 2) * 2,

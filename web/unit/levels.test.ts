@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { LEVELS, levelById } from "../src/features/levels/level-table";
 import { levelFill, nextLevel, parseProgress, progress, recordRun, runTarget } from "../src/features/levels/progress";
 import { nextStep } from "../src/features/levels/tutorial";
-import { selfIntersects } from "../src/features/levels/level-fields";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { bakeFields, fieldIndex } from "../scripts/level-fields";
+import { countryField } from "../tests/helpers/country-field";
 
 describe("level table", () => {
     test("grows level by level and ends at the plan's targets", () => {
@@ -97,38 +102,67 @@ describe("tutorial", () => {
 });
 
 describe("level fields", () => {
-    test("the baked fields match the level table and a fresh bake", async () => {
-        const { bakeFields } = await import("../scripts/level-fields");
-        const countries = JSON.parse(await Bun.file(new URL("../public/globe/countries.json", import.meta.url)).text());
-        const baked = JSON.parse(await Bun.file(new URL("../public/levels/fields.json", import.meta.url)).text());
-        // Exact: the bake is plain arithmetic, the same on every platform.
-        expect(baked).toEqual(bakeFields(countries));
-        const levels = baked.levels as { id: number }[];
-        expect(levels.map(l => l.id)).toEqual(LEVELS.map(l => l.id));
+    test("the country index matches every level and SVG path", async () => {
+        const index = await Bun.file(new URL("../public/levels/countries/index.json", import.meta.url)).json();
+        expect(index).toEqual(LEVELS.map(level => ({
+            id: level.id,
+            slug: level.svg.split("/").at(-1)!.replace(/\.svg$/, ""),
+            country: level.country.name,
+            gridSize: level.gridSize,
+            bots: level.bots
+        })));
+        expect(new Set(index.map((entry: { slug: string }) => entry.slug)).size).toBe(LEVELS.length);
     });
 
-    test("every outline is simple, counter-clockwise and inside the grid", async () => {
-        const baked = JSON.parse(await Bun.file(new URL("../public/levels/fields.json", import.meta.url)).text());
-        for (const level of baked.levels as { outline: number[] }[]) {
+    test("every SVG is a simple counter-clockwise polygon inside its viewBox", () => {
+        for (const level of LEVELS) {
+            const outline = countryField(level.svg, level.country.name);
             const ring: [number, number][] = [];
-            for (let i = 0; i < level.outline.length; i += 2) ring.push([level.outline[i], level.outline[i + 1]]);
-            expect(selfIntersects(ring)).toBe(false);
-            let s = 0;
-            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) s += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
-            expect(s).toBeLessThan(0);
-            expect(level.outline.every(v => Math.abs(v) <= 1)).toBe(true);
+            for (let i = 0; i < outline.length; i += 2) ring.push([outline[i], outline[i + 1]]);
+            expect(ring.length).toBeGreaterThanOrEqual(3);
+            expect(ring.length).toBeLessThanOrEqual(512);
+            expect(outline.every(v => Number.isFinite(v) && Math.abs(v) <= 1)).toBe(true);
+            expect(new Set(ring.map(p => p.join(","))).size).toBe(ring.length);
+            let area = 0;
+            const cross = (a: number[], b: number[], c: number[]) =>
+                (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            const on = (a: number[], b: number[], p: number[]) =>
+                cross(a, b, p) === 0 && p.every((v, k) => v >= Math.min(a[k], b[k]) && v <= Math.max(a[k], b[k]));
+            for (let i = 0; i < ring.length; i++) {
+                const a = ring[i], b = ring[(i + 1) % ring.length];
+                area += a[0] * b[1] - b[0] * a[1];
+                for (let j = i + 2; j < ring.length; j++) {
+                    if (i === 0 && j === ring.length - 1) continue;
+                    const c = ring[j], d = ring[(j + 1) % ring.length];
+                    const crossing = cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0;
+                    expect(crossing || on(a, b, c) || on(a, b, d) || on(c, d, a) || on(c, d, b)).toBe(false);
+                }
+            }
+            expect(area).toBeGreaterThan(0);
         }
     });
 
-    test("the shapes run simple to ragged: the first is convex", async () => {
-        const baked = JSON.parse(await Bun.file(new URL("../public/levels/fields.json", import.meta.url)).text());
-        const first: number[] = baked.levels[0].outline;
-        const n = first.length / 2;
-        for (let i = 0; i < n; i++) {
-            const [a, b, c] = [i, (i + 1) % n, (i + 2) % n].map(k => [first[2 * k], first[2 * k + 1]]);
-            const turn = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-            expect(turn).toBeGreaterThan(0);
+    test("baking preserves hand edits, creates missing files, and force restores them", async () => {
+        const directory = mkdtempSync(join(tmpdir(), "country-fields-"));
+        const url = pathToFileURL(directory + "/");
+        try {
+            const countries = await Bun.file(new URL("../public/globe/countries.json", import.meta.url)).json();
+            bakeFields(countries, url);
+            const first = new URL(`${fieldIndex[0].slug}.svg`, url);
+            const second = new URL(`${fieldIndex[1].slug}.svg`, url);
+            const original = readFileSync(first, "utf8");
+            const edited = original.replace(/M (-?[\d.]+)/, (_, x) => `M ${(Number(x) + 0.001).toFixed(4)}`);
+            writeFileSync(first, edited);
+            rmSync(second);
+            writeFileSync(new URL("index.json", url), "[]");
+            bakeFields(countries, url);
+            expect(readFileSync(first, "utf8")).toBe(edited);
+            expect(readFileSync(second, "utf8")).toContain(`id="${fieldIndex[1].country}"`);
+            expect(JSON.parse(readFileSync(new URL("index.json", url), "utf8"))).toEqual(fieldIndex);
+            bakeFields(countries, url, true);
+            expect(readFileSync(first, "utf8")).toBe(original);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
         }
-        expect(baked.levels.at(-1).outline.length).toBeGreaterThan(first.length * 4);
     });
 });
