@@ -8,12 +8,11 @@ Branch `feat/levels`. Each phase: focused commits, `make check` green, own ADR, 
 - [x] 1b. Countries fill run by run, fill screen (ADR 87)
 - [x] 7. Globe level select — moved up at the player's request (ADR 88)
 - [x] 1c. 3D fill screen: the country as a slab filling across, cube and flag (ADR 89)
-- [ ] 2. Pause + ad layer
+- [x] 2. Pause + ad layer (ADR 96)
 - [ ] 3. Revive
 - [ ] 4. Bot skill
 - [x] 5. Concave fields (ADR 91)
 - [x] 6. Country levels, ordered simple → complex (ADR 91)
-- [ ] 7. Globe level select
 - [ ] 8. Polish + design passes
 
 ## Goal
@@ -38,7 +37,7 @@ Level: country full → celebration → Fill screen "CONQUERED!" → [interstiti
 | Death | No revive left → run ends on the fill screen → Play again starts a new run; the fill stays. |
 | Revive | Once per attempt, only while holding ground. Paused 5 s countdown, rewarded ad. Reward: cut trail removed, human back where that trail left its zone, 2 s uncuttable. Else normal death. |
 | Ads | `interstitial`/`rewarded` + placement; any ad pauses; interstitial after win and on Retry, ≤1 per 90 s, none before first win; cap in our layer. |
-| ❓ Ad platform | Undecided: generic interface + placeholder only. |
+| Ad platform | Web build: AdSense H5 Games Ads (ADR 96); other platforms get their own provider per build. |
 | Storage | `localStorage` v2 (fill per level), `try/catch`; session-only fallback. |
 | Level load | Worker builds a fresh `Game` with level grid; main resets world, reuses materials (ADR 76). |
 | Globe | Country geometry on a sphere, own canvas; data baked to `public/globe/` and fetched on first open; code in the main bundle (ADR 88). |
@@ -148,4 +147,4 @@ interface AdProvider {
 - Ad networks differ (gameplay start/stop, no ads before interaction): hooks in interface.
 
 ## Out of Scope
-Real ad network, multiplayer levels, account progress sync, localisation.
+Multiplayer levels, account progress sync, localisation.

@@ -1,0 +1,109 @@
+import { pause, resume } from "../../engine/pause";
+import { InterstitialCap } from "./cap";
+import { NOT_SHOWN, type AdKind, type AdPlacement, type AdProvider, type AdResult } from "./types";
+
+/** An ad that has not settled by now is given up on, so the game resumes. */
+const SHOW_TIMEOUT_MS = 120_000;
+/** A provider still starting by now (a script that never loads) shows nothing. */
+const INIT_WAIT_MS = 3000;
+
+export interface AdServiceOptions {
+    /** Whether the player has won a level yet: no interstitial before. */
+    hasWon: () => boolean;
+    now?: () => number;
+    timeoutMs?: number;
+    initWaitMs?: number;
+    /** The game's pause, replaced in tests. */
+    hold?: { pause(): void; resume(): void };
+}
+
+/**
+ * The one way the game shows ads: pauses for the ad, applies our cap, and
+ * always resumes, whether the provider resolves, throws or never answers.
+ */
+export class AdService {
+    private readonly cap = new InterstitialCap();
+    private readonly now: () => number;
+    private readonly timeoutMs: number;
+    private readonly hold: { pause(): void; resume(): void };
+    private showing = false;
+    private ready: Promise<void>;
+
+    constructor(
+        readonly provider: AdProvider,
+        private readonly options: AdServiceOptions
+    ) {
+        this.now = options.now ?? (() => performance.now());
+        this.timeoutMs = options.timeoutMs ?? SHOW_TIMEOUT_MS;
+        this.hold = options.hold ?? { pause: () => pause("ad"), resume: () => resume("ad") };
+        this.ready = provider.init().catch(error => console.warn(`Ads (${provider.name}) failed to start`, error));
+    }
+
+    /** An interstitial at `placement` if the cap allows one; settles once it closes. */
+    interstitial(placement: AdPlacement): Promise<AdResult> {
+        if (!this.cap.allows(this.now(), this.options.hasWon())) return Promise.resolve(NOT_SHOWN);
+        return this.show("interstitial", placement);
+    }
+
+    /** A rewarded ad the player asked for. Not capped. */
+    rewarded(placement: AdPlacement): Promise<AdResult> {
+        return this.show("rewarded", placement);
+    }
+
+    gameplayStart() {
+        this.call(() => this.provider.gameplayStart?.());
+    }
+
+    gameplayStop() {
+        this.call(() => this.provider.gameplayStop?.());
+    }
+
+    loadingFinished() {
+        this.call(() => this.provider.loadingFinished?.());
+    }
+
+    private async show(kind: AdKind, placement: AdPlacement): Promise<AdResult> {
+        if (this.showing) return NOT_SHOWN;
+        let wait: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+            this.ready,
+            new Promise<void>(go => (wait = setTimeout(go, this.options.initWaitMs ?? INIT_WAIT_MS)))
+        ]);
+        clearTimeout(wait);
+        if (!this.safeReady(kind)) return NOT_SHOWN;
+        this.showing = true;
+        this.hold.pause();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const timeout = new Promise<AdResult>(settle => {
+                timer = setTimeout(() => settle(NOT_SHOWN), this.timeoutMs);
+            });
+            const result = await Promise.race([this.provider.show(kind, placement), timeout]);
+            if (result.shown) this.cap.note(this.now());
+            return { shown: result.shown, rewarded: kind === "rewarded" && result.shown && result.rewarded };
+        } catch (error) {
+            console.warn(`Ad (${this.provider.name}) failed`, error);
+            return NOT_SHOWN;
+        } finally {
+            clearTimeout(timer);
+            this.showing = false;
+            this.hold.resume();
+        }
+    }
+
+    private safeReady(kind: AdKind): boolean {
+        try {
+            return this.provider.isReady(kind);
+        } catch {
+            return false;
+        }
+    }
+
+    private call(hook: () => void) {
+        try {
+            hook();
+        } catch (error) {
+            console.warn(`Ads (${this.provider.name}) hook failed`, error);
+        }
+    }
+}

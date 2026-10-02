@@ -2,7 +2,7 @@ import { signal } from "@preact/signals";
 import { useRef, useEffect } from "preact/hooks";
 import { captureReport, sendBugReport } from "./bug-report";
 import type { CapturedReport } from "./bug-report";
-import { gamePaused } from "../../shared/lib/game-pause";
+import { pause, resume } from "../../core/engine/pause";
 import styles from "./bug-report-button.module.css";
 
 type State = "idle" | "capturing" | "preview" | "closing" | "sending" | "sent" | "error";
@@ -14,7 +14,7 @@ export function triggerBugReport() {
     // Focus proxy input synchronously so iOS Safari preserves the keyboard gesture
     getProxyInput().focus();
     state.value = "capturing";
-    gamePaused.value = true;
+    pause("modal");
     captureReport()
         .then((report) => {
             captured.value = report;
@@ -34,7 +34,7 @@ function onOverlayAnimEnd() {
     if (state.value === "closing") {
         captured.value = null;
         state.value = "idle";
-        gamePaused.value = false;
+        resume("modal");
     }
 }
 
@@ -91,12 +91,12 @@ export function BugReportButton() {
             sendBugReport(report, notes);
             state.value = "sent";
             captured.value = null;
-            gamePaused.value = false;
+            resume("modal");
             setTimeout(() => { state.value = "idle"; }, 2000);
         } catch {
             state.value = "error";
             captured.value = null;
-            gamePaused.value = false;
+            resume("modal");
             setTimeout(() => { state.value = "idle"; }, 2000);
         }
     };
