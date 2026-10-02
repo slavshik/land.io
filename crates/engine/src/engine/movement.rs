@@ -88,7 +88,7 @@ impl GameEngine {
         let Ok(steering) = self.world.get::<&Steering>(entity) else {
             return false;
         };
-        state.alive && steering.moving
+        state.alive && !state.downed && steering.moving
     }
 
     /// Turn toward the target heading and step forward, staying inside the
@@ -109,7 +109,7 @@ impl GameEngine {
         // everything between, killing whoever's trail lay there.
         transform.prev_x = transform.x;
         transform.prev_y = transform.y;
-        if !(state.alive && steering.moving) {
+        if !(state.alive && !state.downed && steering.moving) {
             return;
         }
 
@@ -177,7 +177,7 @@ impl GameEngine {
         let mut bodies = std::mem::take(&mut self.body_scratch);
         bodies.clear();
         for &entity in &self.player_entities {
-            if !self.world.get::<&PlayerState>(entity).is_ok_and(|s| s.alive) {
+            if !self.world.get::<&PlayerState>(entity).is_ok_and(|s| s.alive && !s.downed) {
                 continue;
             }
             if let Ok(t) = self.world.get::<&Transform>(entity) {

@@ -13,6 +13,10 @@ export interface Probe {
     __captures: number;
     /** The main player has a trail out, outside its land. */
     __trail: boolean;
+    /** When frames began saying the human is downed (0: they do not), and
+     *  the longest it has stayed downed, ms. */
+    __downSince: number;
+    __longestDown: number;
 }
 
 export const probe = (page: Page) =>
@@ -52,13 +56,16 @@ export async function steerLoops(page: Page, done?: () => Promise<boolean>) {
 /**
  * Run the human into its own trail: out of its land (a trail only exists
  * outside it), on, then up, back and down across its own way out. Legs by
- * distance covered, as in `steerLoops`.
+ * distance covered, as in `steerLoops`. Stops once it dies, or is downed
+ * with a revive on offer; returns which.
  */
-export async function dieBySpinning(page: Page) {
+export async function dieBySpinning(page: Page): Promise<"dead" | "down"> {
+    // Downed with a revive on offer counts as the end of the spin, too.
     const probeNow = () =>
         page.evaluate(() => {
             const w = window as unknown as Probe;
-            return { alive: w.__alive, trail: w.__trail, pos: w.__pos };
+            const down = !!document.querySelector('[data-testid="revive-offer"]');
+            return { alive: w.__alive && !down, down, trail: w.__trail, pos: w.__pos };
         });
     const giveUp = Date.now() + 60_000;
     await page.keyboard.down("KeyD");
@@ -76,7 +83,9 @@ export async function dieBySpinning(page: Page) {
         }
         await page.keyboard.up(key);
     }
-    expect((await probeNow()).alive, "the human never died").toBe(false);
+    const end = await probeNow();
+    expect(end.alive, "the human never died").toBe(false);
+    return end.down ? "down" : "dead";
 }
 
 /** Record the worker's messages and shader compiles on `window` for the
@@ -92,6 +101,8 @@ export async function installProbe(page: Page) {
         w.__pos = [0, 0];
         w.__captures = 0;
         w.__trail = false;
+        w.__downSince = 0;
+        w.__longestDown = 0;
         for (const Ctx of [WebGLRenderingContext, WebGL2RenderingContext]) {
             const create = Ctx.prototype.createProgram;
             Ctx.prototype.createProgram = function (this: WebGLRenderingContext) {
@@ -110,6 +121,11 @@ export async function installProbe(page: Page) {
                         w.__frames++;
                         w.__pCount = m.pCount;
                         w.__alive = m.alive;
+                        // LevelState.Down; anything else ends a downed spell.
+                        if (m.levelState === 3) {
+                            w.__downSince ||= performance.now();
+                            w.__longestDown = Math.max(w.__longestDown, performance.now() - w.__downSince);
+                        } else w.__downSince = 0;
                         if (m.headers) {
                             w.__pos = [m.headers[1], m.headers[2]];
                             if (m.headers[16] > 0) w.__captures++;

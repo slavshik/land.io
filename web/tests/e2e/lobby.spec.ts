@@ -20,7 +20,7 @@ test("play starts a level and death leads back to the lobby", async ({ page }) =
         };
     });
 
-    await page.goto("/?bots=3&gridSize=30");
+    await page.goto("/?bots=3&gridSize=30&ads=none");
     const lobby = page.getByTestId("lobby");
     await expect(lobby).toBeVisible();
     await expect(page.getByTestId("joystick")).toHaveCount(0);
@@ -72,7 +72,7 @@ test("play starts a level and death leads back to the lobby", async ({ page }) =
 
 test("play again from the game over card rejoins at once", async ({ page }) => {
     test.setTimeout(60_000);
-    await page.goto("/?bots=0&gridSize=30");
+    await page.goto("/?bots=0&gridSize=30&ads=none");
     await page.getByTestId("lobby-play").click();
     await page.getByTestId("globe-play").click();
     // Steer once the globe has dived in and the level is up.

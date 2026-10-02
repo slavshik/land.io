@@ -18,6 +18,9 @@ pub enum LevelState {
     Won = 1,
     /// The main player died before reaching it.
     Failed = 2,
+    /// The main player is downed, waiting on a revive or its death. Not
+    /// final: `revive_human` resumes play, `finish_human_death` fails.
+    Down = 3,
 }
 
 impl GameEngine {
@@ -27,6 +30,7 @@ impl GameEngine {
     /// `bot_respawns` times in all, shared between them, or always with
     /// `None`. Starts the level over as `Playing`.
     pub fn configure_level(&mut self, win_share: f32, bot_respawns: Option<u32>) {
+        self.revives = 0;
         self.win_share = if win_share.is_finite() { win_share.clamp(0.0, 1.0) } else { 0.0 };
         self.bot_respawns = bot_respawns;
         self.level_state = LevelState::Playing;
@@ -35,6 +39,12 @@ impl GameEngine {
             .first()
             .and_then(|&main| self.world.get::<&Zone>(main).ok().map(|z| z.area))
             .unwrap_or(0.0);
+    }
+
+    /// Give the main player `revives` revives for this level. After
+    /// `configure_level`, which takes them all away.
+    pub fn set_revives(&mut self, revives: u32) {
+        self.revives = revives;
     }
 
     /// Bot respawns left in this level; `None` is unlimited.
@@ -51,12 +61,16 @@ impl GameEngine {
     /// player has captured its target share beyond its starting land, and
     /// failed once that player is dead. The first of the two to happen stands.
     pub(super) fn update_level_state(&mut self) {
-        if self.win_share <= 0.0 || self.level_state != LevelState::Playing {
+        if self.win_share <= 0.0 || !matches!(self.level_state, LevelState::Playing | LevelState::Down) {
             return;
         }
         let Some(&main) = self.player_entities.first() else {
             return;
         };
+        if self.human_downed() {
+            self.level_state = LevelState::Down;
+            return;
+        }
         if !self.world.get::<&PlayerState>(main).is_ok_and(|s| s.alive) {
             self.level_state = LevelState::Failed;
             return;

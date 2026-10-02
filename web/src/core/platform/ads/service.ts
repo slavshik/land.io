@@ -45,6 +45,11 @@ export class AdService {
         return this.show("interstitial", placement);
     }
 
+    /** Whether a rewarded ad can be offered now. */
+    rewardedReady(): boolean {
+        return !this.showing && this.safeReady("rewarded");
+    }
+
     /** A rewarded ad the player asked for. Not capped. */
     rewarded(placement: AdPlacement): Promise<AdResult> {
         return this.show("rewarded", placement);

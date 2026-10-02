@@ -25,6 +25,8 @@ export interface LevelSetup {
     winShare: number;
     /** Bot respawns in the whole game, shared; negative is unlimited. */
     botRespawns: number;
+    /** Times the human may be revived; it is downed, not killed, while any are left. */
+    revives?: number;
 }
 
 /** The worker's answer once a game is built. */
@@ -40,7 +42,9 @@ export interface ReadyInfo {
 export const enum LevelState {
     Playing = 0,
     Won = 1,
-    Failed = 2
+    Failed = 2,
+    /** The human is downed: held, waiting on a revive or its death. */
+    Down = 3
 }
 
 export interface FrameState {

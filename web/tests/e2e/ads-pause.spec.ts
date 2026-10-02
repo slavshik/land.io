@@ -53,7 +53,9 @@ test("retry shows no interstitial before the first win", async ({ page }) => {
     test.setTimeout(150_000);
     await page.goto("/?level=2&bots=0&ads=placeholder");
     await expect.poll(async () => (await probe(page)).alive, { timeout: 15_000 }).toBe(true);
-    await dieBySpinning(page);
+    // Downed with a revive on offer (a rewarded ad, never capped): decline.
+    expect(await dieBySpinning(page)).toBe("down");
+    await page.getByTestId("revive-decline").click();
     await page.getByTestId("play-again").click({ timeout: 5000 });
     await expect(page.getByTestId("ad-placeholder")).toHaveCount(0);
     await expect.poll(async () => (await probe(page)).alive, { timeout: 15_000 }).toBe(true);
@@ -67,7 +69,9 @@ test("retry after a win shows an interstitial, then rebuilds the level", async (
     );
     await page.goto("/?level=2&bots=0&ads=placeholder");
     await expect.poll(async () => (await probe(page)).alive, { timeout: 15_000 }).toBe(true);
-    await dieBySpinning(page);
+    // Downed with a revive on offer (a rewarded ad, never capped): decline.
+    expect(await dieBySpinning(page)).toBe("down");
+    await page.getByTestId("revive-decline").click();
     const builds = (await probe(page)).ready.length;
     await page.getByTestId("play-again").click({ timeout: 5000 });
 

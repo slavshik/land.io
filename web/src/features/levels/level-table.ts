@@ -64,6 +64,9 @@ const WIN = [0.7, 0.9];
 /** Level 1 only teaches, so it asks for less. */
 const TUTORIAL_WIN = 0.5;
 
+/** Ad-paid revives in one run of any level (ADR 97). */
+export const REVIVES_PER_RUN = 1;
+
 function ramp([from, to]: number[], t: number): number {
     return from + (to - from) * t;
 }
