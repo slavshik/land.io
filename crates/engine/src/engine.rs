@@ -90,6 +90,8 @@ pub struct GameEngine {
     level_state: LevelState,
     /// Bot respawns left, shared by every bot; `None` is unlimited.
     bot_respawns: Option<u32>,
+    /// Revives the main player has left in this level. See `life.rs`.
+    revives: u32,
 }
 
 impl GameEngine {
@@ -137,6 +139,7 @@ impl GameEngine {
             start_area: 0.0,
             level_state: LevelState::Playing,
             bot_respawns: None,
+            revives: 0,
         }
     }
 

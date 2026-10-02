@@ -20,7 +20,7 @@ import { botName } from "../core/identity/names";
 import { FollowCamera } from "../core/scene/camera";
 import { Renderer } from "../core/scene/renderer";
 import { parseGameParams } from "../shared/config/url-params";
-import { gamePaused, pause, resume } from "../core/engine/pause";
+import { gamePaused, pause, pausedFor, resume } from "../core/engine/pause";
 import { AdService, providerByName, type AdPlacement } from "../core/platform/ads";
 import { initBugReport, triggerBugReport } from "../features/bug-report";
 import { collectibleRenderSystem } from "../features/collectibles";
@@ -30,6 +30,7 @@ import { killTailRenderSystem, killTailSyncSystem } from "../features/kills";
 import {
     attemptGain,
     currentLevel,
+    REVIVES_PER_RUN,
     hasConquered,
     levelById,
     levelResult,
@@ -44,6 +45,7 @@ import {
     type LevelDef
 } from "../features/levels";
 import { globeFocus, setGlobePlayHandler } from "../features/globe";
+import { offerRevive } from "../features/revive";
 import { endLife, lobbyFocus, lobbyPhase, setJoinHandler, setMenuHandler, startLife, togglePause } from "../features/lobby";
 import { clearMinimapZone, minimapVisible, setMinimapWorld, updateMinimap } from "../features/minimap";
 import { cubeRenderSystem, disposeCube, updateNameTags } from "../features/players";
@@ -249,6 +251,9 @@ async function start() {
         }
         resetFrameState(frame);
         appliedSeq = -1;
+        // Frame numbers start over with the new game; a decision from the
+        // last one must not hide this one's downed frames.
+        downDecidedAt = -1;
         resetFrameEvents();
         clearCaptures();
         respawnTimer = -1;
@@ -275,7 +280,8 @@ async function start() {
                     autoplay: gameParams.autoplay,
                     // What is left of the country, after the runs before.
                     winShare: runTarget(level),
-                    botRespawns: level.botRespawns
+                    botRespawns: level.botRespawns,
+                    revives: REVIVES_PER_RUN
                 },
                 outline
             );
@@ -295,6 +301,31 @@ async function start() {
         await ads.interstitial(placement);
         levelLoading = false;
         then();
+    }
+
+    /** Frames up to this one may still say the human is downed: they were
+     *  ticked before the decision reached the worker. Reset with each new
+     *  game (`enterWorld`), whose frames count from 0 again. */
+    let downDecidedAt = -1;
+
+    /**
+     * The human is downed with a revive left (ADR 97): the game holds while
+     * the player chooses. Watching the ad to its end revives; declining,
+     * the countdown running out, an ad cut short or none to show is the
+     * death it would have been.
+     */
+    async function decideDown() {
+        pause("revive");
+        let revived = false;
+        try {
+            if (ads.rewardedReady() && (await offerRevive()) === "watch") {
+                revived = (await ads.rewarded("revive")).rewarded;
+            }
+        } finally {
+            worker.postMessage({ type: revived ? "revive" : "finishDeath" });
+            downDecidedAt = frame.seq + frame.ticksInFlight;
+            resume("revive");
+        }
     }
 
     if (useLobby) {
@@ -379,6 +410,13 @@ async function start() {
             if (phase === "joining" && !levelLoading && frame.alive) {
                 lobbyPhase.value = "playing";
                 startLife();
+            } else if (
+                phase === "playing" &&
+                frame.levelState === LevelState.Down &&
+                frame.seq > downDecidedAt &&
+                !pausedFor("revive")
+            ) {
+                void decideDown();
             } else if (phase === "playing" && level && frame.levelState === LevelState.Won) {
                 const h = frame.headers;
                 levelResult.value = recordRun(level, attemptGain(), true);

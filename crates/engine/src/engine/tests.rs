@@ -23,5 +23,6 @@ mod kill;
 mod level;
 mod level_fields;
 mod resync;
+mod revive;
 mod share;
 mod spawn;

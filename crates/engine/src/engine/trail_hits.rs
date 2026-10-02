@@ -21,11 +21,12 @@ impl GameEngine {
             let Ok(state) = self.world.get::<&PlayerState>(entity) else {
                 continue;
             };
-            if !state.alive {
+            if !state.alive || state.downed {
                 continue;
             }
             let id = state.id;
-            let outside = state.outside_zone;
+            // A shielded trail cannot be cut: as good as not being out.
+            let outside = state.outside_zone && state.shield <= 0.0;
             let already_dying = state.is_dying();
             drop(state);
 

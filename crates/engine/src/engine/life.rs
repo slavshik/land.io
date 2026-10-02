@@ -7,7 +7,7 @@ use crate::components::*;
 use crate::territory::trail::Trail;
 use crate::territory::zone::Zone;
 
-use super::GameEngine;
+use super::{GameEngine, LevelState};
 
 impl GameEngine {
     /// Countdown dying timers. Kill entities whose grace period expired.
@@ -18,6 +18,7 @@ impl GameEngine {
             let Ok(mut state) = self.world.get::<&mut PlayerState>(entity) else {
                 continue;
             };
+            state.shield = (state.shield - dt).max(0.0);
             if !state.alive || !state.is_dying() {
                 continue;
             }
@@ -30,10 +31,100 @@ impl GameEngine {
             }
         }
 
-        for (entity, idx, victim, killer) in to_kill {
-            self.credit_kill(killer, victim);
-            self.kill_entity(entity, idx);
+        for (entity, idx, _, killer) in to_kill {
+            self.down_or_kill(entity, idx, killer);
         }
+    }
+
+    /// A player's life ends at `killer`'s hand (0: its own doing). In a
+    /// level, a main player with a revive left and land to its name is only
+    /// downed: held where it is until `revive_human` or `finish_human_death`.
+    /// Anyone else dies.
+    pub(super) fn down_or_kill(&mut self, entity: Entity, idx: usize, killer: u8) {
+        let can_down = idx == 0
+            && self.win_share > 0.0
+            && self.revives > 0
+            && self.world.get::<&HumanPlayer>(entity).is_ok()
+            && self.world.get::<&Zone>(entity).is_ok_and(|z| z.area > 0.0);
+        let Ok(mut state) = self.world.get::<&mut PlayerState>(entity) else {
+            return;
+        };
+        state.dying_killer = killer;
+        state.dying_timer = -1.0;
+        if can_down {
+            state.downed = true;
+            return;
+        }
+        let victim = state.id;
+        drop(state);
+        self.credit_kill(killer, victim);
+        self.kill_entity(entity, idx);
+    }
+
+    /// The main player is downed and waiting on the revive decision.
+    pub fn human_downed(&self) -> bool {
+        self.player_entities
+            .first()
+            .and_then(|&e| self.world.get::<&PlayerState>(e).ok())
+            .is_some_and(|s| s.alive && s.downed)
+    }
+
+    /// Bring a downed main player back, spending a revive: its cut trail
+    /// gone, standing where that trail left its land, and uncuttable for
+    /// `REVIVE_SHIELD`. Returns false, changing nothing, if it is not downed.
+    pub fn revive_human(&mut self) -> bool {
+        if !self.human_downed() {
+            return false;
+        }
+        let entity = self.player_entities[0];
+        let id = {
+            let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
+            state.downed = false;
+            state.outside_zone = false;
+            state.dying_killer = 0;
+            state.cut_at = None;
+            state.shield = REVIVE_SHIELD;
+            state.id
+        };
+        let back = {
+            let mut trail = self.world.get::<&mut Trail>(entity).unwrap();
+            // The anchor is the last point inside the land before the trail
+            // began; failing that, where the trail began.
+            let back = trail.anchor.or_else(|| trail.points.first().copied());
+            trail.clear();
+            back
+        };
+        self.grid.clear_player_trail(id);
+        if let Some((x, y)) = back {
+            let mut t = self.world.get::<&mut Transform>(entity).unwrap();
+            t.x = x;
+            t.y = y;
+            t.prev_x = x;
+            t.prev_y = y;
+        }
+        self.revives = self.revives.saturating_sub(1);
+        self.level_state = LevelState::Playing;
+        self.update_render_buffer();
+        true
+    }
+
+    /// End a downed main player's life as the death it was: loot, and kill
+    /// credit to whoever cut it. Returns false if it is not downed.
+    pub fn finish_human_death(&mut self) -> bool {
+        if !self.human_downed() {
+            return false;
+        }
+        let entity = self.player_entities[0];
+        let (victim, killer) = {
+            let mut state = self.world.get::<&mut PlayerState>(entity).unwrap();
+            state.downed = false;
+            (state.id, state.dying_killer)
+        };
+        self.credit_kill(killer, victim);
+        self.kill_entity(entity, 0);
+        self.update_level_state();
+        self.update_render_buffer();
+        true
     }
 
     /// Add `victim` to `killer`'s kill list. A killer of 0 (a player's own
@@ -79,6 +170,8 @@ impl GameEngine {
             state.dying_timer = -1.0;
             state.dying_killer = 0;
             state.cut_at = None;
+            state.downed = false;
+            state.shield = 0.0;
             state.kills.clear();
             state.score = 0;
             state.collected = [0; crate::collectible::KIND_COUNT];

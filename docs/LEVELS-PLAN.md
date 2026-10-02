@@ -9,7 +9,7 @@ Branch `feat/levels`. Each phase: focused commits, `make check` green, own ADR, 
 - [x] 7. Globe level select — moved up at the player's request (ADR 88)
 - [x] 1c. 3D fill screen: the country as a slab filling across, cube and flag (ADR 89)
 - [x] 2. Pause + ad layer (ADR 96)
-- [ ] 3. Revive
+- [x] 3. Revive (ADR 97)
 - [ ] 4. Bot skill
 - [x] 5. Concave fields (ADR 91)
 - [x] 6. Country levels, ordered simple → complex (ADR 91)

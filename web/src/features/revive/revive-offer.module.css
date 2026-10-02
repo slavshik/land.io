@@ -1,0 +1,99 @@
+/* The held game under an ink wash, as the pause menu. */
+.backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(17, 16, 24, 0.62);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    pointer-events: auto;
+    animation: fade 0.2s ease-out both;
+}
+
+@keyframes fade {
+    from {
+        opacity: 0;
+    }
+}
+
+.column {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    text-align: center;
+}
+
+.title {
+    rotate: -4deg;
+    font: 96px/0.9 var(--font-display);
+    color: var(--yellow);
+    text-shadow: 5px 5px 0 var(--ink), 10px 10px 0 var(--red);
+}
+
+/* The seconds left inside a ring that drains over the whole offer. */
+.ring {
+    --size: 84px;
+    width: var(--size);
+    height: var(--size);
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font: 44px/1 var(--font-display);
+    color: var(--cream);
+    background:
+        radial-gradient(closest-side, rgba(17, 16, 24, 0.9) 78%, transparent 80%),
+        conic-gradient(var(--yellow) calc(var(--p) * 1%), rgba(255, 255, 255, 0.15) 0);
+    animation: drain var(--secs) linear both;
+}
+
+@property --p {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 100;
+}
+
+@keyframes drain {
+    to {
+        --p: 0;
+    }
+}
+
+.column > button:first-of-type {
+    height: 66px;
+    padding: 0 30px;
+    font-size: 32px;
+}
+
+.skip {
+    border: 0;
+    background: none;
+    font: 700 16px var(--font-body);
+    color: var(--cream);
+    opacity: 0.8;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.note {
+    max-width: 280px;
+    font: 700 14px var(--font-body);
+    color: var(--cream);
+    opacity: 0.85;
+}
+
+@media (max-width: 480px) {
+    .column {
+        width: 100%;
+    }
+    .title {
+        font-size: 72px;
+    }
+    .column > button:first-of-type {
+        width: 100%;
+    }
+}

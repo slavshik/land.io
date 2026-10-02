@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Ad-paid revive
+
+- [x] Levels phase 3: downed state, revive, 2 s shield, 5 s offer with rewarded ad; a later run's downed human is never held ([ADR 97](adr/0097-ad-paid-revive-downs-the-human-in-level-mode.md)); passed `make check` (353 Rust, 85 Chromium) and phone screenshots of the offer.
+
 ## 2026-10-03 — Pause reasons and ad layer
 
 - [x] Levels phase 2: pause by reason, `AdService` with AdSense (default), placeholder, instant and none providers, capped interstitials on Next and Play again, `public/ads.txt` ([ADR 96](adr/0096-pause-by-reason-and-an-ad-layer-with-adsense.md)); passed `make check` and a local check that the AdSense script loads and an unfilled break goes on.
