@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Levels plan
+
+- [x] Wrote the phased plan for country levels, the globe, revive and ads ([LEVELS-PLAN](LEVELS-PLAN.md)); checked its links and the facts it cites against the code.
+
 ## 2026-10-02 — Capture popup text only
 
 - [x] Dropped the star flash under the capture popup, keeping only the "+X.X%" text ([ADR 82](adr/0082-show-the-capture-popup-as-text-only.md)); passed web lint (0 errors), build, the capture-popup and shader-warmup specs and a mobile screenshot check.
