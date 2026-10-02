@@ -151,3 +151,33 @@ fn a_body_slides_along_every_level_wall() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+/// On every level, input held in each of eight directions for eight
+/// seconds (under a lap of the smallest field): wherever the player meets
+/// the wall, it never turns back across its own trail.
+#[test]
+fn held_input_never_loops_back_on_any_level_wall() {
+    use std::f32::consts::FRAC_PI_4;
+    let mut failures = Vec::new();
+    for level in fields().levels {
+        for k in 0..8 {
+            let target = k as f32 * FRAC_PI_4 + 0.3;
+            let mut engine = GameEngine::new(level.grid_size, DEFAULT_CELL_SIZE);
+            let half = engine.grid.world_extent() * 0.5;
+            let outline: Vec<f32> = level.outline.iter().map(|v| v * half).collect();
+            assert!(engine.set_field(&outline));
+            let human = engine.player_entities[0];
+            for tick in 0..(8 * 30) {
+                engine.set_target_angle(target);
+                engine.tick(1.0 / 30.0);
+                let state = engine.world.get::<&PlayerState>(human).unwrap();
+                if !state.alive || state.is_dying() {
+                    failures.push(format!("level {} ({}), input {target:.2}: cut its trail at tick {tick}", level.id, level.country));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+

@@ -37,6 +37,14 @@ pub struct Steering {
     pub target_angle: f32,
     pub speed: f32,
     pub moving: bool,
+    /// The target in force when a wall last turned the heading, and which way
+    /// round the field it sent the player (true: counter-clockwise). While
+    /// the target stays there the wall's turn is the player's way: the heading
+    /// is not pulled back toward the target, so a player leaves a wall that
+    /// falls away going straight, and keeps going the same way round corners.
+    /// Cleared once the target moves. See docs/adr/0093.
+    #[serde(default)]
+    pub wall_hold: Option<(f32, bool)>,
 }
 
 impl Steering {
@@ -45,6 +53,7 @@ impl Steering {
             target_angle: 0.0,
             speed,
             moving: false,
+            wall_hold: None,
         }
     }
 }
