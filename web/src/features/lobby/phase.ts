@@ -2,13 +2,14 @@ import { signal } from "@preact/signals";
 
 /**
  * `lobby`: the start screen over a game the bots are already playing.
- * `joining`: Play was pressed; waiting for the frame that shows the human alive.
+ * `globe`: picking a level on the globe.
+ * `joining`: a level is starting; waiting for the frame that shows the human alive.
  * `playing`: in the game until the human dies, then `over`, or wins its
  *   level, then `won`.
  * `won`: the level's win card; Next joins, Menu returns to `lobby`.
  * `over`: the game over card; Play again joins, Menu returns to `lobby`.
  */
-export type LobbyPhase = "lobby" | "joining" | "playing" | "won" | "over";
+export type LobbyPhase = "lobby" | "globe" | "joining" | "playing" | "won" | "over";
 
 export const lobbyPhase = signal<LobbyPhase>("lobby");
 
@@ -35,7 +36,8 @@ export function joinGame() {
 }
 
 export function backToMenu() {
-    if (lobbyPhase.value !== "over" && lobbyPhase.value !== "won") return;
+    const from = lobbyPhase.value;
+    if (from !== "over" && from !== "won" && from !== "globe") return;
     lobbyPhase.value = "lobby";
     onMenu?.();
 }

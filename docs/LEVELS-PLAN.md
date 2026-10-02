@@ -6,7 +6,8 @@ Branch `feat/levels`. Each phase: focused commits, `make check` green, own ADR, 
 - [x] 0. Green gate (ADR 83)
 - [x] 1. Level lifecycle, win/fail (circle/square stand-ins) (ADR 84)
 - [x] 1b. Countries fill run by run, fill screen (ADR 87)
-- [ ] 7. Globe level select — next, moved up at the player's request
+- [x] 7. Globe level select — moved up at the player's request (ADR 88)
+- [ ] 1c. 3D fill screen: the country as a slab filling across, cube and flag (player's reference) — next
 - [ ] 2. Pause + ad layer
 - [ ] 3. Revive
 - [ ] 4. Bot skill
@@ -40,7 +41,7 @@ Level: country full → celebration → Fill screen "CONQUERED!" → [interstiti
 | ❓ Ad platform | Undecided: generic interface + placeholder only. |
 | Storage | `localStorage` v2 (fill per level), `try/catch`; session-only fallback. |
 | Level load | Worker builds a fresh `Game` with level grid; main resets world, reuses materials (ADR 76). |
-| Globe | Lazy chunk; sphere + equirectangular canvas texture; geo data baked at build, no runtime geo lib. |
+| Globe | Country geometry on a sphere, own canvas; data baked to `public/globe/` and fetched on first open; code in the main bundle (ADR 88). |
 | Outlines | Offline script, Natural Earth via `world-atlas` + `d3-geo` (dev deps only); output committed. |
 | Exactness | Convex outlines keep half-plane field code → attract mode and checksums bit-identical. |
 | Entry | Play opens globe with next level focused. |
