@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { countryOutline, loadCountries } from "../../core/geo/countries";
+import { playerColor } from "../../core/identity/colors";
 import { backToMenu, joinGame, lobbyPhase } from "../lobby";
 import { hex } from "../../shared/lib/hex-color";
+import { fallbackOutline, FillScene } from "./fill-scene";
 import type { LevelDef } from "./level-table";
 import { levelResult } from "./level-state";
 import { winCardShown } from "./win-celebration";
@@ -20,11 +23,75 @@ function Outline({ level }: { level: LevelDef }) {
     return level.field === "square" ? <rect x="8" y="8" width="84" height="84" rx="2" /> : <circle cx="50" cy="50" r="46" />;
 }
 
+function easeOut(k: number): number {
+    return 1 - (1 - k) * (1 - k) * (1 - k);
+}
+
 /**
- * The country filling up: what earlier runs banked, then this run's part
- * rising on top of it, with the total counting up alongside.
+ * The country in 3D, filling from west to east: what earlier runs banked,
+ * then this run's part sweeping on, the player's cube riding its edge, and
+ * the total counting up in a bubble under it. Falls back to the flat
+ * picture if WebGL will not start.
  */
 function Fill({ level, before, after }: { level: LevelDef; before: number; after: number }) {
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const label = useRef<HTMLSpanElement>(null);
+    const [flat, setFlat] = useState(false);
+    useEffect(() => {
+        let scene: FillScene | null = null;
+        let gone = false;
+        let raf = 0;
+        const start = (outline: number[]) => {
+            if (gone || !canvas.current) return;
+            try {
+                scene = new FillScene(canvas.current, outline, playerColor(1));
+            } catch (error) {
+                console.error(error);
+                setFlat(true);
+                return;
+            }
+            scene.setFill(before, before);
+            scene.onFrame = ({ x, y }) => {
+                if (label.current) label.current.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, 0)`;
+            };
+            const begin = performance.now() + FILL_DELAY_MS;
+            const step = (now: number) => {
+                const k = Math.min(1, Math.max(0, (now - begin) / FILL_MS));
+                const value = before + (after - before) * easeOut(k);
+                scene?.setFill(before, value);
+                if (label.current) label.current.textContent = percent(value);
+                if (k < 1) raf = requestAnimationFrame(step);
+            };
+            raf = requestAnimationFrame(step);
+        };
+        loadCountries()
+            .then(countries => {
+                const country = countries.find(c => c.id === level.country.id);
+                start(country ? countryOutline(country) : fallbackOutline(level.field));
+            })
+            .catch(() => start(fallbackOutline(level.field)));
+        return () => {
+            gone = true;
+            cancelAnimationFrame(raf);
+            scene?.dispose();
+        };
+    }, [level.id, before, after]);
+    if (flat) return <FlatFill level={level} before={before} after={after} />;
+    return (
+        <div className={styles.slab}>
+            <canvas ref={canvas} className={styles.slabCanvas} />
+            <span ref={label} className={styles.bubble} data-testid="level-fill">
+                {percent(before)}
+            </span>
+        </div>
+    );
+}
+
+/**
+ * The flat fallback: the outline filling up, banked part, then this run's
+ * part rising over it, with the total counting up alongside.
+ */
+function FlatFill({ level, before, after }: { level: LevelDef; before: number; after: number }) {
     const [shown, setShown] = useState(before);
     const label = useRef<HTMLSpanElement>(null);
     useEffect(() => {
