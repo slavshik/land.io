@@ -81,3 +81,4 @@
 * [79. Make the tick cheaper without changing its output](0079-make-the-tick-cheaper-without-changing-its-output.md)
 * [80. Fewer, bigger coins and a rounded skull](0080-fewer-bigger-coins-and-a-rounded-skull.md)
 * [81. Bring back the capture share popup](0081-bring-back-the-capture-share-popup.md)
+* [82. Show the capture popup as text only](0082-show-the-capture-popup-as-text-only.md)

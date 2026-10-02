@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Capture popup text only
+
+- [x] Dropped the star flash under the capture popup, keeping only the "+X.X%" text ([ADR 82](adr/0082-show-the-capture-popup-as-text-only.md)); passed web lint (0 errors), build, the capture-popup and shader-warmup specs and a mobile screenshot check.
+
 ## 2026-10-01 — Capture popup back
 
 - [x] Restored the "+X.X%" capture popup and star flash removed in ADR 65, now in the zones slice ([ADR 81](adr/0081-bring-back-the-capture-share-popup.md)); passed `make check` (0 lint errors, 320 Rust tests, build, 48 Chromium regressions incl. the returned capture-popup spec) and a mobile screenshot check.
