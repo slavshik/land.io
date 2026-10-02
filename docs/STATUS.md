@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Countries fill run by run
+
+- [x] Made each country fill over several runs, banking what a run captured, with a fill screen at the end of every run ([ADR 87](adr/0087-countries-fill-run-by-run.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 53 Chromium regressions), unchanged attract-mode checksums and a mobile screenshot check.
+
 ## 2026-10-02 — Campaign levels
 
 - [x] Added 14 levels won at a share of the field, built in place with win and retry cards, progress and `bun test` ([ADR 84](adr/0084-play-campaign-levels-built-in-place.md)); level 1 is a 20-cell tutorial with hints, one bot and a 50% target, and bots respawn from a per-level pool ([ADR 85](adr/0085-a-tutorial-first-level-and-a-bot-respawn-pool.md)); a win bursts over the land before its card ([ADR 86](adr/0086-celebrate-a-win-on-the-field-before-its-card.md)); passed `make check` (0 lint errors, 326 Rust tests, 8 unit tests, build, 52 Chromium regressions), unchanged attract-mode checksums and mobile screenshots.

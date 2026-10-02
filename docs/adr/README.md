@@ -86,3 +86,4 @@
 * [84. Play campaign levels, built in place](0084-play-campaign-levels-built-in-place.md)
 * [85. A tutorial first level and a bot respawn pool](0085-a-tutorial-first-level-and-a-bot-respawn-pool.md)
 * [86. Celebrate a win on the field before its card](0086-celebrate-a-win-on-the-field-before-its-card.md)
+* [87. Countries fill run by run](0087-countries-fill-run-by-run.md)

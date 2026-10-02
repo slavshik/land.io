@@ -5,6 +5,8 @@ Branch `feat/levels`. Each phase: focused commits, `make check` green, own ADR, 
 ## Progress
 - [x] 0. Green gate (ADR 83)
 - [x] 1. Level lifecycle, win/fail (circle/square stand-ins) (ADR 84)
+- [x] 1b. Countries fill run by run, fill screen (ADR 87)
+- [ ] 7. Globe level select — next, moved up at the player's request
 - [ ] 2. Pause + ad layer
 - [ ] 3. Revive
 - [ ] 4. Bot skill
@@ -14,15 +16,15 @@ Branch `feat/levels`. Each phase: focused commits, `make check` green, own ADR, 
 - [ ] 8. Polish + design passes
 
 ## Goal
-Level = country outline as field. Small → large, more and smarter bots. Hold `win_share` (70% → 90%) to win and unlock next. Pick levels on a 3D globe (spin, tap, zoom in). One ad-paid revive per level. Ads behind a provider-neutral layer that pauses the game; placeholder provider for now. Attract mode (endless lobby match) stays unchanged.
+Level = country outline as field. Small → large, more and smarter bots. A country fills over several runs; full unlocks the next. Pick levels on a 3D globe (spin, tap, zoom in). One ad-paid revive per level. Ads behind a provider-neutral layer that pauses the game; placeholder provider for now. Attract mode (endless lobby match) stays unchanged.
 
 ## Flow
 ```text
 Lobby → Globe (next unbeaten focused) → tap → card → Play → zoom → Level
-Level: share ≥ target → Win → [interstitial] → Globe (next)
+Level: country full → celebration → Fill screen "CONQUERED!" → [interstitial] → Globe (next)
        death → revive left? → Revive popup (5 s, paused) → ad → resume
-                                                 └ decline/timeout/no ad → Failed
-             none left → Failed → Retry [interstitial] | Globe
+                                                 └ decline/timeout/no ad → run ends
+             none left → run ends → Fill screen (+gain) → Play again (new run) [interstitial] | Menu
 ```
 
 ## Decisions (❓ = open; answered 2026-10-02 unless marked)
@@ -30,13 +32,13 @@ Level: share ≥ target → Win → [interstitial] → Globe (next)
 | --- | --- |
 | Level | Main landmass, one simple polygon; islands dropped, holes filled. |
 | Difficulty | Level table sets grid, bots, skill, target; ordered by real area. |
-| Win | Human share ≥ level target: 50% on the tutorial level 1, then 70% → 90%; checked in Rust after captures; sticky; game pauses. |
+| Progress | Each country fills run by run (ADR 87): a run banks its capture beyond the starting circle over `winShare` (50% on level 1, then 70% → 90%). Full = conquered, which ends the run at once (Rust gets what is left). |
 | Bots | Respawn as today. |
-| Death | No revive left → level failed → Retry from scratch. |
+| Death | No revive left → run ends on the fill screen → Play again starts a new run; the fill stays. |
 | Revive | Once per attempt, only while holding ground. Paused 5 s countdown, rewarded ad. Reward: cut trail removed, human back where that trail left its zone, 2 s uncuttable. Else normal death. |
 | Ads | `interstitial`/`rewarded` + placement; any ad pauses; interstitial after win and on Retry, ≤1 per 90 s, none before first win; cap in our layer. |
 | ❓ Ad platform | Undecided: generic interface + placeholder only. |
-| Progress | `localStorage`, versioned, `try/catch`; session-only fallback. |
+| Storage | `localStorage` v2 (fill per level), `try/catch`; session-only fallback. |
 | Level load | Worker builds a fresh `Game` with level grid; main resets world, reuses materials (ADR 76). |
 | Globe | Lazy chunk; sphere + equirectangular canvas texture; geo data baked at build, no runtime geo lib. |
 | Outlines | Offline script, Natural Earth via `world-atlas` + `d3-geo` (dev deps only); output committed. |

@@ -196,10 +196,11 @@ diagnostic harnesses, not part of the Chromium regression gate.
   spills coins over 15% of the grid cells the victim held. A player
   takes one by touch, or every one in the ground a capture encloses. Add new
   kinds through `collectible::Kind` (ADRs 71, 73–75, 80).
-- A level is won when the main player holds its target share and failed when
-  that player dies, decided in Rust (`LevelState`); `win_share` 0 is endless
-  play. A level is a fresh `Game` built in place by `loadLevel`. Its bots
-  respawn from a shared pool; `None` is unlimited (ADRs 84, 85).
+- A level is won when the main player captures its target beyond its starting
+  circle and failed when that player dies, decided in Rust (`LevelState`);
+  `win_share` 0 is endless play. A level is a fresh `Game` built in place by
+  `loadLevel`; its bots respawn from a shared pool (`None` = unlimited).
+  Countries fill run by run; the target passed in is what is left (ADRs 84–87).
 
 ## Legacy algorithm references
 

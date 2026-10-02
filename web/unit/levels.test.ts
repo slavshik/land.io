@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { LEVELS, levelById } from "../src/features/levels/level-table";
-import { nextLevel, parseProgress, progress, recordResult } from "../src/features/levels/progress";
+import { levelFill, nextLevel, parseProgress, progress, recordRun, runTarget } from "../src/features/levels/progress";
 import { nextStep } from "../src/features/levels/tutorial";
 
 describe("level table", () => {
@@ -37,28 +37,42 @@ describe("level table", () => {
 });
 
 describe("progress", () => {
-    test("starts fresh from nothing, junk or another version", () => {
-        for (const raw of [null, "", "{", "[]", '{"v":2,"unlocked":5,"best":{}}', '{"v":1,"unlocked":"5","best":{}}']) {
-            expect(parseProgress(raw)).toEqual({ v: 1, unlocked: 1, best: {} });
+    test("starts fresh from nothing, junk or an unknown version", () => {
+        for (const raw of [null, "", "{", "[]", '{"v":3,"unlocked":5,"fill":{}}', '{"v":2,"unlocked":"5","fill":{}}']) {
+            expect(parseProgress(raw)).toEqual({ v: 2, unlocked: 1, fill: {} });
         }
     });
 
-    test("keeps valid shares, drops bad ones and clamps the unlocked level", () => {
-        const p = parseProgress(JSON.stringify({ v: 1, unlocked: 999, best: { 1: 0.8, 2: 1.5, 3: "x", 4: -1 } }));
-        expect(p).toEqual({ v: 1, unlocked: LEVELS.length, best: { 1: 0.8 } });
+    test("keeps valid fills, drops bad ones and clamps the unlocked level", () => {
+        const p = parseProgress(JSON.stringify({ v: 2, unlocked: 999, fill: { 1: 1, 2: 0.4, 3: 1.5, 4: "x", 5: 0 } }));
+        expect(p).toEqual({ v: 2, unlocked: LEVELS.length, fill: { 1: 1, 2: 0.4 } });
     });
 
-    test("a win opens the next level, a loss only keeps the best share", () => {
-        recordResult(1, 0.42, false);
+    test("version 1 becomes full countries below its unlocked level", () => {
+        expect(parseProgress('{"v":1,"unlocked":3,"best":{"1":0.8}}')).toEqual({ v: 2, unlocked: 3, fill: { 1: 1, 2: 1 } });
+    });
+
+    test("runs fill a country by what they captured over its target", () => {
+        const level = LEVELS[0];
+        expect(runTarget(level)).toBeCloseTo(level.winShare);
+        const first = recordRun(level, level.winShare * 0.3, false);
+        expect(first).toMatchObject({ before: 0, won: false, conquered: false });
+        expect(first.after).toBeCloseTo(0.3);
+        expect(runTarget(level)).toBeCloseTo(level.winShare * 0.7);
         expect(progress.value.unlocked).toBe(1);
-        expect(progress.value.best[1]).toBe(0.42);
-        recordResult(1, 0.3, false);
-        expect(progress.value.best[1]).toBe(0.42);
-        recordResult(1, 0.71, true);
+
+        // A run never takes more than what is left, and nothing for nothing.
+        expect(recordRun(level, -0.1, false).after).toBeCloseTo(0.3);
+        const won = recordRun(level, level.winShare * 0.7, true);
+        expect(won).toMatchObject({ after: 1, won: true, conquered: true });
         expect(progress.value.unlocked).toBe(2);
         expect(nextLevel().id).toBe(2);
-        recordResult(LEVELS.length, 0.95, true);
-        expect(progress.value.unlocked).toBe(LEVELS.length);
+
+        // Playing a conquered country again asks for the full target and
+        // opens nothing new.
+        expect(runTarget(level)).toBeCloseTo(level.winShare);
+        expect(recordRun(level, 0.1, true)).toMatchObject({ won: true, conquered: false });
+        expect(levelFill(level.id)).toBe(1);
     });
 });
 

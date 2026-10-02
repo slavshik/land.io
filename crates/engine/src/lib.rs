@@ -57,7 +57,8 @@ impl Game {
         self.engine.set_field_circle(segments)
     }
 
-    /// Make this game a level won at `win_share` of the field (0 = endless),
+    /// Make this game a level won by capturing `win_share` of the field
+    /// beyond the starting circle (0 = endless),
     /// whose dead bots come back `bot_respawns` times in all (negative =
     /// always), starting it as playing.
     pub fn configure_level(&mut self, win_share: f32, bot_respawns: i32) {

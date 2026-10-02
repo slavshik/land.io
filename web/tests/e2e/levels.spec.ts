@@ -52,18 +52,20 @@ test.beforeEach(async ({ page }) => {
 /**
  * A won level holds still behind its card, keeps the win, and Next builds
  * the next level's game in place: its grid, its bots, no new shaders.
- * Autoplay makes the capture; a target just above the starting circle's
- * share (about 9% on level 1) makes one capture enough.
+ * Autoplay makes the capture; a 3% target (beyond the starting circle)
+ * makes one capture enough.
  */
 test("winning a level opens the next one", async ({ page }) => {
     test.setTimeout(90_000);
-    await page.goto("/?level=1&winShare=0.12&autoplay");
+    await page.goto("/?level=1&winShare=0.03&autoplay");
     await expect(page.getByTestId("level-hud")).toContainText("LEVEL 1", { timeout: 15_000 });
     await expect(page.getByTestId("lobby")).toHaveCount(0);
 
-    const won = page.getByTestId("level-won");
+    const won = page.getByTestId("level-result");
     await expect(won).toBeVisible({ timeout: 60_000 });
+    await expect(won).toHaveAttribute("data-outcome", "conquered");
     await expect(won).toContainText("LEVEL 1");
+    await expect(page.getByTestId("level-fill")).toHaveText("100%", { timeout: 5000 });
 
     // Paused: no more ticks while the card is up.
     const held = (await probe(page)).frames;
@@ -71,7 +73,7 @@ test("winning a level opens the next one", async ({ page }) => {
     expect((await probe(page)).frames - held, "frames after the win").toBeLessThanOrEqual(2);
 
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("paperio.progress") ?? "null"));
-    expect(stored?.unlocked).toBe(2);
+    expect(stored).toMatchObject({ v: 2, unlocked: 2, fill: { 1: 1 } });
 
     const programs = (await probe(page)).programs;
     await page.getByTestId("level-next").click();
@@ -90,8 +92,9 @@ test("winning a level opens the next one", async ({ page }) => {
     expect((await probe(page)).programs - programs, "shader programs created by the level switch").toBe(0);
 });
 
-/** Dying fails the level; Play again builds the same level afresh. */
-test("dying fails the level and play again retries it", async ({ page }) => {
+/** Dying ends the run on the fill screen; Play again builds the same level
+ *  afresh. */
+test("dying ends the run and play again retries the level", async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto("/?level=1");
     await expect(page.getByTestId("level-hud")).toContainText("LEVEL 1", { timeout: 15_000 });
@@ -111,8 +114,9 @@ test("dying fails the level and play again retries it", async ({ page }) => {
     }
     await page.keyboard.up(held);
 
-    const over = page.getByTestId("game-over");
+    const over = page.getByTestId("level-result");
     await expect(over).toBeVisible({ timeout: 5000 });
+    await expect(over).toHaveAttribute("data-outcome", "run");
     const builds = (await probe(page)).ready.length;
     await page.getByTestId("play-again").click();
     await expect(over).toHaveCount(0);
@@ -126,8 +130,8 @@ test("dying fails the level and play again retries it", async ({ page }) => {
  *  level, the furthest one open. (Autoplay's player is never parked.) */
 test("menu after a win returns to the lobby and play continues", async ({ page }) => {
     test.setTimeout(90_000);
-    await page.goto("/?level=1&winShare=0.12&autoplay");
-    await expect(page.getByTestId("level-won")).toBeVisible({ timeout: 60_000 });
+    await page.goto("/?level=1&winShare=0.03&autoplay");
+    await expect(page.getByTestId("level-result")).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("level-menu").click();
     await expect(page.getByTestId("lobby")).toBeVisible();
     await expect(page.getByTestId("level-hud")).toHaveCount(0);
@@ -159,4 +163,45 @@ test("level 1 hints at steering, then leaving and claiming land", async ({ page 
     expect([...steps]).toEqual(expect.arrayContaining(["return", "goal"]));
     expect(steps.has("steer"), "the steer hint went at the first key press").toBe(false);
     await expect(hint).toHaveCount(0, { timeout: 6000 });
+});
+
+/** What a run captured stays in the country: the fill screen adds it, and
+ *  the next run's bar starts from it. */
+test("a run's capture fills the country and the next run starts from it", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto("/?level=1");
+    await expect.poll(async () => (await probe(page)).alive, { timeout: 15_000 }).toBe(true);
+    const share = page.getByTestId("level-share");
+    await expect(share).toHaveText("0%");
+
+    // One loop out and back to capture something.
+    for (const [key, ms] of [["KeyD", 1100], ["KeyW", 700], ["KeyA", 1100], ["KeyS", 2500]] as const) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(ms);
+        await page.keyboard.up(key);
+        if ((await share.textContent()) !== "0%") break;
+    }
+    await expect(share).not.toHaveText("0%", { timeout: 5000 });
+
+    // Then spin until dead.
+    const spin = ["KeyW", "KeyD", "KeyS", "KeyA"];
+    let held = "KeyW";
+    const giveUp = Date.now() + 40_000;
+    for (let i = 0; Date.now() < giveUp && (await probe(page)).alive; i++) {
+        await page.keyboard.up(held);
+        held = spin[i % 4];
+        await page.keyboard.down(held);
+        await page.waitForTimeout(110);
+    }
+    await page.keyboard.up(held);
+
+    const result = page.getByTestId("level-result");
+    await expect(result).toHaveAttribute("data-outcome", "run", { timeout: 5000 });
+    const gain = parseInt((await page.getByTestId("level-gain").textContent())!.slice(1), 10);
+    expect(gain).toBeGreaterThan(0);
+    await expect(page.getByTestId("level-fill")).toHaveText(`${gain}%`, { timeout: 5000 });
+
+    await page.getByTestId("play-again").click();
+    await expect(result).toHaveCount(0);
+    await expect(share).toHaveText(`${gain}%`, { timeout: 15_000 });
 });

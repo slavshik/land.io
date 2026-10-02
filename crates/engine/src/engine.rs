@@ -82,9 +82,11 @@ pub struct GameEngine {
     groove: render::GrooveScratch,
     /// Reused by `tick_bots`: the box round each player's trail, for hunting.
     hunt_boxes: Vec<[f32; 4]>,
-    /// The main player's target share of the field; 0 is endless play.
-    /// See `level.rs`.
+    /// The main player's target share of the field, beyond `start_area`;
+    /// 0 is endless play. See `level.rs`.
     win_share: f32,
+    /// The main player's zone area when the level was configured.
+    start_area: f32,
     level_state: LevelState,
     /// Bot respawns left, shared by every bot; `None` is unlimited.
     bot_respawns: Option<u32>,
@@ -132,6 +134,7 @@ impl GameEngine {
             groove: render::GrooveScratch::default(),
             hunt_boxes: Vec::new(),
             win_share: 0.0,
+            start_area: 0.0,
             level_state: LevelState::Playing,
             bot_respawns: None,
         }
