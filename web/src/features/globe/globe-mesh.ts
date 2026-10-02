@@ -63,7 +63,7 @@ export interface CountryMesh {
      *  whose first face is not after it. */
     firstFace: number[];
     /** Per country: the middle of its largest polygon, lon/lat degrees, and
-     *  that polygon's span in degrees, for focusing and pins. */
+     *  that polygon's longer side in degrees of arc, for focusing and the dive. */
     centres: { lon: number; lat: number; span: number }[];
 }
 
@@ -100,7 +100,11 @@ export function buildCountryMesh(countries: GlobeCountry[]): CountryMesh {
                     minY = Math.min(minY, p.y);
                     maxY = Math.max(maxY, p.y);
                 }
-                best = { area, lon: (minX + maxX) / 2, lat: (minY + maxY) / 2, span: Math.max(maxX - minX, maxY - minY) };
+                // East–west degrees shrink toward the poles: the span is the
+                // longer side as seen on the globe, in degrees of arc.
+                const lat = (minY + maxY) / 2;
+                const across = (maxX - minX) * Math.cos((lat * Math.PI) / 180);
+                best = { area, lon: (minX + maxX) / 2, lat, span: Math.max(across, maxY - minY) };
             }
         }
         runs.push([start, positions.length / 3 - start]);
