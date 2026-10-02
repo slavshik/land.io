@@ -19,6 +19,8 @@ export interface GameParams {
     field?: "circle" | "square";
     /** Start straight into this campaign level, skipping the start screen. */
     level?: number;
+    /** With `level`, its bot count instead of the level's own (tests). */
+    levelBots?: number;
     /** Override every level's winning share, 0..1. For tests. */
     winShare?: number;
 }
@@ -37,7 +39,7 @@ export interface UrlParamDoc {
  * debug builds, because a production build ignores them.
  */
 export const URL_PARAMS: readonly UrlParamDoc[] = [
-    { usage: "bots=N", key: "bots", description: "Number of bots, 0–50. Default 10." },
+    { usage: "bots=N", key: "bots", description: "Number of bots, 0–50. Default 10. With level=N, replaces that level's own count." },
     {
         usage: "gridSize=N",
         key: "gridSize",
@@ -119,6 +121,7 @@ export function parseGameParams(): GameParams {
         waypoints: __DEBUG__ && search.has("waypoints"),
         field: search.get("field") === "square" ? "square" : "circle",
         level: optionalClampInt(search.get("level"), 1, 999),
+        levelBots: search.has("level") ? optionalClampInt(search.get("bots"), 0, 50) : undefined,
         winShare: optionalClampFloat(search.get("winShare"), 0.01, 1)
     };
 }

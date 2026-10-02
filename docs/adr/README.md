@@ -91,3 +91,4 @@
 * [89. Fill the country in 3D](0089-fill-the-country-in-3d.md)
 * [90. Pause a level and exit to the menu](0090-pause-a-level-and-exit-to-the-menu.md)
 * [91. Rounded country-shaped fields](0091-rounded-country-shaped-fields.md)
+* [92. Level specs steer by distance, without bots](0092-level-specs-steer-by-distance-without-bots.md)
