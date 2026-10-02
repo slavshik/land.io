@@ -61,12 +61,24 @@ impl Game {
     /// Make this game a level won by capturing `win_share` of the field
     /// beyond the starting circle (0 = endless),
     /// whose dead bots come back `bot_respawns` times in all (negative =
-    /// always), starting it as playing.
-    pub fn configure_level(&mut self, win_share: f32, bot_respawns: i32) {
+    /// always), and whose main player may be revived `revives` times,
+    /// starting it as playing.
+    pub fn configure_level(&mut self, win_share: f32, bot_respawns: i32, revives: u32) {
         self.engine.configure_level(win_share, u32::try_from(bot_respawns).ok());
+        self.engine.set_revives(revives);
     }
 
-    /// 0 playing, 1 won, 2 failed. See `LevelState`.
+    /// Bring the downed main player back. False if it is not downed.
+    pub fn revive_human(&mut self) -> bool {
+        self.engine.revive_human()
+    }
+
+    /// End the downed main player's life. False if it is not downed.
+    pub fn finish_human_death(&mut self) -> bool {
+        self.engine.finish_human_death()
+    }
+
+    /// 0 playing, 1 won, 2 failed, 3 the main player downed. See `LevelState`.
     pub fn level_state(&self) -> u8 {
         self.engine.level_state() as u8
     }

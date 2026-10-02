@@ -65,6 +65,9 @@ pub const PLAYER_RADIUS: f32 = 0.5;
 /// Duration of the dying grace period (seconds).
 pub const DYING_DURATION: f32 = 0.3;
 
+/// Seconds a revived player's trail cannot be cut (docs/adr/0097).
+pub const REVIVE_SHIELD: f32 = 2.0;
+
 /// Most kills one life remembers. Past this the oldest are forgotten; the
 /// renderer draws each as a tail cube, so the list stays short.
 pub const MAX_KILLS: usize = 64;
@@ -106,6 +109,15 @@ pub struct PlayerState {
     /// clears it.
     #[serde(default)]
     pub collected: [u32; crate::collectible::KIND_COUNT],
+    /// Held between a death and the decision to revive: alive but frozen, out
+    /// of every collision, keeping its zone. Level mode only; see
+    /// `GameEngine::down_or_kill`.
+    #[serde(default)]
+    pub downed: bool,
+    /// Seconds left in which nothing cuts this player's trail, its own
+    /// crossing included. Set on a revive.
+    #[serde(default)]
+    pub shield: f32,
 }
 
 impl PlayerState {
@@ -122,6 +134,8 @@ impl PlayerState {
             killed_by: 0,
             score: 0,
             collected: [0; crate::collectible::KIND_COUNT],
+            downed: false,
+            shield: 0.0,
         }
     }
 

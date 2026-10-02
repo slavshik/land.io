@@ -26,7 +26,7 @@ impl GameEngine {
         // Self-intersection check — same as enemy trail crossing: start dying grace period
         {
             let state = self.world.get::<&PlayerState>(entity).unwrap();
-            if state.outside_zone && !state.is_dying() {
+            if state.outside_zone && !state.is_dying() && state.shield <= 0.0 {
                 let trail = self.world.get::<&Trail>(entity).unwrap();
                 if let Some(arc) = trail.self_cut_arc(prev_x, prev_y, new_x, new_y) {
                     drop(trail);
@@ -108,7 +108,7 @@ impl GameEngine {
                     let trail = self.world.get::<&Trail>(entity).unwrap();
                     if trail.length(new_x, new_y) > MAX_TRAIL_LENGTH {
                         drop(trail);
-                        self.kill_entity(entity, idx);
+                        self.down_or_kill(entity, idx, 0);
                     }
                 }
             } else if !in_own_zone {

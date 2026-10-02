@@ -56,7 +56,7 @@ test("winning a level opens the next one", async ({ page }) => {
  *  afresh. Level 2: roomier than the tutorial's, for steering into a trail. */
 test("dying ends the run and play again retries the level", async ({ page }) => {
     test.setTimeout(150_000);
-    await page.goto("/?level=2&bots=0");
+    await page.goto("/?level=2&bots=0&ads=none");
     await expect(page.getByTestId("level-hud")).toContainText("LEVEL 2", { timeout: 15_000 });
     await expect.poll(async () => (await probe(page)).alive).toBe(true);
 
@@ -123,7 +123,7 @@ test("level 1 hints at steering, then leaving and claiming land", async ({ page 
  *  the next run's bar starts from it. */
 test("a run's capture fills the country and the next run starts from it", async ({ page }) => {
     test.setTimeout(150_000);
-    await page.goto("/?level=2&bots=0");
+    await page.goto("/?level=2&bots=0&ads=none");
     await expect.poll(async () => (await probe(page)).alive, { timeout: 15_000 }).toBe(true);
     const share = page.getByTestId("level-share");
     await expect(share).toHaveText("0%");

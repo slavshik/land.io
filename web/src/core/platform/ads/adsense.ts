@@ -83,6 +83,9 @@ export const adsenseProvider: AdProvider = {
                 type: kind === "rewarded" ? "reward" : "next",
                 name: placement,
                 beforeAd: () => (started = true),
+                // Comes after the reward's verdict (adViewed / adDismissed),
+                // so the game need not wait on adBreakDone as well.
+                afterAd: () => finish({ shown: true, rewarded: kind === "rewarded" && viewed }),
                 adBreakDone: info => {
                     const shown = started || info.breakStatus === "viewed" || info.breakStatus === "dismissed";
                     finish({ shown, rewarded: kind === "rewarded" && viewed });

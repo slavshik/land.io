@@ -96,3 +96,4 @@
 * [94. Stars round the globe, and turn before diving](0094-stars-round-the-globe-and-turn-before-diving.md)
 * [95. Author country fields as SVG](0095-author-country-fields-as-svg.md)
 * [96. Pause by reason, and an ad layer with AdSense](0096-pause-by-reason-and-an-ad-layer-with-adsense.md)
+* [97. An ad-paid revive downs the human in level mode](0097-ad-paid-revive-downs-the-human-in-level-mode.md)

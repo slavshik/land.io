@@ -7,6 +7,8 @@
  *   { type: "input", angle: number }
  *   { type: "respawn" }
  *   { type: "leave" }                — park the human (the lobby) until respawn
+ *   { type: "revive" }               — bring the downed human back
+ *   { type: "finishDeath" }          — the downed human dies after all
  *   { type: "addBot" }
  *   { type: "loadLevel", level: LevelSetup, fieldOutline } — a fresh game; answers "ready"
  *
@@ -65,7 +67,7 @@ async function initialize(params: GameParams, fieldOutline: number[]) {
  * A new game in place of the current one: the start-up game, or a level.
  * Answers "ready" with what the main thread needs to rebuild its world.
  */
-function build({ bots, gridSize, cellSize, autoplay, winShare, botRespawns }: LevelSetup, fieldOutline: number[]) {
+function build({ bots, gridSize, cellSize, autoplay, winShare, botRespawns, revives = 0 }: LevelSetup, fieldOutline: number[]) {
     game?.free();
     pendingAngle = null;
     game = new Game(gridSize, cellSize);
@@ -80,7 +82,7 @@ function build({ bots, gridSize, cellSize, autoplay, winShare, botRespawns }: Le
     for (let i = 0; i < bots; i++) {
         game.add_bot();
     }
-    game.configure_level(winShare, botRespawns);
+    game.configure_level(winShare, botRespawns, revives);
 
     stride = game.player_stride();
     if (game.collectible_stride() !== COLLECTIBLE_STRIDE || game.collect_event_stride() !== COLLECT_EVENT_STRIDE) {
@@ -350,6 +352,12 @@ function handleMessage(e: MessageEvent) {
             break;
         case "leave":
             game?.leave();
+            break;
+        case "revive":
+            game?.revive_human();
+            break;
+        case "finishDeath":
+            game?.finish_human_death();
             break;
         case "addBot":
             game?.add_bot();

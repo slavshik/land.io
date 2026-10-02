@@ -192,7 +192,8 @@ diagnostic harnesses, not part of the Chromium regression gate.
   Preserve the implemented grace periods and capture ordering (`engine.rs`
   tick order, `engine/capture.rs`, `engine/life.rs`).
 - The simulation keeps ticking while the human is dead; respawn must not freeze
-  bots (ADR 43).
+  bots (ADR 43). Only a level's revive offer pauses it, while the human is
+  downed (ADR 97).
 - Collectibles are static pickups: each stays where it appeared until taken or
   expired, and never moves, pushes or kills. A death drops a skull; a kill also
   spills coins over 15% of the grid cells the victim held. A player
