@@ -42,7 +42,7 @@ import {
     type LevelDef
 } from "../features/levels";
 import { globeFocus, setGlobePlayHandler } from "../features/globe";
-import { endLife, lobbyFocus, lobbyPhase, setJoinHandler, setMenuHandler, startLife } from "../features/lobby";
+import { endLife, lobbyFocus, lobbyPhase, setJoinHandler, setMenuHandler, startLife, togglePause } from "../features/lobby";
 import { clearMinimapZone, minimapVisible, setMinimapWorld, updateMinimap } from "../features/minimap";
 import { cubeRenderSystem, disposeCube, updateNameTags } from "../features/players";
 import { disposeTrail, setTrailWeaveEnabled, trailRenderSystem, trailSyncSystem } from "../features/trails";
@@ -146,7 +146,8 @@ async function start() {
     bindKeyboard({
         toggleMinimap: () => (minimapVisible.value = !minimapVisible.value),
         requestSnapshot: () => worker.postMessage({ type: "snapshot" }),
-        reportBug: triggerBugReport
+        reportBug: triggerBugReport,
+        togglePause
     });
 
     // --- Debug-only (`__DEBUG__`): fps meter + ray debug ---
@@ -281,8 +282,11 @@ async function start() {
             void startLevel(level);
         });
         // The menu's game is the one just played, with the human parked and
-        // the camera back in from the win.
-        setMenuHandler(() => {
+        // the camera back in from the win. Leaving a run from the pause menu
+        // banks what it took, as a death would.
+        setMenuHandler(from => {
+            const level = currentLevel.peek();
+            if (from === "paused" && level) recordRun(level, attemptGain(), false);
             worker.postMessage({ type: "leave" });
             resetWinCelebration();
         });
@@ -323,7 +327,7 @@ async function start() {
         // A won level holds still behind its card, the globe covers the game,
         // and a loading level has no game yet.
         const phaseNow = lobbyPhase.value;
-        if (levelLoading || phaseNow === "won" || phaseNow === "globe") {
+        if (levelLoading || phaseNow === "won" || phaseNow === "globe" || phaseNow === "paused") {
             pendingDt = 0;
         } else if (frame.ticksInFlight < 2) {
             frame.ticksInFlight++;

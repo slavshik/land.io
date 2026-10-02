@@ -5,6 +5,8 @@ interface KeyboardActions {
     requestSnapshot: () => void;
     reportBug?: () => void;
     toggleRays?: () => void;
+    /** Escape: pause or resume a level. */
+    togglePause?: () => void;
 }
 
 /**
@@ -20,6 +22,9 @@ export function bindKeyboard(actions: KeyboardActions) {
                 break;
             case "b":
                 actions.reportBug?.();
+                break;
+            case "escape":
+                actions.togglePause?.();
                 break;
         }
 

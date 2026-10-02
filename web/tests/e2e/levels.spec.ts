@@ -214,3 +214,37 @@ test("a run's capture fills the country and the next run starts from it", async 
     await expect(result).toHaveCount(0);
     await expect(share).toHaveText(`${gain}%`, { timeout: 15_000 });
 });
+
+/** The pause button holds the level; Resume carries on, Exit banks the run
+ *  and goes back to the start screen. */
+test("pause holds the level and exit banks the run", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto("/?level=1");
+    await expect.poll(async () => (await probe(page)).alive, { timeout: 15_000 }).toBe(true);
+    const share = page.getByTestId("level-share");
+    for (const [key, ms] of [["KeyD", 1100], ["KeyW", 700], ["KeyA", 1100], ["KeyS", 2500]] as const) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(ms);
+        await page.keyboard.up(key);
+        if ((await share.textContent()) !== "0%") break;
+    }
+    await expect(share).not.toHaveText("0%", { timeout: 5000 });
+
+    await page.getByTestId("pause").click();
+    await expect(page.getByTestId("pause-menu")).toBeVisible();
+    const held = (await probe(page)).frames;
+    await page.waitForTimeout(600);
+    expect((await probe(page)).frames - held, "frames while paused").toBeLessThanOrEqual(2);
+
+    await page.getByTestId("resume").click();
+    await expect(page.getByTestId("pause-menu")).toHaveCount(0);
+    await expect.poll(async () => (await probe(page)).frames).toBeGreaterThan(held + 20);
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("pause-menu")).toBeVisible();
+    await page.getByTestId("exit").click();
+    await expect(page.getByTestId("lobby")).toBeVisible();
+    await expect(page.getByTestId("level-hud")).toHaveCount(0);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("paperio.progress") ?? "null"));
+    expect(stored?.fill?.[1] ?? 0, "the run's land is banked").toBeGreaterThan(0);
+});

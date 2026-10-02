@@ -1,4 +1,4 @@
-import { lobbyPhase } from "../lobby";
+import { lobbyPhase, pauseGame } from "../lobby";
 import { currentLevel, levelBanked, levelShare, levelStart } from "./level-state";
 import { runCredit } from "./progress";
 import styles from "./level-hud.module.css";
@@ -15,12 +15,16 @@ function percent(fill: number): string {
 export function LevelHud() {
     const level = currentLevel.value;
     const phase = lobbyPhase.value;
-    if (!level || (phase !== "playing" && phase !== "won")) return null;
+    if (!level || (phase !== "playing" && phase !== "paused" && phase !== "won")) return null;
     const banked = levelBanked.value;
     const start = levelStart.value;
     const run = start < 0 ? 0 : Math.min(1 - banked, runCredit(level, levelShare.value - start));
     return (
         <div className={styles.chip} data-testid="level-hud">
+            <button type="button" className={styles.pause} onClick={pauseGame} aria-label="Pause" data-testid="pause">
+                <i />
+                <i />
+            </button>
             <span className={styles.level}>LEVEL {level.id}</span>
             <div className={styles.bar}>
                 <div className={styles.banked} style={{ width: `${banked * 100}%` }} />
