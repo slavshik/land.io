@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Editable country SVG fields
+
+- [x] Replaced baked point JSON with editable country SVGs, safe missing-only baking and SVG-backed runtime/regressions ([ADR 95](adr/0095-author-country-fields-as-svg.md)); passed `make check` (348 Rust, 12 unit, 75 Chromium tests), exact outline comparison and mobile game/minimap/fill checks.
+
 ## 2026-10-03 — Platform-independent field bake
 
 - [x] The field bake used `Math.cos`, which differs in the last bit between Linux and macOS and moved a Ukraine point by 0.0056, failing CI's fresh-bake check; it now uses an arithmetic cosine (error under 1e-10), the check is exact again, and `make check` passed.

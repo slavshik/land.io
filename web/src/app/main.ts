@@ -30,7 +30,6 @@ import {
     attemptGain,
     currentLevel,
     levelById,
-    levelFieldOutline,
     levelResult,
     nextLevel,
     noteSteer,
@@ -243,9 +242,9 @@ async function start() {
         startAttempt(level);
         try {
             // The country's own outline; the old disc or square if it will not load.
-            const outline =
-                (await levelFieldOutline(level.id)) ??
-                (await loadFieldOutline(level.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD));
+            const outline = await loadFieldOutline(level).catch(() =>
+                loadFieldOutline(level.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD)
+            );
             const next = await loadLevel(
                 worker,
                 {

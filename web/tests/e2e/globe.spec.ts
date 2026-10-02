@@ -1,11 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { countryField } from "../helpers/country-field";
 import { LEVELS } from "../../src/features/levels/level-table";
-
-/** The baked country fields the game loads. */
-const FIELDS = JSON.parse(readFileSync(new URL("../../public/levels/fields.json", import.meta.url), "utf8")) as {
-    levels: { id: number; outline: number[] }[];
-};
 
 /**
  * The level select: Play on the start screen opens a globe on the furthest
@@ -50,7 +45,7 @@ test("play opens the globe on level 1 and its play starts it", async ({ page }) 
     });
     expect(grids.at(-1)).toBe(LEVELS[0].gridSize);
     // The field is the country's outline, not a disc.
-    expect(points.at(-1)).toBe(FIELDS.levels[0].outline.length / 2);
+    expect(points.at(-1)).toBe(countryField(LEVELS[0].svg, LEVELS[0].country.name).length / 2);
 });
 
 test("arrows and pins pick levels, and a locked one cannot be played", async ({ page }) => {
