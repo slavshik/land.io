@@ -53,6 +53,24 @@ export function loadCountries(): Promise<GlobeCountry[]> {
 }
 
 /**
+ * cos of a latitude in degrees (|lat| ≤ 90), from arithmetic alone: a
+ * Taylor series good to about 1e-12 there. `Math.cos` can differ in the last
+ * bit between platforms, which moves baked level fields a pixel apart on
+ * Linux and macOS; plain arithmetic is the same everywhere.
+ */
+function cosLatitude(degrees: number): number {
+    const x = (degrees * Math.PI) / 180;
+    const x2 = x * x;
+    let term = 1;
+    let sum = 1;
+    for (let k = 1; k <= 7; k++) {
+        term *= -x2 / ((2 * k - 1) * (2 * k));
+        sum += term;
+    }
+    return sum;
+}
+
+/**
  * A country's largest polygon as a flat outline, x east and y north, in units
  * of its longer side (so it spans 1 that way), centred on the origin.
  * Longitude is scaled by the cosine of the middle latitude, which keeps the
@@ -77,7 +95,7 @@ export function countryOutline(country: GlobeCountry): number[] {
         minY = Math.min(minY, best[i + 1]);
         maxY = Math.max(maxY, best[i + 1]);
     }
-    const k = Math.cos((((minY + maxY) / 2) * Math.PI) / 180);
+    const k = cosLatitude((minY + maxY) / 2);
     const flat = best.map((v, i) => (i % 2 === 0 ? v * k : v));
     for (let i = 0; i < flat.length; i += 2) {
         minX = Math.min(minX, flat[i]);

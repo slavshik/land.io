@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Platform-independent field bake
+
+- [x] The field bake used `Math.cos`, which differs in the last bit between Linux and macOS and moved a Ukraine point by 0.0056, failing CI's fresh-bake check; it now uses an arithmetic cosine (error under 1e-10), the check is exact again, and `make check` passed.
+
 ## 2026-10-03 — Globe stars and dive turn
 
 - [x] Added the star sphere round the globe, let phones zoom out to the whole globe, and made Play turn the chosen country to the front before diving; the globe ignores input while diving, so the dive always starts the level ([ADR 94](adr/0094-stars-round-the-globe-and-turn-before-diving.md)); passed `make check`, globe-flow specs 70/70 and desktop/phone screenshots.
