@@ -5,10 +5,17 @@
  * stays dead once killed, hints, and half the field to win. Fields are circle and square stand-ins
  * until countries land (docs/LEVELS-PLAN.md).
  */
+/** A level's country on the globe: world-atlas's ISO 3166-1 numeric id. */
+export interface LevelCountry {
+    id: string;
+    name: string;
+}
+
 export interface LevelDef {
     /** 1-based, also the order of play. */
     id: number;
     name: string;
+    country: LevelCountry;
     field: "circle" | "square";
     /** Cells per side of the square grid; the field's longer side fills it. */
     gridSize: number;
@@ -23,7 +30,28 @@ export interface LevelDef {
     tutorial: boolean;
 }
 
-const COUNT = 14;
+/**
+ * The first chapter's countries, smallest first: compact shapes only. A
+ * proposal until the player picks the list (docs/LEVELS-PLAN.md).
+ */
+const COUNTRIES: readonly LevelCountry[] = [
+    { id: "442", name: "Luxembourg" },
+    { id: "705", name: "Slovenia" },
+    { id: "056", name: "Belgium" },
+    { id: "756", name: "Switzerland" },
+    { id: "372", name: "Ireland" },
+    { id: "203", name: "Czechia" },
+    { id: "348", name: "Hungary" },
+    { id: "100", name: "Bulgaria" },
+    { id: "642", name: "Romania" },
+    { id: "616", name: "Poland" },
+    { id: "276", name: "Germany" },
+    { id: "724", name: "Spain" },
+    { id: "250", name: "France" },
+    { id: "804", name: "Ukraine" }
+];
+
+const COUNT = COUNTRIES.length;
 const GRID = [20, 120];
 const BOTS = [1, 22];
 /** Respawns per bot, so the pool grows with both. */
@@ -42,7 +70,8 @@ export const LEVELS: readonly LevelDef[] = Array.from({ length: COUNT }, (_, i) 
     const bots = Math.round(ramp(BOTS, t));
     return {
         id: i + 1,
-        name: `Level ${i + 1}`,
+        name: COUNTRIES[i].name,
+        country: COUNTRIES[i],
         field: i % 2 === 0 ? "circle" : "square",
         // Even, so the grid stays centred on whole cells.
         gridSize: Math.round(ramp(GRID, t) / 2) * 2,

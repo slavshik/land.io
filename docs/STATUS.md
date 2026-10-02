@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-02 — Globe level select
+
+- [x] Play now opens a 3D globe of the world to pick a level's country, with pins, arrows and taps, diving in to start it ([ADR 88](adr/0088-pick-levels-on-a-globe.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 56 Chromium regressions) and desktop and phone screenshot checks.
+
 ## 2026-10-02 — Countries fill run by run
 
 - [x] Made each country fill over several runs, banking what a run captured, with a fill screen at the end of every run ([ADR 87](adr/0087-countries-fill-run-by-run.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 53 Chromium regressions), unchanged attract-mode checksums and a mobile screenshot check.

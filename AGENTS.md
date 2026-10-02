@@ -70,8 +70,8 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `crates/engine/src/render_buffer.rs` | Flat buffers exported through WASM memory |
 | `crates/engine/src/probes/` | Test-only diagnostic probes |
 | `web/src/app/` | Entry and game loop (`main.ts`), UI root, frame fan-out, snapshot mode, debug tools |
-| `web/src/features/` | Gameplay slices (players, trails, zones, death, kills, collectibles, leaderboard, minimap, lobby, levels, controls, …): 3D systems, HUD and state together |
-| `web/src/core/` | Worker, bridge and frame layout (`engine/`), `bitecs` render-state mirror (`ecs/`), Three.js stage (`scene/`), player names and colours (`identity/`) |
+| `web/src/features/` | Gameplay slices (players, trails, zones, death, kills, collectibles, leaderboard, minimap, lobby, levels, globe, controls, …): 3D systems, HUD and state together |
+| `web/src/core/` | Worker, bridge and frame layout (`engine/`), `bitecs` render-state mirror (`ecs/`), Three.js stage (`scene/`), player names and colours (`identity/`), world countries (`geo/`) |
 | `web/src/shared/` | URL params, small utilities, UI kit, ambient types; no game knowledge |
 | `web/tests/`, `web/playwright.config.ts` | Browser regressions and performance diagnostics |
 | `server/` | Nakama TypeScript match-handler scaffold and Docker services |
@@ -105,6 +105,7 @@ make hooks
 | Full lint (Rust + Web) | `make lint` |
 | Rust tests | `make test-rust` (or `cargo test -p paper-io-engine`) |
 | Web unit tests (pure TS, `web/unit/`) | `make test-web-unit` (or `cd web && bun run test:unit`) |
+| Rebake globe countries (`public/globe/`) | `(cd web && bun run globe:data)` |
 | One Rust test | `cargo test -p paper-io-engine <test_name>` |
 | Rust lint, native and WASM, warnings as errors | `make lint-rust` |
 | Web lint | `make lint-web` (or `cd web && bun run lint`) |
