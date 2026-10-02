@@ -48,3 +48,15 @@ export async function loadFieldOutline(field: LevelField): Promise<number[]> {
     }
     return flat.map(n => Math.max(-1, Math.min(1, n)));
 }
+
+/**
+ * An outline (east right, north up, as the SVG and the globe draw it) as the
+ * game's field: x negated, because the follow camera and the minimap draw
+ * game +x on the screen's left. Reversed, so it stays counter-clockwise.
+ * Only the game's copy; the fill screen draws the outline as it is (ADR 99).
+ */
+export function toGameOutline(outline: readonly number[]): number[] {
+    const out: number[] = [];
+    for (let i = outline.length - 2; i >= 0; i -= 2) out.push(-outline[i], outline[i + 1]);
+    return out;
+}

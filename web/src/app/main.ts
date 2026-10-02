@@ -3,7 +3,7 @@ import { entitySyncSystem } from "../core/ecs/entity-sync";
 import { getCameraTargetPosition } from "../core/ecs/camera-target";
 import { wasmSyncSystem } from "../core/ecs/wasm-sync";
 import { GameWorld } from "../core/ecs/world";
-import { DEFAULT_FIELD, SQUARE_FIELD, loadFieldOutline } from "../core/engine/level-field";
+import { DEFAULT_FIELD, SQUARE_FIELD, loadFieldOutline, toGameOutline } from "../core/engine/level-field";
 import { P } from "../core/engine/frame-layout";
 import { setOwnerGrid } from "../core/engine/owner-grid";
 import {
@@ -91,7 +91,10 @@ async function start() {
         return startSnapshotMode(canvas, gameParams);
     }
 
-    const fieldOutline = await loadFieldOutline(gameParams.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD);
+    // Every field reaches the worker through `toGameOutline`, once (ADR 99).
+    const fieldOutline = toGameOutline(
+        await loadFieldOutline(gameParams.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD)
+    );
     const worker = new Worker(new URL("../core/engine/game-worker.ts", import.meta.url), { type: "module" });
     setTrailWeaveEnabled(!!gameParams.weave);
     const world = new GameWorld();
@@ -308,7 +311,7 @@ async function start() {
                     botRespawns: level.botRespawns,
                     revives: REVIVES_PER_RUN
                 },
-                outline
+                toGameOutline(outline)
             );
             enterWorld(next);
         } catch (error) {
