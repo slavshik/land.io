@@ -9,8 +9,9 @@ import { NOT_SHOWN, type AdKind, type AdPlacement, type AdProvider, type AdResul
 /** The publisher this build's ads are for; also in the site's `ads.txt`. */
 export const ADSENSE_CLIENT = "ca-pub-9297579852890442";
 const SCRIPT = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`;
-/** An ad that has not started by now is not coming: the game goes on. */
-const START_TIMEOUT_MS = 3000;
+/** An ad that has not started by now is not coming: the game goes on.
+ *  Preloaded breaks start at once; an unfilled one may never answer. */
+const START_TIMEOUT_MS = 1500;
 
 interface PlacementInfo {
     breakStatus: string;

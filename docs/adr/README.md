@@ -102,3 +102,4 @@
 * [100. Cancel interrupted campaign transitions](0100-cancel-interrupted-campaign-transitions.md)
 * [101. Raised globe continents with faint borders](0101-raised-globe-continents-with-faint-borders.md)
 * [102. Lightning CSS, and shared weightless styles](0102-lightning-css-and-shared-weightless-styles.md)
+* [103. Smoke curtain around ads, and a quick give-up on empty ads](0103-smoke-curtain-and-quick-give-up-on-empty-ads.md)

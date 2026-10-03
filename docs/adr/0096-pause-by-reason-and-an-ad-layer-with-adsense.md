@@ -6,6 +6,8 @@ Date: 2026-10-03
 
 Accepted
 
+Amended by [103. Smoke curtain around ads, and a quick give-up on empty ads](0103-smoke-curtain-and-quick-give-up-on-empty-ads.md)
+
 ## Context
 
 Phase 2 of the [levels plan](../LEVELS-PLAN.md) needs ads that hold the game.

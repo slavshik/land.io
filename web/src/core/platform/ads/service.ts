@@ -1,3 +1,4 @@
+import type { Curtain } from "../../../shared/ui/smoke-curtain";
 import { pause, resume } from "../../engine/pause";
 import { InterstitialCap } from "./cap";
 import { NOT_SHOWN, type AdKind, type AdPlacement, type AdProvider, type AdResult } from "./types";
@@ -6,6 +7,10 @@ import { NOT_SHOWN, type AdKind, type AdPlacement, type AdProvider, type AdResul
 const SHOW_TIMEOUT_MS = 120_000;
 /** A provider still starting by now (a script that never loads) shows nothing. */
 const INIT_WAIT_MS = 3000;
+/** After an ad of a kind came back empty, that kind is not asked for again
+ *  for this long: a network with nothing to show must not hold every
+ *  transition (nor offer a revive it cannot give). */
+const MISS_BACKOFF_MS = 60_000;
 
 export interface AdServiceOptions {
     /** Whether the player has won a level yet: no interstitial before. */
@@ -15,6 +20,8 @@ export interface AdServiceOptions {
     initWaitMs?: number;
     /** The game's pause, replaced in tests. */
     hold?: { pause(): void; resume(): void };
+    /** Darkens the screen before an ad and clears it after. */
+    curtain?: Curtain;
 }
 
 /**
@@ -27,6 +34,7 @@ export class AdService {
     private readonly timeoutMs: number;
     private readonly hold: { pause(): void; resume(): void };
     private showing = false;
+    private readonly missedAt: Record<AdKind, number> = { interstitial: -Infinity, rewarded: -Infinity };
     private ready: Promise<void>;
 
     constructor(
@@ -75,6 +83,7 @@ export class AdService {
         let wait: ReturnType<typeof setTimeout> | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let paused = false;
+        let covered = false;
         try {
             await Promise.race([
                 this.ready,
@@ -84,24 +93,33 @@ export class AdService {
             if (!this.safeReady(kind)) return NOT_SHOWN;
             this.hold.pause();
             paused = true;
+            if (this.options.curtain) {
+                covered = true;
+                await this.options.curtain.close().catch(() => {});
+            }
             const timeout = new Promise<AdResult>(settle => {
                 timer = setTimeout(() => settle(NOT_SHOWN), this.timeoutMs);
             });
             const result = await Promise.race([this.provider.show(kind, placement), timeout]);
             if (result.shown) this.cap.note(this.now());
+            else this.missedAt[kind] = this.now();
             return { shown: result.shown, rewarded: kind === "rewarded" && result.shown && result.rewarded };
         } catch (error) {
             console.warn(`Ad (${this.provider.name}) failed`, error);
+            this.missedAt[kind] = this.now();
             return NOT_SHOWN;
         } finally {
             clearTimeout(wait);
             clearTimeout(timer);
             this.showing = false;
             if (paused) this.hold.resume();
+            // Not awaited: what comes next is revealed as the smoke clears.
+            if (covered) void this.options.curtain?.open().catch(() => {});
         }
     }
 
     private safeReady(kind: AdKind): boolean {
+        if (this.now() - this.missedAt[kind] < MISS_BACKOFF_MS) return false;
         try {
             return this.provider.isReady(kind);
         } catch {

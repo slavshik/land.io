@@ -1,0 +1,40 @@
+.curtain {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-curtain);
+    overflow: hidden;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.curtain[hidden] {
+    display: none;
+}
+
+/* The solid dark that the smoke settles into, over the puffs. */
+.backdrop {
+    position: absolute;
+    inset: 0;
+    background: #07060c;
+    opacity: 0;
+    will-change: opacity;
+}
+
+/* A small soft cloud scaled up many times: the compositor stretches one
+   small texture, so it stays blurry and cheap at any screen size. */
+.puff {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 16vmax;
+    height: 16vmax;
+    margin: -8vmax 0 0 -8vmax;
+    border-radius: 50%;
+    opacity: 0;
+    will-change: transform, opacity;
+    /* Three lobes, placed per show (`--ax`…), so no two clouds match. */
+    background:
+        radial-gradient(circle at var(--ax) var(--ay), rgb(var(--c) / 0.95) 0, rgb(var(--c) / 0.75) 20%, transparent 46%),
+        radial-gradient(circle at var(--bx) var(--by), rgb(var(--c) / 0.9) 0, rgb(var(--c) / 0.6) 18%, transparent 42%),
+        radial-gradient(circle at 50% 50%, rgb(var(--c) / 0.9) 0, rgb(var(--c) / 0.55) 34%, transparent 70%);
+}

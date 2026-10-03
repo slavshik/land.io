@@ -32,6 +32,8 @@
     --z-modal: 40;
     --z-globe: 45;
     --z-lobby: 46;
+    /* The smoke before and after an ad; the ad itself sits over it. */
+    --z-curtain: 50;
 
     --font-display: "Anton", Impact, sans-serif;
     --font-body: "Space Grotesk", system-ui, sans-serif;

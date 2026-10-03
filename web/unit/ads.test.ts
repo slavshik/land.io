@@ -116,6 +116,53 @@ describe("ad service", () => {
         expect(log.filter(l => l === "pause")).toHaveLength(3);
     });
 
+    test("an empty ad holds that kind back for a while", async () => {
+        let now = 0;
+        let shows = 0;
+        const { ads } = service(
+            {
+                show: async () => {
+                    shows++;
+                    return { shown: false, rewarded: false };
+                }
+            },
+            { now: () => now }
+        );
+        expect((await ads.rewarded("revive")).shown).toBe(false);
+        expect(ads.rewardedReady()).toBe(false);
+        expect((await ads.rewarded("revive")).shown).toBe(false);
+        expect(shows).toBe(1);
+        expect((await ads.interstitial("level-retry")).shown).toBe(false);
+        expect(shows).toBe(2);
+        now = 60_000;
+        expect(ads.rewardedReady()).toBe(true);
+    });
+
+    test("the curtain closes before the ad and opens after it", async () => {
+        const log: string[] = [];
+        const ads = new AdService(
+            {
+                name: "test",
+                init: async () => {},
+                isReady: () => true,
+                show: async () => {
+                    log.push("ad");
+                    return { shown: true, rewarded: true };
+                }
+            },
+            {
+                hasWon: () => true,
+                hold: { pause: () => log.push("pause"), resume: () => log.push("resume") },
+                curtain: {
+                    close: async () => void log.push("close"),
+                    open: async () => void log.push("open")
+                }
+            }
+        );
+        await ads.rewarded("revive");
+        expect(log).toEqual(["pause", "close", "ad", "resume", "open"]);
+    });
+
     test("no interstitial before the first win", async () => {
         const { ads, log } = service({}, { hasWon: false });
         expect((await ads.interstitial("level-retry")).shown).toBe(false);
