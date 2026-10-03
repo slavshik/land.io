@@ -10,6 +10,7 @@
  *   { type: "revive" }               — bring the downed human back
  *   { type: "finishDeath" }          — the downed human dies after all
  *   { type: "addBot" }
+ *   { type: "look", color }          — the human's colour
  *   { type: "loadLevel", level: LevelSetup, fieldOutline } — a fresh game; answers "ready"
  *
  * Messages OUT:
@@ -18,7 +19,7 @@
  */
 
 import init, { Game } from "paper-io-engine";
-import { playerColor } from "../identity/colors";
+import { playerColor, setHumanColor } from "../identity/colors";
 import type { GameParams } from "../../shared/config/url-params";
 import { COLLECT_EVENT_STRIDE, COLLECTIBLE_STRIDE, P, PLAYER_HEADER } from "./frame-layout";
 import type { LevelSetup } from "./worker-bridge";
@@ -361,6 +362,9 @@ function handleMessage(e: MessageEvent) {
             break;
         case "addBot":
             game?.add_bot();
+            break;
+        case "look":
+            setHumanColor(msg.color);
             break;
         case "snapshot":
             if (game) {

@@ -4,8 +4,8 @@ Each phase: focused commits, `make check` green, own ADR, tick here + STATUS lin
 
 ## Progress
 - [x] 0. Wallet: bank coins and skulls between runs (ADR 107)
-- [ ] 1. Player colour: the human's colour comes from the profile, not the palette slot
-- [ ] 2. Skin catalogue + ownership store
+- [x] 1. Player colour: the human's colour comes from the profile, not the palette slot (ADR 108)
+- [~] 2. Skin catalogue + ownership store (colours done, ADR 108; patterns come with 4–5)
 - [ ] 3. Start screen: skin slider (cube + trail preview, buy/equip)
 - [ ] 4. Cube skins (patterns on the cube)
 - [ ] 5. Trail skins (patterns on the trail)
@@ -29,7 +29,7 @@ PLAY → Globe → Level → run ends → coins/skulls banked → wallet
 | Earning | A run banks every coin and skull it picked up, won or lost (the life tally exists already: `life-stats.ts`). The attract match earns nothing. |
 | Revive/death | Pickups are kept on a death and on leaving from the pause menu; no penalty. Banked once per life. |
 | Skin = data | `{ id, slot: "cube" \| "trail", price, currency, colour?, pattern }`. A table in `features/shop/catalogue.ts`; no server. |
-| Colour | Its own slot, apart from the patterns. 6 palette colours are free, the other 10 cost coins; gold, black and white cost skulls. Zone = the cube's colour. |
+| Colour | Its own slot, apart from the patterns. 6 palette colours are free, the other 10 cost 150 coins; ink, snow and bullion cost 10 skulls. Zone = the cube's colour. |
 | Bots vs human colour | Bots skip the human's colour when picking from the palette, so no bot looks like the player. |
 | Cube skins | One material kind: Lambert + a small pattern atlas (stripes, dots, checker, face, …), and the skin picks a tile. No new shader per skin (ADR 76). |
 | Trail skins | One trail shader with a `uPattern` uniform (solid, dashed, zigzag, rainbow, dots), extending the existing weave `onBeforeCompile` hook. All variants are warmed up in `app/warm-up.ts`. |

@@ -1,3 +1,4 @@
+import { effect } from "@preact/signals";
 import * as THREE from "three";
 import { entitySyncSystem } from "../core/ecs/entity-sync";
 import { getCameraTargetPosition } from "../core/ecs/camera-target";
@@ -15,7 +16,7 @@ import {
     waitForReady,
     type ReadyInfo
 } from "../core/engine/worker-bridge";
-import { playerColor } from "../core/identity/colors";
+import { playerColor, setHumanColor } from "../core/identity/colors";
 import { botName } from "../core/identity/names";
 import { FollowCamera } from "../core/scene/camera";
 import { Renderer } from "../core/scene/renderer";
@@ -25,7 +26,7 @@ import { AdService, providerByName, type AdPlacement } from "../core/platform/ad
 import { SmokeCurtain } from "../shared/ui/smoke-curtain";
 import { initBugReport, triggerBugReport } from "../features/bug-report";
 import { collectibleRenderSystem, humanCoins, humanSkulls } from "../features/collectibles";
-import { bank } from "../features/shop";
+import { bank, humanLookColour } from "../features/shop";
 import { bindDevKeyboard, bindKeyboard, joystickDirection, keyboardDirection } from "../features/controls";
 import { deathDetectionSystem, deathEffectsSystem, deathFadeSystem } from "../features/death";
 import { killTailRenderSystem, killTailSyncSystem } from "../features/kills";
@@ -109,6 +110,12 @@ async function start() {
         await loadFieldOutline(gameParams.field === "square" ? SQUARE_FIELD : DEFAULT_FIELD)
     );
     const worker = new Worker(new URL("../core/engine/game-worker.ts", import.meta.url), { type: "module" });
+    // The human's colour, in both threads, from the start and on each change.
+    effect(() => {
+        const color = humanLookColour.value;
+        setHumanColor(color);
+        worker.postMessage({ type: "look", color });
+    });
     setTrailWeaveEnabled(!!gameParams.weave);
     const world = new GameWorld();
     const frame = createFrameState();
