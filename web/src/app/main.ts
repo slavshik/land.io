@@ -4,7 +4,7 @@ import { getCameraTargetPosition } from "../core/ecs/camera-target";
 import { wasmSyncSystem } from "../core/ecs/wasm-sync";
 import { GameWorld } from "../core/ecs/world";
 import { DEFAULT_FIELD, SQUARE_FIELD, loadFieldOutline, toGameOutline } from "../core/engine/level-field";
-import { P } from "../core/engine/frame-layout";
+import { P, PLAYER_HEADER } from "../core/engine/frame-layout";
 import { setOwnerGrid } from "../core/engine/owner-grid";
 import {
     attachWorkerHandlers,
@@ -225,6 +225,12 @@ async function start() {
     let pendingDt = 0;
     /** Last simulation frame whose state has been pushed into the ECS. */
     let appliedSeq = -1;
+    /** Player `i`'s trail as last synced, for the minimap. */
+    const minimapTrail = (i: number) => {
+        const h = frame.headers;
+        const eid = h ? world.eidOf(h[i * PLAYER_HEADER + P.id]) : undefined;
+        return eid === undefined ? undefined : world.trailData.get(eid);
+    };
     /** Reused so the camera update does not allocate a Vector3 every frame. */
     const camVec = new THREE.Vector3();
 
@@ -602,7 +608,7 @@ async function start() {
         renderer.render(followCam.camera);
         // After the render, which has brought the camera's matrices up to date.
         updateNameTags(frame.headers, frame.pCount);
-        updateMinimap(frame.headers);
+        updateMinimap(frame.headers, frame.pCount, minimapTrail);
         if (__DEBUG__) fpsMeter?.measure("render");
         if (__DEBUG__) fpsMeter?.tick();
 
