@@ -1,31 +1,22 @@
+@import "../../shared/ui/media.css";
+
 /* The game, blurred, under a red print screen with ink halftone. */
 .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 18px;
-    background-color: rgba(255, 46, 77, 0.9);
-    background-image: radial-gradient(rgba(17, 16, 24, 0.26) 2.2px, transparent 2.6px);
-    background-size: 10px 10px;
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    pointer-events: auto;
-    touch-action: manipulation;
+    composes: backdrop print from "../../shared/ui/pop.module.css";
+    background-color: rgb(var(--red-rgb) / 0.9);
 }
 
 .column {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    composes: column from "../../shared/ui/pop.module.css";
     gap: 26px;
+
+    @media (--phone) {
+        gap: 20px;
+    }
 }
 
-/* Slams in once. */
 .titleWrap {
-    animation: slam 0.9s ease-out both;
+    composes: slam from "../../shared/ui/pop.module.css";
 }
 
 .title {
@@ -34,13 +25,16 @@
     color: var(--cream);
     text-shadow: 8px 8px 0 var(--ink), 16px 16px 0 var(--yellow);
     white-space: nowrap;
+
+    @media (--phone) {
+        font-size: 124px;
+        text-shadow: 5px 5px 0 var(--ink), 10px 10px 0 var(--yellow);
+    }
 }
 
 .card {
-    background: var(--cream);
-    border: 3px solid var(--ink);
+    composes: card from "../../shared/ui/pop.module.css";
     border-radius: 4px;
-    box-shadow: 6px 6px 0 var(--ink);
 }
 
 .cause {
@@ -52,17 +46,30 @@
     align-items: center;
     font: 700 22px var(--font-body);
     color: var(--ink);
+
+    @media (--phone) {
+        font-size: 17px;
+        padding: 8px 14px;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
 }
 
 .killer {
-    padding: 0 6px;
-    background: var(--c);
-    border: 2px solid var(--ink);
+    composes: tag from "../../shared/ui/pop.module.css";
 }
 
+/* Five cards; on phones they wrap onto rows as their labels allow. */
 .stats {
     display: flex;
     gap: 16px;
+
+    @media (--phone) {
+        width: 100%;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
 }
 
 .stat {
@@ -72,32 +79,39 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-}
 
-.stat:nth-child(1) {
-    rotate: -3deg;
-}
+    &:nth-child(1) {
+        rotate: -3deg;
+    }
+    &:nth-child(2) {
+        rotate: 2deg;
+    }
+    &:nth-child(3) {
+        rotate: -1deg;
+    }
+    &:nth-child(4) {
+        rotate: 2.5deg;
+    }
+    &:nth-child(5) {
+        rotate: -2deg;
+    }
 
-.stat:nth-child(2) {
-    rotate: 2deg;
-}
-
-.stat:nth-child(3) {
-    rotate: -1deg;
-}
-
-.stat:nth-child(4) {
-    rotate: 2.5deg;
-}
-
-.stat:nth-child(5) {
-    rotate: -2deg;
+    @media (--phone) {
+        flex: 0 1 calc((100% - 20px) / 3);
+        width: auto;
+        padding: 10px 0 8px;
+    }
 }
 
 .value {
     font: 50px/1 var(--font-display);
     color: var(--c);
     text-shadow: 3px 3px 0 var(--ink);
+
+    @media (--phone) {
+        font-size: 32px;
+        text-shadow: 2px 2px 0 var(--ink);
+    }
 }
 
 .label {
@@ -105,90 +119,39 @@
     letter-spacing: 0.1em;
     color: var(--ink);
     text-transform: uppercase;
+
+    @media (--phone) {
+        font-size: 11px;
+    }
 }
 
 .buttons {
     display: flex;
     gap: 20px;
     margin-top: 4px;
-}
 
-.again {
-    width: 290px;
-    height: 76px;
-    font-size: 38px;
-}
-
-.menu {
-    width: 160px;
-    height: 76px;
-    font-size: 38px;
-}
-
-/* The design's `slam`, compressed to play once. */
-@keyframes slam {
-    0% {
-        transform: scale(2.6);
-        opacity: 0;
-    }
-    45% {
-        transform: scale(0.9);
-        opacity: 1;
-    }
-    72% {
-        transform: scale(1.06);
-    }
-    100% {
-        transform: scale(1);
-        opacity: 1;
-    }
-}
-
-@media (max-width: 480px) {
-    .backdrop {
-        -webkit-backdrop-filter: blur(6px);
-        backdrop-filter: blur(6px);
-    }
-    .column {
-        width: 100%;
-        gap: 20px;
-    }
-    .title {
-        font-size: 124px;
-        text-shadow: 5px 5px 0 var(--ink), 10px 10px 0 var(--yellow);
-    }
-    .cause {
-        font-size: 17px;
-        padding: 8px 14px;
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-    /* Five cards wrap onto rows as their labels allow. */
-    .stats {
-        width: 100%;
-        gap: 10px;
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-    .stat {
-        flex: 0 1 calc((100% - 20px) / 3);
-        width: auto;
-        padding: 10px 0 8px;
-    }
-    .value {
-        font-size: 32px;
-        text-shadow: 2px 2px 0 var(--ink);
-    }
-    .label {
-        font-size: 11px;
-    }
-    .buttons {
+    @media (--phone) {
         flex-direction: column;
         width: 100%;
         gap: 18px;
     }
-    .again,
-    .menu {
+}
+
+.again {
+    width: 290px;
+}
+
+.menu {
+    width: 160px;
+}
+
+/* After the widths, so the phone's full width wins. */
+.again,
+.menu {
+    height: 76px;
+    font-size: 38px;
+
+    @media (--phone) {
         width: 100%;
         height: 70px;
         font-size: 34px;

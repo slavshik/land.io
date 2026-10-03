@@ -1,0 +1,118 @@
+/*
+ * Pop Print pieces the overlays share, taken with `composes: … from` this
+ * file. Every rule is wrapped in `:where()`, weightless, so a feature's own
+ * class overrides any property here wherever the bundle puts this file.
+ */
+@import "./media.css";
+
+/* A cream card with the ink rule and offset shadow. */
+:where(.card) {
+    background: var(--cream);
+    border: var(--rule);
+    border-radius: 5px;
+    box-shadow: var(--drop);
+}
+
+/* Yellow print with a red halftone, for the strips that shout. */
+:where(.halftone) {
+    background-color: var(--yellow);
+    background-image: radial-gradient(rgb(var(--red-rgb) / 0.35) 1.4px, transparent 1.7px);
+    background-size: 6px 6px;
+}
+
+/* A full-screen layer over the game, its content centred. */
+:where(.backdrop) {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    pointer-events: auto;
+}
+
+/* The held game under an ink wash (pause, revive). */
+:where(.wash) {
+    background: rgb(var(--ink-rgb) / 0.62);
+    backdrop-filter: blur(4px);
+    animation: fade 0.2s ease-out both;
+}
+
+/* The game blurred under a print screen of ink halftone (result cards);
+   the feature gives the screen its colour. */
+:where(.print) {
+    background-image: radial-gradient(rgb(var(--ink-rgb) / 0.26) 2.2px, transparent 2.6px);
+    background-size: 10px 10px;
+    backdrop-filter: blur(12px);
+    touch-action: manipulation;
+
+    @media (--phone) {
+        backdrop-filter: blur(6px);
+    }
+}
+
+:where(.column) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    @media (--phone) {
+        width: 100%;
+    }
+}
+
+/* A held screen's title: tilted, yellow, stacked shadows. */
+:where(.heldTitle) {
+    rotate: -4deg;
+    font: 96px/0.9 var(--font-display);
+    color: var(--yellow);
+    text-shadow: 5px 5px 0 var(--ink), 10px 10px 0 var(--red);
+
+    @media (--phone) {
+        font-size: 72px;
+    }
+}
+
+/* Small print under a held screen's buttons. */
+:where(.note) {
+    font: 700 14px var(--font-body);
+    color: var(--cream);
+    opacity: 0.85;
+}
+
+/* Slams in once: a result card's title. */
+:where(.slam) {
+    animation: slam 0.9s ease-out both;
+}
+
+/* A killer's name on its colour. */
+:where(.tag) {
+    padding: 0 6px;
+    background: var(--c);
+    border: var(--rule-thin);
+}
+
+@keyframes fade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes slam {
+    0% {
+        transform: scale(2.6);
+        opacity: 0;
+    }
+    45% {
+        transform: scale(0.9);
+        opacity: 1;
+    }
+    72% {
+        transform: scale(1.06);
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}

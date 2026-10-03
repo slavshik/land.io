@@ -1,12 +1,13 @@
-/* Pop Print buttons, shared by the start and game over screens. */
-.btn {
+/* Pop Print buttons, shared by every screen. Weightless `:where()`, so a
+   screen's own class (size, padding) wins wherever the bundle puts this. */
+:where(.btn) {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
     padding: 0;
-    border: 3px solid var(--ink);
+    border: var(--rule);
     border-radius: 4px;
     font-family: var(--font-display);
     letter-spacing: 0.06em;
@@ -16,32 +17,33 @@
     transition: transform 0.08s, box-shadow 0.08s;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+
+    /* Lifts toward the pointer, presses into its shadow. */
+    &:hover {
+        transform: translate(-3px, -3px);
+        box-shadow: 11px 11px 0 var(--ink);
+    }
+
+    &:active {
+        transform: translate(6px, 6px);
+        box-shadow: 2px 2px 0 var(--ink);
+    }
 }
 
-.btn:hover {
-    transform: translate(-3px, -3px);
-    box-shadow: 11px 11px 0 var(--ink);
-}
-
-.btn:active {
-    transform: translate(6px, 6px);
-    box-shadow: 2px 2px 0 var(--ink);
-}
-
-.primary {
+:where(.primary) {
     background-color: var(--yellow);
-    background-image: radial-gradient(rgba(255, 46, 77, 0.3) 1.6px, transparent 2px);
+    background-image: radial-gradient(rgb(var(--red-rgb) / 0.3) 1.6px, transparent 2px);
     background-size: 7px 7px;
+
+    & .text {
+        text-shadow: 3px 3px 0 var(--red);
+    }
 }
 
-.primary .text {
-    text-shadow: 3px 3px 0 var(--red);
-}
-
-.secondary {
+:where(.secondary) {
     background: var(--cream);
 }
 
-.text {
+:where(.text) {
     position: relative;
 }

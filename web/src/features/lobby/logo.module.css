@@ -1,3 +1,5 @@
+@import "../../shared/ui/media.css";
+
 .wrap {
     animation: jitter 2.4s ease-in-out infinite;
 }
@@ -9,21 +11,15 @@
     color: var(--cream);
     text-shadow: 6px 6px 0 var(--red), 12px 12px 0 var(--cyan), 18px 18px 0 var(--ink);
     white-space: nowrap;
+
+    @media (--phone) {
+        font-size: 100px;
+        text-shadow: 4px 4px 0 var(--red), 8px 8px 0 var(--cyan), 12px 12px 0 var(--ink);
+    }
 }
 
 @keyframes jitter {
-    0%,
-    100% {
-        transform: translateY(0);
-    }
     50% {
         transform: translateY(-8px);
-    }
-}
-
-@media (max-width: 480px) {
-    .logo {
-        font-size: 100px;
-        text-shadow: 4px 4px 0 var(--red), 8px 8px 0 var(--cyan), 12px 12px 0 var(--ink);
     }
 }

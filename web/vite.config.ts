@@ -46,6 +46,14 @@ const ADS_PROVIDERS = ["adsense", "placeholder", "instant", "none"];
 const ads = process.env.ADS ?? "adsense";
 if (!ADS_PROVIDERS.includes(ads)) throw new Error(`ADS must be one of ${ADS_PROVIDERS.join(", ")}, not "${ads}"`);
 
+/**
+ * CSS goes through Lightning CSS (ADR 102): nesting, `@custom-media` and other
+ * modern syntax are written as is and lowered for these browsers, the oldest
+ * the overlays already need (individual `rotate`/`translate`, Chrome 104 and
+ * Safari 14.1). Versions are major << 16 | minor << 8.
+ */
+const CSS_TARGETS = { chrome: 104 << 16, safari: (14 << 16) | (1 << 8), ios_saf: (14 << 16) | (5 << 8), firefox: 104 << 16 };
+
 export default defineConfig(({ mode }) => ({
   // Relative, so the build works under any path. It is served from
   // slavshik.me/games/theiogame/, but `vite preview` (and the Playwright
@@ -57,6 +65,13 @@ export default defineConfig(({ mode }) => ({
     __ADS__: JSON.stringify(ads),
   },
   plugins: [wasm(), topLevelAwait()],
+  css: {
+    transformer: "lightningcss",
+    lightningcss: {
+      targets: CSS_TARGETS,
+      drafts: { customMedia: true },
+    },
+  },
   resolve: {
     alias: {
       "paper-io-engine": path.resolve(import.meta.dirname, "../crates/engine/pkg"),
@@ -77,6 +92,9 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: "esnext",
+    cssMinify: "lightningcss",
+    // The minifier reads targets from here, not from `css.lightningcss`.
+    cssTarget: ["chrome104", "safari14.1", "ios14.5", "firefox104"],
   },
   worker: {
     format: "es",

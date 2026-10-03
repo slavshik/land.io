@@ -12,6 +12,27 @@
     --pink: #ff6fae;
     --world: #1b1c36;
 
+    /* The same colours as channels, for see-through shades: rgb(var(--ink-rgb) / 0.6). */
+    --ink-rgb: 17 16 24;
+    --red-rgb: 255 46 77;
+    --cream-rgb: 255 244 220;
+
+    /* Print rules: the ink outline and the offset shadow every card wears. */
+    --rule: 3px solid var(--ink);
+    --rule-thin: 2px solid var(--ink);
+    --drop: 6px 6px 0 var(--ink);
+
+    /* Stacking, lowest first: what sits over what across the overlays. */
+    --z-joystick: 10;
+    --z-names: 15;
+    --z-popups: 20;
+    --z-hint: 24;
+    --z-hud: 25;
+    --z-alert: 30;
+    --z-modal: 40;
+    --z-globe: 45;
+    --z-lobby: 46;
+
     --font-display: "Anton", Impact, sans-serif;
     --font-body: "Space Grotesk", system-ui, sans-serif;
 

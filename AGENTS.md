@@ -171,6 +171,10 @@ diagnostic harnesses, not part of the Chromium regression gate.
   `impl GameEngine` block in its own `engine/` file (ADR 72).
 - Mobile first: target 60 fps on budget Android and <500 KB WASM + <200 KB JS.
   Validate rendering changes at mobile viewport sizes.
+- CSS Modules go through Lightning CSS: nest phone rules as `@media (--phone)`
+  (`shared/ui/media.css`), use the `pop.css` tokens and `--z-*` scale, and
+  `composes` shared pieces from `shared/ui/pop.module.css`, whose rules are
+  `:where()`-weightless so features override them (ADR 102).
 - Never compile a shader mid-game. Do not create and dispose a material per
   effect: take fading ones from `core/scene/fade-materials.ts`, and give any
   new material kind a stand-in in `app/warm-up.ts`. `shader-warmup.spec.ts`

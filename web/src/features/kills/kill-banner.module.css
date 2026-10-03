@@ -1,12 +1,19 @@
+@import "../../shared/ui/media.css";
+
 /* Top centre; low on phones, above the minimap and clear of the HUD. */
 .banner {
     position: fixed;
     left: 50%;
     top: 30px;
-    z-index: 30;
+    z-index: var(--z-alert);
     pointer-events: none;
     opacity: 0;
     animation: banner-in 3.6s ease-out forwards;
+
+    @media (--phone) {
+        top: auto;
+        bottom: 160px;
+    }
 }
 
 .inner {
@@ -21,29 +28,47 @@
     flex: none;
     width: 86px;
     height: 86px;
+
+    @media (--phone) {
+        width: 62px;
+        height: 62px;
+    }
 }
 
 .koLabel {
     font-size: 28px;
+
+    @media (--phone) {
+        font-size: 22px;
+    }
 }
 
 .box {
+    composes: halftone from "../../shared/ui/pop.module.css";
     margin-left: -34px;
     padding: 8px 26px 8px 46px;
     display: flex;
     flex-direction: column;
-    background-color: var(--yellow);
-    background-image: radial-gradient(rgba(255, 46, 77, 0.35) 1.4px, transparent 1.7px);
-    background-size: 6px 6px;
-    border: 3px solid var(--ink);
+    border: var(--rule);
     border-radius: 4px;
-    box-shadow: 6px 6px 0 var(--ink);
+    box-shadow: var(--drop);
+
+    @media (--phone) {
+        margin-left: -24px;
+        padding: 5px 18px 5px 32px;
+        box-shadow: 5px 5px 0 var(--ink);
+    }
 }
 
 .title {
     font: 42px/1 var(--font-display);
     color: var(--ink);
     text-shadow: 3px 3px 0 var(--cyan);
+
+    @media (--phone) {
+        font-size: 30px;
+        text-shadow: 2px 2px 0 var(--cyan);
+    }
 }
 
 .sub {
@@ -52,6 +77,10 @@
     color: var(--ink);
     white-space: nowrap;
     text-transform: uppercase;
+
+    @media (--phone) {
+        font-size: 11px;
+    }
 }
 
 /* Pinned over the banner's top-right corner, overlapping on purpose. */
@@ -62,6 +91,13 @@
     width: 74px;
     height: 74px;
     animation: combo-pulse 0.8s ease-in-out infinite;
+
+    @media (--phone) {
+        right: -22px;
+        top: -22px;
+        width: 48px;
+        height: 48px;
+    }
 }
 
 .comboStar {
@@ -72,6 +108,10 @@
 .comboLabel {
     rotate: 10deg;
     font-size: 26px;
+
+    @media (--phone) {
+        font-size: 18px;
+    }
 }
 
 @keyframes banner-in {
@@ -98,46 +138,7 @@
 }
 
 @keyframes combo-pulse {
-    0%,
-    100% {
-        transform: scale(1);
-    }
     50% {
         transform: scale(1.16);
-    }
-}
-
-@media (max-width: 480px) {
-    .banner {
-        top: auto;
-        bottom: 160px;
-    }
-    .ko {
-        width: 62px;
-        height: 62px;
-    }
-    .koLabel {
-        font-size: 22px;
-    }
-    .box {
-        margin-left: -24px;
-        padding: 5px 18px 5px 32px;
-        box-shadow: 5px 5px 0 var(--ink);
-    }
-    .title {
-        font-size: 30px;
-        text-shadow: 2px 2px 0 var(--cyan);
-    }
-    .sub {
-        font-size: 11px;
-    }
-    .combo {
-        right: -22px;
-        top: -22px;
-        width: 48px;
-        height: 48px;
-    }
-    .comboLabel {
-        font-size: 18px;
     }
 }
