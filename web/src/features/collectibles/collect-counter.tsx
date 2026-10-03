@@ -2,26 +2,8 @@ import type { ComponentChildren } from "preact";
 import type { Signal } from "@preact/signals";
 import { humanCoins, humanSkulls, inFlight } from "./collect-events";
 import { setCounterTarget } from "./counter-flight";
-import { SKULL_PATH } from "./skull-path";
+import { CoinIcon, SkullIcon } from "./icons";
 import styles from "./collect-counter.module.css";
-
-/** A five-pointed star in a 32 × 32 box, for the coin icon. */
-const STAR = Array.from({ length: 10 }, (_, i) => {
-    const r = i % 2 === 0 ? 8 : 3.4;
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    return `${(16 + Math.cos(a) * r).toFixed(2)},${(16.5 + Math.sin(a) * r).toFixed(2)}`;
-}).join(" ");
-
-/** The coin as the HUD draws it: the 3D coin's face. */
-function CoinIcon() {
-    return (
-        <svg className={styles.icon} viewBox="0 0 32 32" aria-hidden="true">
-            <circle cx="16" cy="16" r="16" fill="#e39b00" />
-            <circle cx="16" cy="16" r="12.8" fill="#ffd400" />
-            <polygon points={STAR} fill="#e39b00" />
-        </svg>
-    );
-}
 
 /** `Kind` values, as `collectible::Kind`. */
 const SKULL = 0;
@@ -57,13 +39,9 @@ export function CollectCounter() {
                 id="skulls"
                 kind={SKULL}
                 total={humanSkulls}
-                icon={
-                    <svg className={styles.icon} viewBox="0 0 263 245" aria-hidden="true">
-                        <path d={SKULL_PATH} fill-rule="evenodd" />
-                    </svg>
-                }
+                icon={<SkullIcon className={styles.icon} />}
             />
-            <Tally id="coins" kind={COIN} total={humanCoins} icon={<CoinIcon />} />
+            <Tally id="coins" kind={COIN} total={humanCoins} icon={<CoinIcon className={styles.icon} />} />
         </div>
     );
 }

@@ -1,0 +1,52 @@
+@import "../../shared/ui/media.css";
+
+/* Top-left, where the run's own counter sits in play. */
+.chip {
+    composes: card from "../../shared/ui/pop.module.css";
+    position: absolute;
+    top: max(26px, env(safe-area-inset-top));
+    left: max(26px, env(safe-area-inset-left));
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 6px 16px 6px 12px;
+    rotate: -2deg;
+
+    @media (--phone) {
+        top: max(14px, env(safe-area-inset-top));
+        left: max(14px, env(safe-area-inset-left));
+        gap: 12px;
+        padding: 3px 10px 3px 8px;
+        box-shadow: 4px 4px 0 var(--ink);
+    }
+}
+
+.tally {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    @media (--phone) {
+        gap: 5px;
+    }
+}
+
+.icon {
+    width: 30px;
+    height: 28px;
+    fill: var(--ink);
+
+    @media (--phone) {
+        width: 20px;
+        height: 19px;
+    }
+}
+
+.value {
+    font: 34px/1 var(--font-display);
+    color: var(--ink);
+
+    @media (--phone) {
+        font-size: 22px;
+    }
+}

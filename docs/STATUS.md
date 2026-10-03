@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Wallet
+
+- [x] Coins and skulls banked once per level life, shown on the start screen ([ADR 107](adr/0107-keep-a-wallet-of-coins-and-skulls.md)); 30 unit tests, 90 Chromium regressions.
+
 ## 2026-10-03 — Skin shop plan
 
 - [ ] Planned player and trail skins bought with coins and skulls, picked on a start-screen slider ([SHOP-PLAN](SHOP-PLAN.md)); docs only.

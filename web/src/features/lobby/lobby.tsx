@@ -3,10 +3,11 @@ import { joinGame, lobbyPhase } from "./phase";
 import { MAX_NAME_LENGTH, playerName, setPlayerName } from "../../core/identity/names";
 import { Logo } from "./logo";
 import { Star } from "../../shared/ui/star";
+import { WalletChip } from "../shop";
 import styles from "./lobby.module.css";
 import buttons from "../../shared/ui/buttons.module.css";
 
-/** Start screen: logo, a name field and Play, over the game already running. */
+/** Start screen: the wallet, logo, a name field and Play, over the globe. */
 export function Lobby() {
     const input = useRef<HTMLInputElement>(null);
     if (lobbyPhase.value !== "lobby") return null;
@@ -20,6 +21,7 @@ export function Lobby() {
 
     return (
         <div className={styles.backdrop} data-testid="lobby">
+            <WalletChip />
             <div className={styles.column}>
                 <Logo />
                 <form className={styles.form} onSubmit={play}>

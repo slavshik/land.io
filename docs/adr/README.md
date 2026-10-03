@@ -106,3 +106,4 @@
 * [104. Smoke over the globe-to-level seam](0104-smoke-over-the-globe-to-level-seam.md)
 * [105. Keep the globe scene between visits](0105-keep-the-globe-scene-between-visits.md)
 * [106. One canvas on screen; switch scenes behind smoke](0106-one-canvas-on-screen-switch-scenes-behind-smoke.md)
+* [107. Keep a wallet of coins and skulls](0107-keep-a-wallet-of-coins-and-skulls.md)

@@ -3,7 +3,7 @@
 Each phase: focused commits, `make check` green, own ADR, tick here + STATUS line.
 
 ## Progress
-- [ ] 0. Wallet: bank coins and skulls between runs
+- [x] 0. Wallet: bank coins and skulls between runs (ADR 107)
 - [ ] 1. Player colour: the human's colour comes from the profile, not the palette slot
 - [ ] 2. Skin catalogue + ownership store
 - [ ] 3. Start screen: skin slider (cube + trail preview, buy/equip)
@@ -22,21 +22,22 @@ Start screen: logo · [◀ cube+trail preview ▶] · price/EQUIP · name · PLA
 PLAY → Globe → Level → run ends → coins/skulls banked → wallet
 ```
 
-## Decisions (❓ = open, default shown)
+## Decisions (2026-10-03, the player left them to the agent)
 | Topic | Default |
 | --- | --- |
 | Currency | Coins buy common skins; skulls (rarer, from kills) buy rare skins. Each skin has one price in one currency. |
 | Earning | A run banks every coin and skull it picked up, won or lost (the life tally exists already: `life-stats.ts`). The attract match earns nothing. |
-| Revive/death | ❓ Pickups on a death are kept; there is no penalty. |
+| Revive/death | Pickups are kept on a death and on leaving from the pause menu; no penalty. Banked once per life. |
 | Skin = data | `{ id, slot: "cube" \| "trail", price, currency, colour?, pattern }`. A table in `features/shop/catalogue.ts`; no server. |
-| Colour | ❓ The colour is a choice of its own: palette colours are free, a few special ones (gold, black, white) cost coins. Zone = the cube's colour. |
+| Colour | Its own slot, apart from the patterns. 6 palette colours are free, the other 10 cost coins; gold, black and white cost skulls. Zone = the cube's colour. |
 | Bots vs human colour | Bots skip the human's colour when picking from the palette, so no bot looks like the player. |
 | Cube skins | One material kind: Lambert + a small pattern atlas (stripes, dots, checker, face, …), and the skin picks a tile. No new shader per skin (ADR 76). |
 | Trail skins | One trail shader with a `uPattern` uniform (solid, dashed, zigzag, rainbow, dots), extending the existing weave `onBeforeCompile` hook. All variants are warmed up in `app/warm-up.ts`. |
-| Effects | ❓ Particles on the trail (sparkles, fire) are out of scope for v1; they cost a draw call per player. |
+| Effects | Particles on the trail (sparkles, fire) are out of scope for v1; they cost a draw call per player. |
 | Storage | `localStorage` `paperio.profile` v1: `{ coins, skulls, owned[], equipped: {cube, trail, colour} }`, using `try/catch` and a session fallback, like `levels/progress.ts`. |
 | Cheating | Accepted: the game is client-only, so the wallet is local. If Nakama ever holds it, the server validates. |
-| Preview | ❓ Default: a CSS/SVG cube and trail strip on the slider (cheap, no second canvas, ADR 106). Alternative: a small Three.js preview drawn into the main canvas while in the lobby. |
+| Preview | Real 3D, drawn off the main thread: an offscreen render worker (see below) bakes turntable frames and thumbnails as `ImageBitmap`s. The page shows them on `bitmaprenderer` canvases: no second WebGL context on screen (ADR 106), no main-thread render cost. |
+| Ad-for-coins | Phase 7. |
 | Prices/balance | Tune by playtest. Start: common 100–300 coins; rare 5–20 skulls; a level run yields about 20–60 coins. |
 
 ## Architecture (ADR 72 layers)
@@ -45,6 +46,7 @@ PLAY → Globe → Level → run ends → coins/skulls banked → wallet
 | `features/shop/wallet.ts` | `wallet` signal, `bank(coins, skulls)`, `spend()`, persistence. |
 | `features/shop/catalogue.ts` | Skin table and atlas tile per cube skin. |
 | `features/shop/profile.ts` | Owned and equipped skins, colour; `equippedLook` signal. |
+| `core/offscreen/` | Render worker host, job registry, main-thread fallback, bitmap cache. |
 | `features/shop/skin-slider.tsx` | Start-screen slider, buy/equip button, wallet chip. |
 | `features/shop/shop-screen.tsx` | Full shop (phase 6). |
 | `core/identity/colors.ts` | `playerColor(id)` → human override + bots skip that colour. |
@@ -55,14 +57,16 @@ PLAY → Globe → Level → run ends → coins/skulls banked → wallet
 | `app/warm-up.ts` | Stand-ins for the atlas cube and every trail pattern. |
 
 - Colour reaches the frame through the worker (`game-worker.ts` calls `playerColor(id)`). The human's colour is sent to the worker once (`setLook`), so zones, trails, kill tails and the fill-screen cube all follow it with no other changes.
+## Offscreen rendering (general, not shop-only)
+- `core/offscreen/`: one lazily started render worker. It owns a Three.js `WebGLRenderer` on an `OffscreenCanvas` and runs named jobs: `job(name, params) → ImageBitmap[]`. Shop previews are the first job; later candidates are country thumbnails, fill-screen stills and share images.
+- Fallback when a worker can't get WebGL on an `OffscreenCanvas` (old Safari): the same job code runs on the main thread into an `OffscreenCanvas` or a detached canvas, during idle time. Callers can't tell the difference.
+- Jobs are pure: data in, bitmaps out, no DOM, no game state. They live in `core/offscreen/jobs/`, and a feature registers its own job module.
+- Results are cached by `(job, params)` key. A turntable is ~24 frames at 256 px, and the slider just swaps bitmaps.
+- Not now: moving the game canvas itself into a worker (`transferControlToOffscreen`). Name tags, HUD flights and input read the camera on the main thread. The job layer keeps that path open.
+
 - Skins are cosmetic only: no Rust change, no gameplay effect, and checksums stay the same.
 
 ## Tests
 - Unit: wallet bank/spend/persist, catalogue integrity (unique ids, prices > 0), profile migration, bots never take the human's colour.
 - e2e: buy with enough coins → equipped and persisted on reload; buying without enough coins is refused; the equipped colour shows on the human's cube in a level; `shader-warmup.spec.ts` stays green for every skin.
 
-## Open questions for the player
-1. Is the colour separate from the skin, or is each skin a fixed colour + pattern?
-2. Do skulls buy only rare skins, or can either currency buy any skin?
-3. Ad-for-coins (rewarded ad → +N coins) in v1 or later?
-4. Is the slider preview a flat CSS cube, or a real 3D cube on the start screen?
