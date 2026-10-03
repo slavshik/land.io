@@ -6,6 +6,8 @@ Date: 2026-10-03
 
 Accepted
 
+Amended by [104. Smoke over the globe-to-level seam](0104-smoke-over-the-globe-to-level-seam.md)
+
 Amends [61. Start in a lobby over a running bot game](0061-start-in-a-lobby-over-a-running-bot-game.md)
 
 Amends [88. Pick levels on a globe](0088-pick-levels-on-a-globe.md)

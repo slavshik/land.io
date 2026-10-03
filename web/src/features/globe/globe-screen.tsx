@@ -9,10 +9,11 @@ const CLOSE_MS = 450;
 
 /**
  * The globe: behind the start screen, turning slowly (idle), then the level
- * select. After Play it stays dived in while the level loads, and fades as
- * the game's opening view, framed the same, takes over. Its code ships with
- * the game (a separate chunk made the bundler keep all of three.js in the
- * main one); only its country data loads on first open.
+ * select. After Play it stays dived in while smoke closes over it and the
+ * level loads behind the smoke; it is gone when the smoke clears on the
+ * level's opening view. Its code ships with the game (a separate chunk made
+ * the bundler keep all of three.js in the main one); only its country data
+ * loads on first open.
  */
 export function GlobeScreen() {
     const phase = lobbyPhase.value;
@@ -26,8 +27,16 @@ export function GlobeScreen() {
             setClosing(false);
             return;
         }
+        // After a dive the level comes out of smoke: the globe is already
+        // hidden behind it, so it goes at once rather than fading.
+        const dived = globeDived.peek();
         globeDived.value = false;
         if (!shown) return;
+        if (dived) {
+            setShown(false);
+            setClosing(false);
+            return;
+        }
         setClosing(true);
         const t = setTimeout(() => {
             setShown(false);
