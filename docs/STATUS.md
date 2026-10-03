@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Skin shop plan
+
+- [ ] Planned player and trail skins bought with coins and skulls, picked on a start-screen slider ([SHOP-PLAN](SHOP-PLAN.md)); docs only.
+
 ## 2026-10-03 — One canvas, no smoke flash
 
 - [x] Globe and game canvases never on screen together; every switch behind full dark; fixed the smoke's open flash ([ADR 106](adr/0106-one-canvas-on-screen-switch-scenes-behind-smoke.md)); per-frame logs both ways (with and without an ad), 27 unit tests, 88 Chromium regressions.
