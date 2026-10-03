@@ -25,13 +25,37 @@ function percent(fill: number): string {
     return `${Math.floor(fill * 100 + 1e-6)}%`;
 }
 
+/** The globe, built on first open and kept for every later visit: building
+ *  it (meshing every country, a WebGL context, its shaders, the star map)
+ *  stalls the main thread for a few frames, too much on each return from a
+ *  level. Between visits it is detached and not drawn. */
+interface KeptGlobe {
+    scene: GlobeScene;
+    /** Each level's country index in the scene, or -1. */
+    indexOf: number[];
+}
+
+let kept: Promise<KeptGlobe> | null = null;
+
+function keptGlobe(): Promise<KeptGlobe> {
+    kept ??= loadCountries().then((countries: GlobeCountry[]) => {
+        const canvas = document.createElement("canvas");
+        canvas.className = styles.canvas;
+        const index = new Map(countries.map((c, i) => [c.id, i]));
+        return { scene: new GlobeScene(canvas, countries), indexOf: LEVELS.map(l => index.get(l.country.id) ?? -1) };
+    });
+    // A failed load is tried again on the next visit.
+    kept.catch(() => (kept = null));
+    return kept;
+}
+
 /**
  * The level select: a globe of the world with the campaign's countries
  * coloured by state and pinned with their level numbers. Tap a country or a
  * pin, or step with the arrows; Play dives into it and starts the level.
  */
 export function GlobeView({ idle }: { idle: boolean }) {
-    const canvas = useRef<HTMLCanvasElement>(null);
+    const host = useRef<HTMLDivElement>(null);
     const pins = useRef<(HTMLButtonElement | null)[]>([]);
     const scene = useRef<GlobeScene | null>(null);
     const indexOf = useRef<number[]>([]);
@@ -40,16 +64,15 @@ export function GlobeView({ idle }: { idle: boolean }) {
     const [failed, setFailed] = useState(false);
     const [diving, setDiving] = useState(false);
 
-    // Build the scene once the countries are in.
+    // Put the kept scene on screen once it is built.
     useEffect(() => {
         let gone = false;
-        loadCountries()
-            .then((countries: GlobeCountry[]) => {
-                if (gone || !canvas.current) return;
-                const s = new GlobeScene(canvas.current, countries);
-                const index = new Map(countries.map((c, i) => [c.id, i]));
-                indexOf.current = LEVELS.map(l => index.get(l.country.id) ?? -1);
-                const levelAt = new Map(LEVELS.map((l, i) => [indexOf.current[i], l]));
+        keptGlobe()
+            .then(({ scene: s, indexOf: at }) => {
+                if (gone || !host.current) return;
+                host.current.append(s.canvas);
+                indexOf.current = at;
+                const levelAt = new Map(LEVELS.map((l, i) => [at[i], l]));
                 s.onTap = country => {
                     const level = levelAt.get(country);
                     if (level) setSelected(level.id);
@@ -57,9 +80,8 @@ export function GlobeView({ idle }: { idle: boolean }) {
                 s.onFrame = () => {
                     LEVELS.forEach((_, i) => {
                         const pin = pins.current[i];
-                        const at = indexOf.current[i];
-                        if (!pin || at < 0) return;
-                        const p = s.project(at);
+                        if (!pin || at[i] < 0) return;
+                        const p = s.project(at[i]);
                         pin.style.visibility = p.facing ? "visible" : "hidden";
                         pin.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -100%)`;
                     });
@@ -67,8 +89,9 @@ export function GlobeView({ idle }: { idle: boolean }) {
                 scene.current = s;
                 // The whole globe, its focus country to the front; the
                 // effects below zoom in once it is picking time.
-                const focus = indexOf.current[globeFocus.peek() - 1];
+                const focus = at[globeFocus.peek() - 1];
                 if (focus >= 0) s.face(focus);
+                s.resume();
                 setReady(true);
             })
             .catch(error => {
@@ -77,8 +100,13 @@ export function GlobeView({ idle }: { idle: boolean }) {
             });
         return () => {
             gone = true;
-            scene.current?.dispose();
+            const s = scene.current;
             scene.current = null;
+            if (!s) return;
+            s.suspend();
+            s.onTap = () => {};
+            s.onFrame = () => {};
+            s.canvas.remove();
         };
     }, []);
 
@@ -119,7 +147,8 @@ export function GlobeView({ idle }: { idle: boolean }) {
 
     return (
         <div className={`${styles.view} ${idle ? styles.idle : ""}`} data-ready={ready ? "true" : "false"}>
-            <canvas ref={canvas} className={styles.canvas} />
+            {/* The kept scene's canvas goes in here, outside Preact's children. */}
+            <div ref={host} className={styles.canvas} />
             {LEVELS.map((l, i) => (
                 <button
                     key={l.id}
