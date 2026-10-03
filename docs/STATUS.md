@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Smoke over the globe dive
+
+- [x] Globe dive closes into smoke, the level loads behind it and opens with the intro ([ADR 104](adr/0104-smoke-over-the-globe-to-level-seam.md)); passed lint, build, 20 globe/levels/lobby/ads Chromium specs and a timed phone capture.
+
 ## 2026-10-03 — Ad smoke curtain
 
 - [x] Smoke curtain before and after every ad; empty AdSense breaks give up in 1.5 s and back off 60 s ([ADR 103](adr/0103-smoke-curtain-and-quick-give-up-on-empty-ads.md)); passed web lint, build, 27 unit tests, ads/revive/shader-warmup Chromium specs and phone frame captures.

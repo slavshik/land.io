@@ -111,7 +111,9 @@ async function start() {
     // --- Ads: every ad pauses the game; interstitials are capped (ADR 96) ---
     // An automated browser (the test suite) never asks a real network for ads.
     const adProvider = gameParams.ads ?? (navigator.webdriver && __ADS__ === "adsense" ? "none" : __ADS__);
-    const ads = new AdService(providerByName(adProvider), { hasWon: hasConquered, curtain: new SmokeCurtain() });
+    // The same smoke hides the seam from the globe's dive into a level.
+    const curtain = new SmokeCurtain();
+    const ads = new AdService(providerByName(adProvider), { hasWon: hasConquered, curtain });
     ads.loadingFinished();
     let wasPlaying = false;
     lobbyPhase.subscribe(phase => {
@@ -300,7 +302,9 @@ async function start() {
         lobbyFollowId = -1;
     }
 
-    async function startLevel(def: LevelDef) {
+    /** `cover`, when given, is smoke closing over the screen: the level
+     *  loads behind it and the scene is swapped only once it is dark. */
+    async function startLevel(def: LevelDef, cover?: Promise<void>) {
         levelLoading = true;
         // `?winShare` stands in for the level's own target, in tests.
         const level = gameParams.winShare === undefined ? def : { ...def, winShare: gameParams.winShare };
@@ -324,9 +328,11 @@ async function start() {
                 },
                 toGameOutline(outline)
             );
+            await cover;
             enterWorld(next);
         } catch (error) {
             console.error("Level failed to load", error);
+            if (cover) void cover.then(() => curtain.open());
             globeDived.value = false;
             lobbyPhase.value = "lobby";
         } finally {
@@ -387,7 +393,7 @@ async function start() {
         });
         setGlobePlayHandler(level => {
             lobbyPhase.value = "joining";
-            void startLevel(level);
+            void startLevel(level, curtain.close());
         });
         // The menu's game is the one just played, with the human parked and
         // the camera back in from the win. Leaving a run from the pause menu
@@ -457,7 +463,11 @@ async function start() {
             if (phase === "joining" && !levelLoading && frame.alive) {
                 // From the globe's dive: open on the whole field, framed as
                 // the dive left the country, and come down to the player.
-                if (globeDived.peek()) followCam.startIntro(fieldCentre, fieldExtent);
+                // The smoke from the dive clears as the intro begins.
+                if (globeDived.peek()) {
+                    followCam.startIntro(fieldCentre, fieldExtent);
+                    void curtain.open();
+                }
                 lobbyPhase.value = "playing";
                 startLife();
             } else if (
