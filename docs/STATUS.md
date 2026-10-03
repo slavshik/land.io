@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Lightning CSS and CSS refactor
+
+- [x] CSS via Lightning CSS; every module nested with `@media (--phone)`, tokens and shared weightless pieces ([ADR 102](adr/0102-lightning-css-and-shared-weightless-styles.md)); computed styles diffed on 9 screens at phone/desktop (identical but the phone crown padding), `make check` passed (88 Chromium).
+
 ## 2026-10-03 — Raised globe continents
 
 - [x] Raised land above the ocean with shaded coast walls and faint 13% country lines ([ADR 101](adr/0101-raised-globe-continents-with-faint-borders.md)).

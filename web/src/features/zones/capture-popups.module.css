@@ -1,8 +1,10 @@
+@import "../../shared/ui/media.css";
+
 .container {
     position: fixed;
     inset: 0;
+    z-index: var(--z-popups);
     pointer-events: none;
-    z-index: 20;
 }
 
 /* Positioned via translate3d in JS (compositor-only, no layout). */
@@ -24,6 +26,11 @@
     opacity: 0;
     transform: translate(-50%, 16px) scale(0.2);
     animation: pop-up 3s ease-out forwards;
+
+    @media (--phone) {
+        font-size: 54px;
+        text-shadow: 3px 3px 0 var(--red), 6px 6px 0 var(--ink);
+    }
 }
 
 @keyframes pop-up {
@@ -49,12 +56,5 @@
     100% {
         transform: translate(-50%, -64px) scale(0.9);
         opacity: 0;
-    }
-}
-
-@media (max-width: 480px) {
-    .popup {
-        font-size: 54px;
-        text-shadow: 3px 3px 0 var(--red), 6px 6px 0 var(--ink);
     }
 }

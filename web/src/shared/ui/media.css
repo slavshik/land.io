@@ -1,0 +1,3 @@
+/* Shared media queries: `@import` this file, then write `@media (--phone)`. */
+@custom-media --phone (max-width: 480px);
+@custom-media --touch (hover: none);
