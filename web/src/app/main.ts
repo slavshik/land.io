@@ -175,7 +175,11 @@ async function start() {
         toggleMinimap: () => (minimapVisible.value = !minimapVisible.value),
         requestSnapshot: () => worker.postMessage({ type: "snapshot" }),
         reportBug: triggerBugReport,
-        togglePause
+        togglePause: () => {
+            // The pause menu belongs to campaign levels. A modal or revive
+            // must finish before Escape can change the underlying phase.
+            if (currentLevel.peek() && !gamePaused.peek()) togglePause();
+        }
     });
 
     // --- Debug-only (`__DEBUG__`): fps meter + ray debug ---

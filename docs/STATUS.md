@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Campaign branch review
+
+- [x] Reviewed the diff against `main`; fixed interrupted globe starts, Escape pause handling and overlapping ad requests ([ADR 100](adr/0100-cancel-interrupted-campaign-transitions.md)); passed Rust/web lint, 353 Rust tests (8 ignored), 25 web unit tests, WASM/web builds and 88 Chromium regressions.
+
 ## 2026-10-03 — Minimap trails and dot
 
 - [x] Minimap draws every trail out as a dashed line in its owner's colour, the camera view as a cyan-rimmed window, and the human as a small flickering yellow dot; passed `make check` and desktop/phone screenshots.

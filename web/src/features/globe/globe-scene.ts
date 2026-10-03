@@ -76,6 +76,7 @@ export class GlobeScene {
     /** Diving into a country: nothing else may turn the globe until the
      *  level starts. */
     private diving = false;
+    private settleDive: ((completed: boolean) => void) | null = null;
     private spin = new Vector2();
     private turn: { from: Quaternion; to: Quaternion; fromD: number; toD: number; t: number; s: number; done?: () => void } | null = null;
     private pointers = new Map<number, { x: number; y: number }>();
@@ -144,8 +145,10 @@ export class GlobeScene {
     setIdle(on: boolean) {
         this.idle = on;
         if (on) {
+            this.cancelDive();
             this.turn = null;
             this.spin.set(0, 0);
+            this.distance = this.far;
         }
     }
 
@@ -161,9 +164,11 @@ export class GlobeScene {
 
     /**
      * Dive into country `index`: turn it to the front first if the globe was
-     * spun away from it, quickly, then close in. Resolves when there.
+     * spun away from it, quickly, then close in. False when cancelled by
+     * returning to the menu or disposing this scene.
      */
-    diveInto(index: number): Promise<void> {
+    diveInto(index: number): Promise<boolean> {
+        this.cancelDive();
         this.diving = true;
         const { lon, lat, span } = this.mesh.centres[index];
         const front = facing(lon, lat);
@@ -172,7 +177,12 @@ export class GlobeScene {
         const across = 2 * Math.tan((FOV / 2) * DEG) * Math.min(1, this.camera.aspect);
         const end = 1 + (span * DEG) / (OVERVIEW_FILL * across);
         const dive = (done: () => void) => this.turnTo(front, end, DIVE_S, done);
-        return new Promise(done => {
+        return new Promise(resolve => {
+            this.settleDive = resolve;
+            const done = () => {
+                this.settleDive = null;
+                resolve(true);
+            };
             const off = this.globe.quaternion.angleTo(front);
             if (off < FACING) return dive(done);
             // A long way round backs out to the opening view while turning.
@@ -193,6 +203,7 @@ export class GlobeScene {
     }
 
     dispose() {
+        this.cancelDive();
         cancelAnimationFrame(this.raf);
         this.canvas.removeEventListener("pointerdown", this.onDown);
         this.canvas.removeEventListener("pointermove", this.onMove);
@@ -208,6 +219,14 @@ export class GlobeScene {
             }
         });
         this.renderer.dispose();
+    }
+
+    private cancelDive() {
+        if (!this.diving) return;
+        this.diving = false;
+        this.turn = null;
+        this.settleDive?.(false);
+        this.settleDive = null;
     }
 
     private turnTo(to: Quaternion, distance: number, seconds: number, done?: () => void) {
