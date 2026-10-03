@@ -1,10 +1,12 @@
+@import "../../shared/ui/media.css";
+
 /* Under the popups and HUD: a tag is background information. */
 .container {
     position: fixed;
     inset: 0;
-    pointer-events: none;
-    z-index: 15;
+    z-index: var(--z-names);
     overflow: hidden;
+    pointer-events: none;
 }
 
 /* Placed by a transform set in JS; its bottom centre is the anchor point. */
@@ -38,17 +40,27 @@
     letter-spacing: 0.05em;
     text-transform: uppercase;
     white-space: nowrap;
-}
 
-.you .label {
-    padding: 3px 11px 1px;
-    border-bottom-width: 5px;
-    box-shadow: 4px 4px 0 var(--c);
-    font-size: 19px;
-}
+    @media (--phone) {
+        font-size: 13px;
+        padding: 1px 7px 0;
+    }
 
-.crowned .label {
-    padding-left: 22px;
+    .you & {
+        padding: 3px 11px 1px;
+        border-bottom-width: 5px;
+        box-shadow: 4px 4px 0 var(--c);
+        font-size: 19px;
+
+        @media (--phone) {
+            font-size: 16px;
+            padding: 2px 9px 0;
+        }
+    }
+
+    .crowned & {
+        padding-left: 22px;
+    }
 }
 
 .point {
@@ -61,41 +73,26 @@
 
 /* The leader's spinning "1" star on the label's top-left corner. */
 .star {
+    --c: var(--yellow);
     position: absolute;
     left: -18px;
     top: -16px;
     width: 36px;
     height: 36px;
-    --c: var(--yellow);
 }
 
 .starLabel {
     font-size: 16px;
     color: var(--ink);
     text-shadow: none;
-}
 
-.starLabel::before {
-    content: "1";
+    &::before {
+        content: "1";
+    }
 }
 
 @keyframes tag-bob {
-    0%,
-    100% {
-        transform: translateY(0);
-    }
     50% {
         transform: translateY(-5px);
-    }
-}
-
-@media (max-width: 480px) {
-    .label {
-        font-size: 13px;
-        padding: 1px 7px 0;
-    }
-    .you .label {
-        font-size: 16px;
-        padding: 2px 9px 0;
     }
 }

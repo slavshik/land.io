@@ -1,34 +1,46 @@
+@import "../../shared/ui/media.css";
+
 /* A cream sticker over the field, above the player, out of the thumbs' way. */
 .hint {
+    composes: card from "../../shared/ui/pop.module.css";
     position: fixed;
     top: 27%;
     left: 50%;
-    z-index: 24;
+    z-index: var(--z-hint);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 4px;
     max-width: calc(100vw - 32px);
     padding: 10px 20px 12px;
-    background: var(--cream);
-    border: 3px solid var(--ink);
-    border-radius: 5px;
-    box-shadow: 6px 6px 0 var(--ink);
     text-align: center;
     pointer-events: none;
     translate: -50% 0;
     rotate: -2deg;
     animation: pop 0.45s ease-out both;
+
+    @media (--phone) {
+        top: 24%;
+        padding: 8px 14px 10px;
+    }
 }
 
 .title {
     font: 34px/1 var(--font-display);
     color: var(--ink);
+
+    @media (--phone) {
+        font-size: 26px;
+    }
 }
 
 .sub {
     font: 700 15px/1.2 var(--font-body);
     color: var(--ink);
+
+    @media (--phone) {
+        font-size: 13px;
+    }
 }
 
 @keyframes pop {
@@ -42,18 +54,5 @@
     }
     100% {
         scale: 1;
-    }
-}
-
-@media (max-width: 480px) {
-    .hint {
-        top: 24%;
-        padding: 8px 14px 10px;
-    }
-    .title {
-        font-size: 26px;
-    }
-    .sub {
-        font-size: 13px;
     }
 }

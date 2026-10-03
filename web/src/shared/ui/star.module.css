@@ -1,11 +1,13 @@
-.star {
+/* A many-pointed star: its ink outline, then its fill, clipped to shape.
+   The root is weightless, so the class placing it (size, position) wins. */
+:where(.star) {
     position: relative;
-}
 
-.star > i {
-    position: absolute;
-    inset: 0;
-    clip-path: var(--star14);
+    & > i {
+        position: absolute;
+        inset: 0;
+        clip-path: var(--star14);
+    }
 }
 
 .ten > i {
@@ -26,8 +28,7 @@
     background: var(--c, var(--red));
 }
 
-.spin > .ink,
-.spin > .fill {
+.spin > :is(.ink, .fill) {
     animation: spin 6s linear infinite;
 }
 

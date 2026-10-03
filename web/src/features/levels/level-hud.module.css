@@ -1,19 +1,28 @@
-/* Cream card under the collectible counter, top-left. */
+@import "../../shared/ui/media.css";
+
+/* Cream card under the collectible counter, top-left. Phones: two rows,
+   narrow enough to clear the leaderboard. */
 .chip {
+    composes: card from "../../shared/ui/pop.module.css";
     position: fixed;
     top: calc(max(26px, env(safe-area-inset-top)) + 64px);
     left: max(26px, env(safe-area-inset-left));
-    z-index: 25;
+    z-index: var(--z-hud);
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 6px 12px;
-    background: var(--cream);
-    border: 3px solid var(--ink);
-    border-radius: 5px;
-    box-shadow: 6px 6px 0 var(--ink);
     rotate: 1.5deg;
     pointer-events: none;
+
+    @media (--phone) {
+        top: calc(max(14px, env(safe-area-inset-top)) + 58px);
+        left: 14px;
+        display: grid;
+        grid-template-columns: auto auto auto;
+        gap: 4px 8px;
+        padding: 5px 9px 7px;
+    }
 }
 
 /* Two ink bars on a yellow button: the only part of the chip you can tap. */
@@ -27,23 +36,33 @@
     height: 30px;
     padding: 0;
     background: var(--yellow);
-    border: 2px solid var(--ink);
+    border: var(--rule-thin);
     border-radius: 4px;
     cursor: pointer;
     pointer-events: auto;
-}
 
-.pause > i {
-    width: 4px;
-    height: 13px;
-    background: var(--ink);
-    border-radius: 1px;
+    @media (--phone) {
+        grid-row: 1 / 3;
+        width: 32px;
+        height: 32px;
+    }
+
+    & > i {
+        width: 4px;
+        height: 13px;
+        background: var(--ink);
+        border-radius: 1px;
+    }
 }
 
 .level {
     font: 22px/1 var(--font-display);
     color: var(--ink);
     white-space: nowrap;
+
+    @media (--phone) {
+        font-size: 17px;
+    }
 }
 
 /* What earlier runs banked, then this run's capture after it. */
@@ -52,18 +71,28 @@
     width: 110px;
     height: 14px;
     background: var(--world);
-    border: 2px solid var(--ink);
+    border: var(--rule-thin);
     border-radius: 3px;
     overflow: hidden;
+
+    @media (--phone) {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        width: auto;
+        height: 10px;
+    }
+}
+
+.banked,
+.run {
+    height: 100%;
 }
 
 .banked {
-    height: 100%;
     background: var(--yellow);
 }
 
 .run {
-    height: 100%;
     background: var(--pink);
     transition: width 0.3s ease-out;
 }
@@ -72,38 +101,10 @@
     font: 700 15px/1 var(--font-body);
     color: var(--ink);
     white-space: nowrap;
-}
 
-/* Phones: two rows, narrow enough to clear the leaderboard. */
-@media (max-width: 480px) {
-    .chip {
-        top: calc(max(14px, env(safe-area-inset-top)) + 58px);
-        left: 14px;
-        display: grid;
-        grid-template-columns: auto auto;
-        gap: 4px 8px;
-        padding: 5px 9px 7px;
-    }
-    .level {
-        font-size: 17px;
-    }
-    .share {
+    @media (--phone) {
         font-size: 12px;
         align-self: center;
         justify-self: end;
-    }
-    .chip {
-        grid-template-columns: auto auto auto;
-    }
-    .pause {
-        grid-row: 1 / 3;
-        width: 32px;
-        height: 32px;
-    }
-    .bar {
-        grid-column: 2 / -1;
-        grid-row: 2;
-        width: auto;
-        height: 10px;
     }
 }
