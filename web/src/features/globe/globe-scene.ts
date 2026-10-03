@@ -86,6 +86,9 @@ export class GlobeScene {
     private last = performance.now();
     private raf = 0;
     private readonly v = new Vector3();
+    /** The canvas's box, read once per frame before any overlay moves, so
+     *  placing the pins never forces a layout per pin. */
+    private rect: DOMRect | null = null;
 
     /** Called with a country index (or -1 for sea) when the globe is tapped. */
     onTap: (country: number) => void = () => {};
@@ -93,7 +96,7 @@ export class GlobeScene {
     onFrame: () => void = () => {};
 
     constructor(
-        private readonly canvas: HTMLCanvasElement,
+        readonly canvas: HTMLCanvasElement,
         countries: GlobeCountry[]
     ) {
         this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -121,7 +124,28 @@ export class GlobeScene {
         canvas.addEventListener("pointerup", this.onUp);
         canvas.addEventListener("pointercancel", this.onUp);
         canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    }
+
+    /** Start drawing (again), from the whole globe; `suspend` stops it. The
+     *  scene outlives each visit to the globe, so it is built only once. */
+    resume() {
+        if (this.raf) return;
+        this.distance = this.far;
+        this.last = performance.now();
         this.raf = requestAnimationFrame(this.frame);
+    }
+
+    /** Stop drawing and drop any dive, turn or touch in progress. */
+    suspend() {
+        this.cancelDive();
+        this.diving = false;
+        this.turn = null;
+        this.spin.set(0, 0);
+        this.pointers.clear();
+        this.down = null;
+        cancelAnimationFrame(this.raf);
+        this.raf = 0;
+        this.rect = null;
     }
 
     /** Paint each country: `colorOf(index)` as 0xRRGGBB. */
@@ -206,13 +230,12 @@ export class GlobeScene {
         const p = toXYZ(lon, lat, LAND_RADIUS, this.v).applyQuaternion(this.globe.quaternion);
         const facing = p.dot(this.camera.position) - LAND_RADIUS * LAND_RADIUS > 0.25;
         p.project(this.camera);
-        const r = this.canvas.getBoundingClientRect();
+        const r = (this.rect ??= this.canvas.getBoundingClientRect());
         return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height, facing };
     }
 
     dispose() {
-        this.cancelDive();
-        cancelAnimationFrame(this.raf);
+        this.suspend();
         this.canvas.removeEventListener("pointerdown", this.onDown);
         this.canvas.removeEventListener("pointermove", this.onMove);
         this.canvas.removeEventListener("pointerup", this.onUp);
@@ -248,6 +271,7 @@ export class GlobeScene {
         this.raf = requestAnimationFrame(this.frame);
         const dt = Math.min(0.05, (now - this.last) / 1000);
         this.last = now;
+        this.rect = this.canvas.getBoundingClientRect();
         this.resize();
 
         if (this.turn) {
@@ -275,8 +299,8 @@ export class GlobeScene {
     };
 
     private resize() {
-        const w = this.canvas.clientWidth;
-        const h = this.canvas.clientHeight;
+        const w = Math.round(this.rect?.width ?? this.canvas.clientWidth);
+        const h = Math.round(this.rect?.height ?? this.canvas.clientHeight);
         if (w === 0 || h === 0) return;
         const size = this.renderer.getSize(new Vector2());
         if (size.x !== w || size.y !== h) {

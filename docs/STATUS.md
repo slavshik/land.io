@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Globe transition frame drops
+
+- [x] Globe scene kept between visits, canvas box read once per frame, no hidden game draws under the dive ([ADR 105](adr/0105-keep-the-globe-scene-between-visits.md)); 6x-throttled level→globe 52→60 fps with no long tasks; passed lint, build, 88 Chromium regressions.
+
 ## 2026-10-03 — Smoke over the globe dive
 
 - [x] Globe dive closes into smoke, the level loads behind it and opens with the intro ([ADR 104](adr/0104-smoke-over-the-globe-to-level-seam.md)); passed lint, build, 20 globe/levels/lobby/ads Chromium specs and a timed phone capture.

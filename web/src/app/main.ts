@@ -514,8 +514,12 @@ async function start() {
             }
         }
 
-        // The globe draws on its own canvas over the game; skip drawing this one.
+        // The globe draws on its own canvas over the game; skip drawing this
+        // one. After a dive it still covers the game until the level is in:
+        // drawing resumes behind the smoke, so the first frames' uploads
+        // happen while the screen is dark.
         if (lobbyPhase.value === "globe" || lobbyPhase.value === "lobby") return;
+        if (levelLoading && globeDived.peek()) return;
 
         // Render latest frame
         if (!frame.ready || !frame.headers) {

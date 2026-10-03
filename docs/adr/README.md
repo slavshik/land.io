@@ -104,3 +104,4 @@
 * [102. Lightning CSS, and shared weightless styles](0102-lightning-css-and-shared-weightless-styles.md)
 * [103. Smoke curtain around ads, and a quick give-up on empty ads](0103-smoke-curtain-and-quick-give-up-on-empty-ads.md)
 * [104. Smoke over the globe-to-level seam](0104-smoke-over-the-globe-to-level-seam.md)
+* [105. Keep the globe scene between visits](0105-keep-the-globe-scene-between-visits.md)
