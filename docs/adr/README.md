@@ -100,3 +100,4 @@
 * [98. Start on the globe, and dive into the field](0098-start-on-the-globe-and-dive-into-the-field.md)
 * [99. Mirror field outlines for the game](0099-mirror-field-outlines-for-the-game.md)
 * [100. Cancel interrupted campaign transitions](0100-cancel-interrupted-campaign-transitions.md)
+* [101. Raised globe continents with faint borders](0101-raised-globe-continents-with-faint-borders.md)

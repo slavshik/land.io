@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Raised globe continents
+
+- [x] Raised land above the ocean with shaded coast walls and faint 13% country lines ([ADR 101](adr/0101-raised-globe-continents-with-faint-borders.md)).
+
 ## 2026-10-03 — Campaign branch review
 
 - [x] Reviewed the diff against `main`; fixed interrupted globe starts, Escape pause handling and overlapping ad requests ([ADR 100](adr/0100-cancel-interrupted-campaign-transitions.md)); passed Rust/web lint, 353 Rust tests (8 ignored), 25 web unit tests, WASM/web builds and 88 Chromium regressions.
