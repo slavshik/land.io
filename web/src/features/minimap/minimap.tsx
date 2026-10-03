@@ -2,16 +2,17 @@ import * as THREE from "three";
 import { signal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { getCamera } from "../../core/scene/camera";
-import { P } from "../../core/engine/frame-layout";
+import { P, PLAYER_HEADER } from "../../core/engine/frame-layout";
 import { minimapZones } from "./minimap-data";
 import { hex } from "../../shared/lib/hex-color";
 import styles from "./minimap.module.css";
 
 /**
  * A plan of the field on a cream card: every zone in its owner's colour with
- * an ink outline, the ground the camera sees as a dashed cream frame, and a
- * yellow diamond for the human. Canvas 2D, redrawn on its own slow clock
- * rather than every frame; the pulse is CSS.
+ * an ink outline, every trail out as a dashed line in its owner's colour, the
+ * ground the camera sees as a dashed cream frame, and a flickering yellow dot
+ * for the human. Canvas 2D, redrawn on its own slow clock rather than every
+ * frame; the flicker is CSS.
  *
  * Orientation matches the main camera, which looks along +z from -z: screen
  * up is +y in game space and screen right is -x.
@@ -48,8 +49,13 @@ function v(y: number): number {
     return (worldHalf - y) / (2 * worldHalf);
 }
 
-/** Redraw if due. Call from the render loop. */
-export function updateMinimap(headers: Float32Array) {
+/** Redraw if due. Call from the render loop. `trailOf(i)` is player `i`'s
+ *  trail as drawn (game-space `x, y` pairs, ending where it stands), if out. */
+export function updateMinimap(
+    headers: Float32Array,
+    pCount: number,
+    trailOf: (index: number) => Float32Array | undefined
+) {
     if (!canvas || !minimapVisible.value) return;
     const now = performance.now();
     if (now - lastDraw < REDRAW_MS) return;
@@ -98,6 +104,23 @@ export function updateMinimap(headers: Float32Array) {
         ctx.stroke();
     }
 
+    // Trails out: thin dashes in their owner's colour, over the zones.
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = "round";
+    ctx.setLineDash([3, 2]);
+    for (let i = 0; i < pCount; i++) {
+        const h = i * PLAYER_HEADER;
+        if (headers[h + P.alive] <= 0) continue;
+        const trail = trailOf(i);
+        if (!trail || trail.length < 4) continue;
+        ctx.beginPath();
+        ctx.moveTo(u(trail[0]) * cw, v(trail[1]) * ch);
+        for (let k = 2; k < trail.length; k += 2) ctx.lineTo(u(trail[k]) * cw, v(trail[k + 1]) * ch);
+        ctx.strokeStyle = hex(headers[h + P.color]);
+        ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
     // What the camera sees: its screen corners cast onto the ground.
     const cam = getCamera();
     if (cam) {
@@ -114,11 +137,15 @@ export function updateMinimap(headers: Float32Array) {
             n++;
         }
         if (n === 4) {
-            ctx.setLineDash([4, 3]);
+            // A soft lit window with a solid rim, so it never reads as one of
+            // the dashed trails.
+            ctx.beginPath();
+            ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 3);
+            ctx.fillStyle = "rgba(255, 244, 220, 0.12)";
+            ctx.fill();
             ctx.lineWidth = 1;
-            ctx.strokeStyle = "#fff4dc";
-            ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-            ctx.setLineDash([]);
+            ctx.strokeStyle = "rgba(25, 195, 240, 0.85)";
+            ctx.stroke();
         }
     }
 

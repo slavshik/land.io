@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — Minimap trails and dot
+
+- [x] Minimap draws every trail out as a dashed line in its owner's colour, the camera view as a cyan-rimmed window, and the human as a small flickering yellow dot; passed `make check` and desktop/phone screenshots.
+
 ## 2026-10-03 — Country fields mirrored
 
 - [x] Country fields showed mirrored in the game; every outline reaches the worker with x negated, and a trace of SVG → worker → engine → scene/minimap/overlays/fill screen found no other doubled scale or flip ([ADR 99](adr/0099-mirror-field-outlines-for-the-game.md)); passed `make check` and a globe/game comparison of Poland.
