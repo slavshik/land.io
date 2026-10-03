@@ -1,0 +1,197 @@
+import styles from "./smoke-curtain.module.css";
+
+/** How the screen goes dark and comes back, e.g. around an ad. */
+export interface Curtain {
+    /** Settles once the screen is fully dark. */
+    close(): Promise<void>;
+    /** Settles once the screen is clear again. */
+    open(): Promise<void>;
+}
+
+/** Murky colours of the puffs, as `r g b` channels. */
+const SHADES = ["34 28 50", "24 22 36", "42 32 58", "18 16 28", "30 36 50", "38 26 44"];
+const PUFFS = 14;
+/** The longest a puff takes to close in; each is randomly a bit quicker. */
+const CLOSE_MS = 1100;
+const OPEN_MS = 1250;
+
+/** One puff's path for this show, from off-screen to the middle. */
+interface Path {
+    angle: number;
+    /** Degrees it swirls round the middle on the way in. */
+    swirl: number;
+    /** Its own turn, start distance (vmax), end offset (vmax) and size. */
+    spin: number;
+    from: number;
+    to: number;
+    size: number;
+    delay: number;
+    duration: number;
+}
+
+const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+/**
+ * Dark puffs of smoke that swirl in from every side and swell until the
+ * screen is black, then drift back out the way they came. Each show draws
+ * new paths, sizes, shapes and shades. Only `transform` and `opacity`
+ * animate, through the Web Animations API, so the compositor runs it even
+ * while the main thread is busy (an ad network's script loading): no
+ * shader, no canvas, no per-frame script. The elements are built once,
+ * hidden, and swallow input while shown.
+ */
+export class SmokeCurtain implements Curtain {
+    private readonly root = document.createElement("div");
+    private readonly backdrop = document.createElement("div");
+    private readonly puffs: HTMLElement[] = [];
+    private paths: Path[] = [];
+    private running: Animation[] = [];
+    private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
+
+    constructor(parent: HTMLElement = document.body) {
+        this.root.className = styles.curtain;
+        this.root.dataset.testid = "smoke-curtain";
+        this.root.hidden = true;
+        this.backdrop.className = styles.backdrop;
+        for (let i = 0; i < PUFFS; i++) {
+            const el = document.createElement("div");
+            el.className = styles.puff;
+            this.root.append(el);
+            this.puffs.push(el);
+        }
+        // Over the puffs: the smoke ends in plain dark, and clears from it.
+        this.root.append(this.backdrop);
+        const stop = (e: Event) => e.stopPropagation();
+        for (const type of ["pointerdown", "pointerup", "touchstart", "click"]) this.root.addEventListener(type, stop);
+        parent.append(this.root);
+    }
+
+    close(): Promise<void> {
+        this.stop();
+        this.shuffle();
+        this.root.hidden = false;
+        this.root.dataset.state = "closing";
+        const fill = "forwards" as const;
+        const still = this.still.matches;
+        this.running = [
+            this.backdrop.animate([{ opacity: 0 }, { opacity: 1 }], {
+                duration: still ? 300 : 380,
+                delay: still ? 0 : CLOSE_MS - 380,
+                easing: "ease-in",
+                fill
+            })
+        ];
+        if (!still) {
+            this.puffs.forEach((el, i) => {
+                const p = this.paths[i];
+                // A slow drift in, gathering speed as it swirls to the middle.
+                this.running.push(
+                    el.animate([far(p, 0), mid(p), near(p)], {
+                        duration: p.duration,
+                        delay: p.delay,
+                        easing: "cubic-bezier(.4,0,.65,.6)",
+                        fill
+                    })
+                );
+            });
+        }
+        return this.settle("closed");
+    }
+
+    open(): Promise<void> {
+        this.stop();
+        if (!this.paths.length) this.shuffle();
+        this.root.hidden = false;
+        this.root.dataset.state = "opening";
+        const fill = "forwards" as const;
+        const still = this.still.matches;
+        this.running = [
+            this.backdrop.animate([{ opacity: 1 }, { opacity: 0 }], {
+                duration: still ? 300 : 480,
+                delay: still ? 0 : 120,
+                easing: "ease-in-out",
+                fill
+            })
+        ];
+        if (!still) {
+            this.puffs.forEach((el, i) => {
+                const p = this.paths[i];
+                // The close played back: unwinding out the way it came in.
+                this.running.push(
+                    el.animate([near(p), mid(p), far(p, 1)], {
+                        duration: (p.duration * OPEN_MS) / CLOSE_MS,
+                        delay: (CLOSE_MS - p.duration - p.delay) / 2,
+                        easing: "cubic-bezier(.45,0,.55,1)",
+                        fill
+                    })
+                );
+            });
+        }
+        return this.settle("open").then(() => {
+            if (this.root.dataset.state !== "open") return;
+            this.stop();
+            this.root.hidden = true;
+        });
+    }
+
+    /** New paths, shapes and shades for this show. Angles are spread round
+     *  the screen with jitter, so smoke comes from every side, unevenly. */
+    private shuffle() {
+        const turn = rand(0, 360);
+        this.paths = this.puffs.map((el, i) => {
+            el.style.setProperty("--c", SHADES[Math.floor(rand(0, SHADES.length))]);
+            el.style.setProperty("--ax", `${rand(25, 45)}%`);
+            el.style.setProperty("--ay", `${rand(25, 50)}%`);
+            el.style.setProperty("--bx", `${rand(55, 75)}%`);
+            el.style.setProperty("--by", `${rand(50, 75)}%`);
+            const delay = rand(0, 300);
+            return {
+                angle: turn + (i / PUFFS) * 360 + rand(-14, 14),
+                swirl: (Math.random() < 0.7 ? 1 : -1) * rand(25, 70),
+                spin: (Math.random() < 0.5 ? 1 : -1) * rand(60, 200),
+                from: rand(52, 66),
+                to: rand(0, 9),
+                size: rand(0.7, 1.35),
+                delay,
+                duration: (CLOSE_MS - delay) * rand(0.85, 1)
+            };
+        });
+    }
+
+    /** Once every running animation ends; a cancelled one (another call took
+     *  over) still settles, so no caller waits forever. */
+    private settle(state: "closed" | "open"): Promise<void> {
+        const mine = this.running;
+        return Promise.all(mine.map(a => a.finished.catch(() => {}))).then(() => {
+            if (this.running === mine) this.root.dataset.state = state;
+        });
+    }
+
+    private stop() {
+        for (const a of this.running) a.cancel();
+        this.running = [];
+    }
+}
+
+/** Off-screen along the puff's path; `out` leaves it turned and thinned. */
+function far(p: Path, out: 0 | 1): Keyframe {
+    return {
+        transform: `rotate(${p.angle}deg) translateX(${p.from}vmax) rotate(${out * p.spin}deg) scale(${2 * p.size})`,
+        opacity: out ? 0 : 0.7
+    };
+}
+
+function mid(p: Path): Keyframe {
+    return {
+        transform: `rotate(${p.angle + p.swirl * 0.4}deg) translateX(${p.from * 0.45}vmax) rotate(${p.spin * 0.4}deg) scale(${3.6 * p.size})`,
+        opacity: 0.95,
+        offset: 0.45
+    };
+}
+
+function near(p: Path): Keyframe {
+    return {
+        transform: `rotate(${p.angle + p.swirl}deg) translateX(${p.to}vmax) rotate(${p.spin}deg) scale(${10 * p.size})`,
+        opacity: 1
+    };
+}

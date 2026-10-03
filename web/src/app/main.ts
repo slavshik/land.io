@@ -22,6 +22,7 @@ import { Renderer } from "../core/scene/renderer";
 import { parseGameParams } from "../shared/config/url-params";
 import { gamePaused, pause, pausedFor, resume } from "../core/engine/pause";
 import { AdService, providerByName, type AdPlacement } from "../core/platform/ads";
+import { SmokeCurtain } from "../shared/ui/smoke-curtain";
 import { initBugReport, triggerBugReport } from "../features/bug-report";
 import { collectibleRenderSystem } from "../features/collectibles";
 import { bindDevKeyboard, bindKeyboard, joystickDirection, keyboardDirection } from "../features/controls";
@@ -110,7 +111,7 @@ async function start() {
     // --- Ads: every ad pauses the game; interstitials are capped (ADR 96) ---
     // An automated browser (the test suite) never asks a real network for ads.
     const adProvider = gameParams.ads ?? (navigator.webdriver && __ADS__ === "adsense" ? "none" : __ADS__);
-    const ads = new AdService(providerByName(adProvider), { hasWon: hasConquered });
+    const ads = new AdService(providerByName(adProvider), { hasWon: hasConquered, curtain: new SmokeCurtain() });
     ads.loadingFinished();
     let wasPlaying = false;
     lobbyPhase.subscribe(phase => {
