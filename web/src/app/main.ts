@@ -24,7 +24,8 @@ import { gamePaused, pause, pausedFor, resume } from "../core/engine/pause";
 import { AdService, providerByName, type AdPlacement } from "../core/platform/ads";
 import { SmokeCurtain } from "../shared/ui/smoke-curtain";
 import { initBugReport, triggerBugReport } from "../features/bug-report";
-import { collectibleRenderSystem } from "../features/collectibles";
+import { collectibleRenderSystem, humanCoins, humanSkulls } from "../features/collectibles";
+import { bank } from "../features/shop";
 import { bindDevKeyboard, bindKeyboard, joystickDirection, keyboardDirection } from "../features/controls";
 import { deathDetectionSystem, deathEffectsSystem, deathFadeSystem } from "../features/death";
 import { killTailRenderSystem, killTailSyncSystem } from "../features/kills";
@@ -387,6 +388,13 @@ async function start() {
     /** The smoke came from the globe's dive: it clears as the level's intro
      *  starts. */
     let introFromDive = false;
+    /** The life's pickups are in the wallet; one bank per life. */
+    let lifeBanked = true;
+    const bankLife = () => {
+        if (lifeBanked) return;
+        lifeBanked = true;
+        bank(humanCoins.peek(), humanSkulls.peek());
+    };
 
     /** An interstitial, if the cap allows, before `then`. The joining phase
      *  holds behind it, as it does behind a loading level. */
@@ -463,7 +471,10 @@ async function start() {
         // banks what it took, as a death would.
         setMenuHandler(from => {
             const level = currentLevel.peek();
-            if (from === "paused" && level) recordRun(level, attemptGain(), false);
+            if (from === "paused" && level) {
+                recordRun(level, attemptGain(), false);
+                bankLife();
+            }
             worker.postMessage({ type: "leave" });
             resetWinCelebration();
             globeFocus.value = nextLevel().id;
@@ -534,6 +545,7 @@ async function start() {
                 }
                 lobbyPhase.value = "playing";
                 startLife();
+                lifeBanked = !level;
             } else if (
                 phase === "playing" &&
                 frame.levelState === LevelState.Down &&
@@ -544,6 +556,7 @@ async function start() {
             } else if (phase === "playing" && level && frame.levelState === LevelState.Won) {
                 const h = frame.headers;
                 levelResult.value = recordRun(level, attemptGain(), true);
+                bankLife();
                 lobbyPhase.value = "won";
                 if (h) {
                     const eid = world.eidOf(h[P.id]);
@@ -559,6 +572,7 @@ async function start() {
                     if (level) {
                         const cause = { killerName, killerColor: playerColor(killer) };
                         levelResult.value = { ...recordRun(level, attemptGain(), false), cause };
+                        bankLife();
                     }
                 }
                 lobbyTimer -= renderDt;
