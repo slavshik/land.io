@@ -1,17 +1,19 @@
-import { BufferAttribute, Color, DirectionalLight, Group, HemisphereLight, LineBasicMaterial, LineSegments, Material, MathUtils, Mesh, MeshLambertMaterial, PerspectiveCamera, Quaternion, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from "three";
+import { BufferAttribute, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, LineBasicMaterial, LineSegments, Material, MathUtils, Mesh, MeshLambertMaterial, PerspectiveCamera, Quaternion, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import type { GlobeCountry } from "../../core/geo/countries";
 import { OVERVIEW_FILL } from "../../core/scene/camera";
 import { createStarSphere } from "../../core/scene/sky";
-import { buildCountryMesh, countryOfFace, LAND_RADIUS, toXYZ, type CountryMesh } from "./globe-mesh";
+import { buildCountryMesh, countryOfFace, LAND_RADIUS, OCEAN_RADIUS, toXYZ, type CountryMesh } from "./globe-mesh";
 
 /**
- * The globe on its own canvas: ocean, countries and borders, turned by
+ * The globe on its own canvas: ocean and country shapes, turned by
  * dragging with a little inertia, zoomed by wheel or pinch, and turned by
  * code to face a country. Its own renderer, made and disposed with the
  * screen, so the game's shaders are untouched.
  */
 
 const OCEAN = 0x19c3f0;
+const BORDER = 0xe9dfcb;
+const BORDER_OPACITY = 0.13;
 /** Radius of the star sphere round the globe, and the camera's far plane:
  *  from the farthest the camera goes, the sphere stays inside it. */
 const STARS = 25;
@@ -23,7 +25,6 @@ const FACING = 0.05;
 /** A turn this big (radians) first backs out to the opening view, so the
  *  globe can be seen turning. */
 const FAR_TURN = 0.6;
-const BORDER = 0x111018;
 const FOV = 35;
 /** Camera distance from the centre: closest, farthest, and opening. */
 const NEAR = 1.45;
@@ -104,10 +105,11 @@ export class GlobeScene {
         this.scene.add(sun);
 
         this.mesh = buildCountryMesh(countries);
-        const ocean = new Mesh(new SphereGeometry(1, 64, 48), new MeshLambertMaterial({ color: OCEAN }));
+        const ocean = new Mesh(new SphereGeometry(OCEAN_RADIUS, 64, 48), new MeshLambertMaterial({ color: OCEAN }));
+        const sides = new Mesh(this.mesh.sides, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
         this.land = new Mesh(this.mesh.land, new MeshLambertMaterial({ vertexColors: true }));
-        const borders = new LineSegments(this.mesh.borders, new LineBasicMaterial({ color: BORDER }));
-        this.globe.add(ocean, this.land, borders);
+        const borders = new LineSegments(this.mesh.borders, new LineBasicMaterial({ color: BORDER, transparent: true, opacity: BORDER_OPACITY, depthWrite: false }));
+        this.globe.add(ocean, sides, this.land, borders);
         // The game's star map, inside a sphere that turns with the globe, as
         // if the camera flew round it. Until it loads (or if it fails) the
         // screen's own background shows through the clear canvas.
@@ -125,12 +127,18 @@ export class GlobeScene {
     /** Paint each country: `colorOf(index)` as 0xRRGGBB. */
     paint(colorOf: (country: number) => number) {
         const colors = this.mesh.land.getAttribute("color") as BufferAttribute;
+        const sideColors = this.mesh.sides.getAttribute("color") as BufferAttribute;
         const c = new Color();
         this.mesh.runs.forEach(([start, count], i) => {
             c.setHex(colorOf(i), SRGBColorSpace);
             for (let k = start; k < start + count; k++) colors.setXYZ(k, c.r, c.g, c.b);
         });
+        this.mesh.sideRuns.forEach(([start, count], i) => {
+            c.setHex(colorOf(i), SRGBColorSpace).multiplyScalar(0.68);
+            for (let k = start; k < start + count; k++) sideColors.setXYZ(k, c.r, c.g, c.b);
+        });
         colors.needsUpdate = true;
+        sideColors.needsUpdate = true;
     }
 
     /** Face country `index` at once, keeping the camera's distance. */
@@ -211,7 +219,7 @@ export class GlobeScene {
         this.canvas.removeEventListener("pointercancel", this.onUp);
         this.canvas.removeEventListener("wheel", this.onWheel);
         this.scene.traverse(o => {
-            if (o instanceof Mesh || o instanceof LineSegments) {
+            if (o instanceof Mesh) {
                 o.geometry.dispose();
                 const material = o.material as Material & { map?: { dispose(): void } | null };
                 material.map?.dispose();
