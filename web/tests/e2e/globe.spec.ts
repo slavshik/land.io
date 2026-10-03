@@ -64,6 +64,35 @@ test("arrows and pins pick levels, and a locked one cannot be played", async ({ 
     await expect(page.getByTestId("lobby")).toBeVisible();
 });
 
+test("menu cancels a dive and the next visit can play", async ({ page }) => {
+    test.setTimeout(30_000);
+    // Same browser task: leave before any animation frame finishes the dive.
+    await page.evaluate(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="globe-play"]')!.click();
+        document.querySelector<HTMLButtonElement>('[data-testid="globe-back"]')!.click();
+    });
+    await expect(page.getByTestId("lobby")).toBeVisible();
+    await page.getByTestId("lobby-play").click();
+    await expect(page.getByTestId("globe-play")).toBeVisible();
+    await page.getByTestId("globe-play").click();
+    await expect(page.getByTestId("level-hud")).toContainText("LEVEL 1", { timeout: 15_000 });
+});
+
+test("a rejected field returns to a menu that can start another attempt", async ({ page }) => {
+    const asset = "**/levels/countries/luxembourg.svg";
+    await page.route(asset, route => route.fulfill({
+        contentType: "image/svg+xml",
+        // Parses as an outline, but Rust correctly refuses its crossing edges.
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 2 2"><path d="M -.8 -.8 L .8 .8 L .8 -.8 L -.8 .8 Z"/></svg>'
+    }));
+    await page.getByTestId("globe-play").click();
+    await expect(page.getByTestId("lobby")).toBeVisible({ timeout: 15_000 });
+    await page.unroute(asset);
+    await page.getByTestId("lobby-play").click();
+    await page.getByTestId("globe-play").click();
+    await expect(page.getByTestId("level-hud")).toContainText("LEVEL 1", { timeout: 15_000 });
+});
+
 test("tapping a country on the globe picks its level", async ({ page }) => {
     // France: tap just under its pin, whose tip marks the country's middle.
     const france = LEVELS.find(l => l.country.name === "France")!;

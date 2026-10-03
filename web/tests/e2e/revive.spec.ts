@@ -18,6 +18,10 @@ test("watching the ad revives the human and keeps its land", async ({ page }) =>
     await downed(page, "instant");
     const share = await page.getByTestId("level-share").textContent();
 
+    // Escape belongs to the level's pause menu, not the revive modal.
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("pause-menu")).toHaveCount(0);
+
     // The game holds under the offer.
     const held = (await probe(page)).frames;
     await page.waitForTimeout(800);

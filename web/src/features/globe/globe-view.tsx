@@ -102,7 +102,10 @@ export function GlobeView({ idle }: { idle: boolean }) {
     }, [selected, ready, unlocked, idle]);
 
     // Each visit starts on the level the globe was told to open on.
-    useEffect(() => setSelected(globeFocus.peek()), [idle]);
+    useEffect(() => {
+        setSelected(globeFocus.peek());
+        if (idle) setDiving(false);
+    }, [idle]);
 
     const state = stateOf(level);
     const step = (by: number) => setSelected(id => Math.min(LEVELS.length, Math.max(1, id + by)));
@@ -110,7 +113,7 @@ export function GlobeView({ idle }: { idle: boolean }) {
         if (state === "locked" || diving) return;
         setDiving(true);
         const at = indexOf.current[level.id - 1];
-        if (scene.current && at >= 0) await scene.current.diveInto(at);
+        if (scene.current && at >= 0 && !(await scene.current.diveInto(at))) return;
         playFromGlobe(level);
     };
 

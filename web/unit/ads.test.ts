@@ -31,6 +31,29 @@ function service(provider: Partial<AdProvider>, opts: { hasWon?: boolean; now?: 
 }
 
 describe("ad service", () => {
+    test("overlapping requests show only one ad and keep its pause", async () => {
+        let finish!: (result: { shown: boolean; rewarded: boolean }) => void;
+        let started!: () => void;
+        const showing = new Promise<void>(resolve => (started = resolve));
+        let shows = 0;
+        const { ads, log } = service({
+            show: () => {
+                shows++;
+                started();
+                return new Promise(resolve => (finish = resolve));
+            }
+        });
+        const first = ads.rewarded("revive");
+        const second = ads.interstitial("level-retry");
+        await showing;
+        expect(shows).toBe(1);
+        expect(await second).toEqual({ shown: false, rewarded: false });
+        expect(log).toEqual(["pause"]);
+        finish({ shown: true, rewarded: true });
+        expect(await first).toEqual({ shown: true, rewarded: true });
+        expect(log).toEqual(["pause", "resume"]);
+    });
+
     test("pauses for the ad and resumes after", async () => {
         const seen: string[] = [];
         const { ads, log } = service({
@@ -67,9 +90,13 @@ describe("ad service", () => {
     });
 
     test("a provider that is not ready shows nothing and never pauses", async () => {
-        const { ads, log } = service({ isReady: () => false });
+        let ready = false;
+        const { ads, log } = service({ isReady: () => ready });
         expect(await ads.rewarded("revive")).toEqual({ shown: false, rewarded: false });
         expect(log).toEqual([]);
+        ready = true;
+        expect(await ads.rewarded("revive")).toEqual({ shown: true, rewarded: true });
+        expect(log).toEqual(["pause", "resume"]);
     });
 
     test("an interstitial is never a reward", async () => {
