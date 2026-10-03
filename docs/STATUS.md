@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-03 — One canvas, no smoke flash
+
+- [x] Globe and game canvases never on screen together; every switch behind full dark; fixed the smoke's open flash ([ADR 106](adr/0106-one-canvas-on-screen-switch-scenes-behind-smoke.md)); per-frame logs both ways (with and without an ad), 27 unit tests, 88 Chromium regressions.
+
 ## 2026-10-03 — Globe transition frame drops
 
 - [x] Globe scene kept between visits, canvas box read once per frame, no hidden game draws under the dive ([ADR 105](adr/0105-keep-the-globe-scene-between-visits.md)); 6x-throttled level→globe 52→60 fps with no long tasks; passed lint, build, 88 Chromium regressions.

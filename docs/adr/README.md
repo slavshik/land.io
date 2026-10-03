@@ -105,3 +105,4 @@
 * [103. Smoke curtain around ads, and a quick give-up on empty ads](0103-smoke-curtain-and-quick-give-up-on-empty-ads.md)
 * [104. Smoke over the globe-to-level seam](0104-smoke-over-the-globe-to-level-seam.md)
 * [105. Keep the globe scene between visits](0105-keep-the-globe-scene-between-visits.md)
+* [106. One canvas on screen; switch scenes behind smoke](0106-one-canvas-on-screen-switch-scenes-behind-smoke.md)

@@ -47,10 +47,12 @@ export class AdService {
         this.ready = provider.init().catch(error => console.warn(`Ads (${provider.name}) failed to start`, error));
     }
 
-    /** An interstitial at `placement` if the cap allows one; settles once it closes. */
-    interstitial(placement: AdPlacement): Promise<AdResult> {
+    /** An interstitial at `placement` if the cap allows one; settles once it
+     *  closes. `stayCovered` leaves the curtain dark after it, for a caller
+     *  that changes the scene behind it and opens the curtain itself. */
+    interstitial(placement: AdPlacement, { stayCovered = false } = {}): Promise<AdResult> {
         if (!this.cap.allows(this.now(), this.options.hasWon())) return Promise.resolve(NOT_SHOWN);
-        return this.show("interstitial", placement);
+        return this.show("interstitial", placement, stayCovered);
     }
 
     /** Whether a rewarded ad can be offered now. */
@@ -75,7 +77,7 @@ export class AdService {
         this.call(() => this.provider.loadingFinished?.());
     }
 
-    private async show(kind: AdKind, placement: AdPlacement): Promise<AdResult> {
+    private async show(kind: AdKind, placement: AdPlacement, stayCovered = false): Promise<AdResult> {
         if (this.showing) return NOT_SHOWN;
         // Reserve the request before waiting for init: another caller can
         // arrive while the provider's script is still loading.
@@ -114,7 +116,7 @@ export class AdService {
             this.showing = false;
             if (paused) this.hold.resume();
             // Not awaited: what comes next is revealed as the smoke clears.
-            if (covered) void this.options.curtain?.open().catch(() => {});
+            if (covered && !stayCovered) void this.options.curtain?.open().catch(() => {});
         }
     }
 

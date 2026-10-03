@@ -11,24 +11,6 @@
         var(--world);
     pointer-events: auto;
     touch-action: none;
-    animation: open 0.4s ease-out both;
-}
-
-.closing {
-    animation: close 0.45s ease-out both;
-    pointer-events: none;
-}
-
-@keyframes open {
-    from {
-        opacity: 0;
-    }
-}
-
-@keyframes close {
-    to {
-        opacity: 0;
-    }
 }
 
 .view {

@@ -6,6 +6,8 @@ Date: 2026-10-03
 
 Accepted
 
+Amended by [106. One canvas on screen; switch scenes behind smoke](0106-one-canvas-on-screen-switch-scenes-behind-smoke.md)
+
 Amends [98. Start on the globe and dive into the field](0098-start-on-the-globe-and-dive-into-the-field.md)
 
 ## Context
