@@ -69,17 +69,21 @@ export class AdService {
 
     private async show(kind: AdKind, placement: AdPlacement): Promise<AdResult> {
         if (this.showing) return NOT_SHOWN;
-        let wait: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([
-            this.ready,
-            new Promise<void>(go => (wait = setTimeout(go, this.options.initWaitMs ?? INIT_WAIT_MS)))
-        ]);
-        clearTimeout(wait);
-        if (!this.safeReady(kind)) return NOT_SHOWN;
+        // Reserve the request before waiting for init: another caller can
+        // arrive while the provider's script is still loading.
         this.showing = true;
-        this.hold.pause();
+        let wait: ReturnType<typeof setTimeout> | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let paused = false;
         try {
+            await Promise.race([
+                this.ready,
+                new Promise<void>(go => (wait = setTimeout(go, this.options.initWaitMs ?? INIT_WAIT_MS)))
+            ]);
+            clearTimeout(wait);
+            if (!this.safeReady(kind)) return NOT_SHOWN;
+            this.hold.pause();
+            paused = true;
             const timeout = new Promise<AdResult>(settle => {
                 timer = setTimeout(() => settle(NOT_SHOWN), this.timeoutMs);
             });
@@ -90,9 +94,10 @@ export class AdService {
             console.warn(`Ad (${this.provider.name}) failed`, error);
             return NOT_SHOWN;
         } finally {
+            clearTimeout(wait);
             clearTimeout(timer);
             this.showing = false;
-            this.hold.resume();
+            if (paused) this.hold.resume();
         }
     }
 

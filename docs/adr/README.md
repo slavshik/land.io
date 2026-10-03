@@ -99,3 +99,4 @@
 * [97. An ad-paid revive downs the human in level mode](0097-ad-paid-revive-downs-the-human-in-level-mode.md)
 * [98. Start on the globe, and dive into the field](0098-start-on-the-globe-and-dive-into-the-field.md)
 * [99. Mirror field outlines for the game](0099-mirror-field-outlines-for-the-game.md)
+* [100. Cancel interrupted campaign transitions](0100-cancel-interrupted-campaign-transitions.md)
