@@ -20,6 +20,14 @@ let onJoin: JoinHandler | null = null;
 /** Gets the phase it was called from. */
 let onMenu: ((from: LobbyPhase) => void) | null = null;
 
+/** Runs a switch of scene, e.g. behind smoke; at once until main.ts sets one. */
+let cover: (change: () => void) => void = change => change();
+
+/** main.ts supplies how a switch from a level to the globe is hidden. */
+export function setSceneCover(run: (change: () => void) => void) {
+    cover = run;
+}
+
 /** main.ts supplies what Play does (start a level, or respawn the human). */
 export function setJoinHandler(handler: JoinHandler) {
     onJoin = handler;
@@ -40,8 +48,15 @@ export function joinGame() {
 export function backToMenu() {
     const from = lobbyPhase.value;
     if (from !== "over" && from !== "won" && from !== "globe" && from !== "paused") return;
-    lobbyPhase.value = "lobby";
-    onMenu?.(from);
+    const change = () => {
+        // Something else (a second tap) moved on while the smoke closed.
+        if (lobbyPhase.value !== from) return;
+        lobbyPhase.value = "lobby";
+        onMenu?.(from);
+    };
+    // From the globe the start screen is the same globe: nothing to hide.
+    if (from === "globe") change();
+    else cover(change);
 }
 
 /** Hold a level under the pause menu. */

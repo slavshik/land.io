@@ -46,6 +46,8 @@ export class SmokeCurtain implements Curtain {
     private readonly puffs: HTMLElement[] = [];
     private paths: Path[] = [];
     private running: Animation[] = [];
+    /** Set from a close until the next open. */
+    private closing: Promise<void> | null = null;
     private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
 
     constructor(parent: HTMLElement = document.body) {
@@ -67,11 +69,19 @@ export class SmokeCurtain implements Curtain {
     }
 
     close(): Promise<void> {
+        // Already dark, or on its way: never start over from clear.
+        if (this.closing) return this.closing;
+        this.closing = this.cover();
+        return this.closing;
+    }
+
+    private cover(): Promise<void> {
         this.stop();
         this.shuffle();
         this.root.hidden = false;
         this.root.dataset.state = "closing";
-        const fill = "forwards" as const;
+        // "both": through a delay each layer holds its first keyframe.
+        const fill = "both" as const;
         const still = this.still.matches;
         this.running = [
             this.backdrop.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -99,11 +109,13 @@ export class SmokeCurtain implements Curtain {
     }
 
     open(): Promise<void> {
+        this.closing = null;
         this.stop();
         if (!this.paths.length) this.shuffle();
         this.root.hidden = false;
         this.root.dataset.state = "opening";
-        const fill = "forwards" as const;
+        // "both": through a delay each layer holds its first keyframe.
+        const fill = "both" as const;
         const still = this.still.matches;
         this.running = [
             this.backdrop.animate([{ opacity: 1 }, { opacity: 0 }], {

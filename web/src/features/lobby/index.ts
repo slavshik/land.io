@@ -10,6 +10,7 @@ export {
     resumeGame,
     setJoinHandler,
     setMenuHandler,
+    setSceneCover,
     togglePause,
     type LobbyPhase
 } from "./phase";

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { loadCountries, type GlobeCountry } from "../../core/geo/countries";
 import { LEVELS, levelFill, progress, type LevelDef } from "../levels";
 import { backToMenu } from "../lobby";
-import { globeFocus, playFromGlobe } from "./globe-state";
+import { globeDrawn, globeFocus, playFromGlobe } from "./globe-state";
 import { GlobeScene } from "./globe-scene";
 import styles from "./globe.module.css";
 import buttons from "../../shared/ui/buttons.module.css";
@@ -78,6 +78,7 @@ export function GlobeView({ idle }: { idle: boolean }) {
                     if (level) setSelected(level.id);
                 };
                 s.onFrame = () => {
+                    if (!globeDrawn.peek()) globeDrawn.value = true;
                     LEVELS.forEach((_, i) => {
                         const pin = pins.current[i];
                         if (!pin || at[i] < 0) return;
@@ -100,6 +101,7 @@ export function GlobeView({ idle }: { idle: boolean }) {
             });
         return () => {
             gone = true;
+            globeDrawn.value = false;
             const s = scene.current;
             scene.current = null;
             if (!s) return;
