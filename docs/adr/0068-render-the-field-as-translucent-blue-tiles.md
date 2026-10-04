@@ -10,6 +10,8 @@ Amends [63. Put the game inside a sphere seen through the field](0063-put-the-ga
 
 Amends [66. Load field walls from level SVG assets](0066-load-field-walls-from-level-svg-assets.md)
 
+Amended by [110. Sink the field into a plain](0110-sink-the-field-into-a-plain.md)
+
 ## Context
 
 The field was translucent glass with two layers of grid lines. An opaque

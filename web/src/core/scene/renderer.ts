@@ -1,10 +1,16 @@
 import * as THREE from "three";
-import { createStarSphere, skyRadius } from "./sky";
 
 /** Canvas pixels per tile edge; the texture holds a 2×2 checker. */
 const TILE_PX = 128;
 const BACKGROUND_COLOR = 0x1a1a2e;
-const WALL_COLOR = 0x6a6a9e;
+/** Darker than the plain and the floor: the pit's shaded sides. */
+const WALL_COLOR = 0x23244a;
+/** The plain the level is cut into, level with the wall tops; lighter than
+ *  the floor, so the field reads as sunk. */
+const PLAIN_COLOR = 0x4a4c86;
+/** How far the plain runs past the field: beyond anything the camera sees,
+ *  even from the level's opening overview. */
+const PLAIN_MARGIN = 120;
 /** Tall enough to read as a wall over a zone's edge, low enough not to hide a cube behind it. */
 const WALL_HEIGHT = 1.0;
 const ZONE_HEIGHT = 0.75;
@@ -45,6 +51,18 @@ function wallGeometry(flat: ArrayLike<number>, height: number): THREE.BufferGeom
     return geo;
 }
 
+/** A wide square at the wall tops with the field's outline cut out of it,
+ *  so the field reads as a pit sunk in a plain. */
+function plainGeometry(outline: ArrayLike<number>, half: number): THREE.BufferGeometry {
+    const h = half * 2 + PLAIN_MARGIN;
+    const plain = shapeFromGamePoints([-h, -h, h, -h, h, h, -h, h]);
+    plain.holes.push(new THREE.Path(shapeFromGamePoints(outline).getPoints()));
+    const geo = new THREE.ShapeGeometry(plain);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, WALL_HEIGHT, 0);
+    return geo;
+}
+
 /** The field outline, or the whole square world when there is none. */
 function outlineOrSquare(field: ArrayLike<number> | undefined, half: number): ArrayLike<number> {
     return field && field.length >= 6 ? field : [-half, -half, half, -half, half, half, -half, half];
@@ -65,8 +83,8 @@ function floorGeometry(outline: ArrayLike<number>, cellSize: number): THREE.Buff
 }
 
 /**
- * A 2×2 checker of glassy blue tiles, close in tone, each with a faint bevel
- * and a grout edge, all translucent so the stars show through. Painted once.
+ * A 2×2 checker of blue tiles, close in tone, each with a faint bevel and a
+ * grout edge. Opaque: the field is the floor of a pit. Painted once.
  */
 function paintTiles(): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
@@ -79,7 +97,7 @@ function paintTiles(): HTMLCanvasElement {
             const x = col * t;
             const y = row * t;
             const light = (row + col) % 2 === 0;
-            ctx.fillStyle = light ? "rgba(96, 102, 190, 0.2)" : "rgba(64, 68, 150, 0.14)";
+            ctx.fillStyle = light ? "#2b2d5e" : "#232452";
             ctx.fillRect(x, y, t, t);
             // Bevel: lit top-left edge, shaded bottom-right edge.
             ctx.fillStyle = "rgba(200, 205, 255, 0.08)";
@@ -100,18 +118,14 @@ function paintTiles(): HTMLCanvasElement {
 export class Renderer {
     readonly scene: THREE.Scene;
     readonly renderer: THREE.WebGLRenderer;
-    /**
-     * Resolves once everything seen through the floor is drawn: the tiles are
-     * painted at start-up, the star map loads (or fails) asynchronously.
-     */
-    readonly fieldTextureReady: Promise<void>;
+    /** Resolves once the field's textures are in: the tiles are painted at
+     *  start-up, so at once. Kept for deterministic renders to wait on. */
+    readonly fieldTextureReady: Promise<void> = Promise.resolve();
     private gridSize: number;
     private cellSize: number;
     private readonly floor: THREE.Mesh;
     private readonly wall: THREE.Mesh;
-    private readonly stars: THREE.Mesh;
-    /** The star sphere's built radius; a new level scales it. */
-    private readonly starsRadius: number;
+    private readonly plain: THREE.Mesh;
 
     /**
      * Debug overlay marking which grid cells a player owns. Off unless
@@ -157,15 +171,7 @@ export class Renderer {
         // Field (ground), shaped like the engine's field polygon.
         const half = gridSize * cellSize * 0.5;
         const outline = outlineOrSquare(field, half);
-        // The whole game, camera included, sits inside a star-textured sphere,
-        // visible beyond the field walls.
-        this.starsRadius = skyRadius(half);
-        const stars = createStarSphere(this.starsRadius, this.renderer);
-        this.stars = stars.mesh;
-        this.scene.add(stars.mesh);
-
-        // The SVG outline still defines the floor: see-through checker tiles,
-        // one per grid cell, with the star sphere showing through.
+        // The SVG outline defines the floor: checker tiles, one per grid cell.
         const tiles = new THREE.CanvasTexture(paintTiles());
         tiles.colorSpace = THREE.SRGBColorSpace;
         tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
@@ -174,12 +180,11 @@ export class Renderer {
         tiles.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
         this.floor = new THREE.Mesh(floorGeometry(outline, cellSize), new THREE.MeshBasicMaterial({
             map: tiles,
-            transparent: true,
-            // Never hides the sky, trails or zones drawn after it.
+            // Drawn first and never hides the trails or zones drawn after it.
             depthWrite: false
         }));
+        this.floor.renderOrder = -1;
         this.scene.add(this.floor);
-        this.fieldTextureReady = stars.ready;
 
         // A low wall along the edge: it no longer kills, it stops you.
         this.wall = new THREE.Mesh(
@@ -187,6 +192,11 @@ export class Renderer {
             new THREE.MeshLambertMaterial({ color: WALL_COLOR, side: THREE.DoubleSide })
         );
         this.scene.add(this.wall);
+
+        // The plain round the field, flush with the wall tops: the walls are
+        // the sides of the field's pit, and there is nothing beyond to see.
+        this.plain = new THREE.Mesh(plainGeometry(outline, half), new THREE.MeshLambertMaterial({ color: PLAIN_COLOR }));
+        this.scene.add(this.plain);
 
         // Zone territory — one quad per owned grid cell, behind `?cells`.
         //
@@ -232,8 +242,8 @@ export class Renderer {
     }
 
     /**
-     * A new level's world: floor and wall rebuilt for its outline, the sky
-     * scaled to hold it. Materials and textures stay, so no shader compiles.
+     * A new level's world: floor, wall and plain rebuilt for its outline.
+     * Materials and textures stay, so no shader compiles.
      */
     setField(gridSize: number, cellSize: number, field: ArrayLike<number>) {
         this.gridSize = gridSize;
@@ -244,7 +254,8 @@ export class Renderer {
         this.floor.geometry = floorGeometry(outline, cellSize);
         this.wall.geometry.dispose();
         this.wall.geometry = wallGeometry(outline, WALL_HEIGHT);
-        this.stars.scale.setScalar(skyRadius(half) / this.starsRadius);
+        this.plain.geometry.dispose();
+        this.plain.geometry = plainGeometry(outline, half);
     }
 
     updateZoneGrid(gridData: Uint8Array) {
