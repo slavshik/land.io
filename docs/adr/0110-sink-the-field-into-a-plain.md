@@ -10,6 +10,8 @@ Amends [63. Put the game inside a sphere seen through the field](0063-put-the-ga
 
 Amends [68. Render the field as translucent blue tiles](0068-render-the-field-as-translucent-blue-tiles.md)
 
+Amended by [111. Ground themes per level, grass first](0111-ground-themes-per-level-grass-first.md)
+
 ## Context
 
 A level read as an island of see-through tiles floating among stars. The player wants the level cut into a solid surface: walls that meet something, and nothing see-through. Two shapes were offered, a pit or a raised plateau, and the player chose the pit.

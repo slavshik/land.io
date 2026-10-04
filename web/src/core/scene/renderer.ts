@@ -1,13 +1,7 @@
 import * as THREE from "three";
+import { DEFAULT_GROUND, GROUNDS, paintGround, type GroundName } from "./ground";
 
-/** Canvas pixels per tile edge; the texture holds a 2×2 checker. */
-const TILE_PX = 128;
 const BACKGROUND_COLOR = 0x1a1a2e;
-/** Darker than the plain and the floor: the pit's shaded sides. */
-const WALL_COLOR = 0x23244a;
-/** The plain the level is cut into, level with the wall tops; lighter than
- *  the floor, so the field reads as sunk. */
-const PLAIN_COLOR = 0x4a4c86;
 /** How far the plain runs past the field: beyond anything the camera sees,
  *  even from the level's opening overview. */
 const PLAIN_MARGIN = 120;
@@ -82,39 +76,6 @@ function floorGeometry(outline: ArrayLike<number>, cellSize: number): THREE.Buff
     return geo;
 }
 
-/**
- * A 2×2 checker of blue tiles, close in tone, each with a faint bevel and a
- * grout edge. Opaque: the field is the floor of a pit. Painted once.
- */
-function paintTiles(): HTMLCanvasElement {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = TILE_PX * 2;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return canvas;
-    const t = TILE_PX;
-    for (let row = 0; row < 2; row++) {
-        for (let col = 0; col < 2; col++) {
-            const x = col * t;
-            const y = row * t;
-            const light = (row + col) % 2 === 0;
-            ctx.fillStyle = light ? "#2b2d5e" : "#232452";
-            ctx.fillRect(x, y, t, t);
-            // Bevel: lit top-left edge, shaded bottom-right edge.
-            ctx.fillStyle = "rgba(200, 205, 255, 0.08)";
-            ctx.fillRect(x + 3, y + 3, t - 6, 5);
-            ctx.fillRect(x + 3, y + 3, 5, t - 6);
-            ctx.fillStyle = "rgba(0, 0, 20, 0.12)";
-            ctx.fillRect(x + 3, y + t - 8, t - 6, 5);
-            ctx.fillRect(x + t - 8, y + 3, 5, t - 6);
-            // Grout, half on each tile so neighbours share one line.
-            ctx.strokeStyle = "rgba(180, 185, 245, 0.35)";
-            ctx.lineWidth = 3;
-            ctx.strokeRect(x + 1.5, y + 1.5, t - 3, t - 3);
-        }
-    }
-    return canvas;
-}
-
 export class Renderer {
     readonly scene: THREE.Scene;
     readonly renderer: THREE.WebGLRenderer;
@@ -126,6 +87,9 @@ export class Renderer {
     private readonly floor: THREE.Mesh;
     private readonly wall: THREE.Mesh;
     private readonly plain: THREE.Mesh;
+    private readonly tileCanvas = document.createElement("canvas");
+    private readonly tiles: THREE.CanvasTexture;
+    private ground: GroundName | null = null;
 
     /**
      * Debug overlay marking which grid cells a player owns. Off unless
@@ -172,7 +136,7 @@ export class Renderer {
         const half = gridSize * cellSize * 0.5;
         const outline = outlineOrSquare(field, half);
         // The SVG outline defines the floor: checker tiles, one per grid cell.
-        const tiles = new THREE.CanvasTexture(paintTiles());
+        const tiles = (this.tiles = new THREE.CanvasTexture(this.tileCanvas));
         tiles.colorSpace = THREE.SRGBColorSpace;
         tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
         // Mipmaps plus modest anisotropy keep the grout lines stable at the
@@ -189,14 +153,15 @@ export class Renderer {
         // A low wall along the edge: it no longer kills, it stops you.
         this.wall = new THREE.Mesh(
             wallGeometry(outline, WALL_HEIGHT),
-            new THREE.MeshLambertMaterial({ color: WALL_COLOR, side: THREE.DoubleSide })
+            new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })
         );
         this.scene.add(this.wall);
 
         // The plain round the field, flush with the wall tops: the walls are
         // the sides of the field's pit, and there is nothing beyond to see.
-        this.plain = new THREE.Mesh(plainGeometry(outline, half), new THREE.MeshLambertMaterial({ color: PLAIN_COLOR }));
+        this.plain = new THREE.Mesh(plainGeometry(outline, half), new THREE.MeshLambertMaterial());
         this.scene.add(this.plain);
+        this.setGround(DEFAULT_GROUND);
 
         // Zone territory — one quad per owned grid cell, behind `?cells`.
         //
@@ -256,6 +221,18 @@ export class Renderer {
         this.wall.geometry = wallGeometry(outline, WALL_HEIGHT);
         this.plain.geometry.dispose();
         this.plain.geometry = plainGeometry(outline, half);
+    }
+
+    /** Dress the field in a level's ground: repaint the checker and recolour
+     *  the plain and walls. A texture upload, no shader compile. */
+    setGround(name: GroundName) {
+        if (name === this.ground) return;
+        this.ground = name;
+        const theme = GROUNDS[name];
+        paintGround(this.tileCanvas, theme);
+        this.tiles.needsUpdate = true;
+        (this.plain.material as THREE.MeshLambertMaterial).color.setHex(theme.plain);
+        (this.wall.material as THREE.MeshLambertMaterial).color.setHex(theme.wall);
     }
 
     updateZoneGrid(gridData: Uint8Array) {

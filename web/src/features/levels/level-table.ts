@@ -1,3 +1,5 @@
+import type { GroundName } from "../../core/scene/ground";
+
 /**
  * The campaign, level by level. Each grows from the last: a bigger field,
  * more bots, smarter ones (from phase 4), more respawns for them, and a
@@ -29,6 +31,8 @@ export interface LevelDef {
     winShare: number;
     /** Show the how-to-play hints. */
     tutorial: boolean;
+    /** What the field is made of; one per country in time, grass for now. */
+    ground: GroundName;
 }
 
 /**
@@ -86,7 +90,8 @@ export const LEVELS: readonly LevelDef[] = Array.from({ length: COUNT }, (_, i) 
         botRespawns: Math.round(bots * ramp(RESPAWNS_PER_BOT, t)),
         skill: Math.round(ramp(SKILL, t) * 100) / 100,
         winShare: i === 0 ? TUTORIAL_WIN : Math.round(ramp(WIN, t) * 100) / 100,
-        tutorial: i === 0
+        tutorial: i === 0,
+        ground: "grass"
     };
 });
 

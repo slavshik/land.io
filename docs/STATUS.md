@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-05 — Grass ground
+
+- [x] Per-level ground themes; every level grass for now: lawn checker, meadow plain, earth walls ([ADR 111](adr/0111-ground-themes-per-level-grass-first.md)); zone-depth classifier ignores the floor; 5 baselines updated; 95 Chromium regressions.
+
 ## 2026-10-04 — Field sunk into a plain
 
 - [x] Opaque floor in a pit cut into a wide plain; no star sphere in levels ([ADR 110](adr/0110-sink-the-field-into-a-plain.md)); phone/desktop screenshots, 95 Chromium regressions (groove baseline updated).
