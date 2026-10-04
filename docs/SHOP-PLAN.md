@@ -6,7 +6,7 @@ Each phase: focused commits, `make check` green, own ADR, tick here + STATUS lin
 - [x] 0. Wallet: bank coins and skulls between runs (ADR 107)
 - [x] 1. Player colour: the human's colour comes from the profile, not the palette slot (ADR 108)
 - [~] 2. Skin catalogue + ownership store (colours done, ADR 108; patterns come with 4–5)
-- [ ] 3. Start screen: skin slider (cube + trail preview, buy/equip)
+- [x] 3. Start screen: skin slider (cube + trail preview, buy/equip) (ADR 109; tabs come with 4–5)
 - [ ] 4. Cube skins (patterns on the cube)
 - [ ] 5. Trail skins (patterns on the trail)
 - [ ] 6. Full shop screen (grid, tabs, prices) behind the slider

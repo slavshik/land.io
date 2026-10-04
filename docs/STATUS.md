@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-04 — Look picker
+
+- [x] Start-screen colour slider with buy/wear; 3D previews drawn by an offscreen render worker with a page fallback ([ADR 109](adr/0109-draw-heavy-previews-off-the-page.md)); 38 unit tests, 95 Chromium regressions.
+
 ## 2026-10-03 — Player colour
 
 - [x] Colour catalogue and profile; the human wears its equipped colour and no bot shares it ([ADR 108](adr/0108-the-human-wears-its-chosen-colour.md)); 36 unit tests, 91 Chromium regressions.
