@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-05 — Earth field, grass meadow
+
+- [x] Earth checker on the field, grass on the plain, one shader for both ([ADR 112](adr/0112-an-earth-field-in-a-grass-meadow.md)); zone-depth classifier ignores earth; 5 baselines updated; 95 Chromium regressions.
+
 ## 2026-10-05 — Grass ground
 
 - [x] Per-level ground themes; every level grass for now: lawn checker, meadow plain, earth walls ([ADR 111](adr/0111-ground-themes-per-level-grass-first.md)); zone-depth classifier ignores the floor; 5 baselines updated; 95 Chromium regressions.

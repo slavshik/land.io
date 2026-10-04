@@ -29,8 +29,9 @@ export interface FlipReport {
  * G >> R), and both zone top faces sit at the same height with the same normal,
  * so they take identical lighting — the only thing separating them in the frame
  * buffer is base colour. That makes a channel comparison enough to classify a
- * pixel. Teal is also far bluer than red, which the grass floor (G >> R, but
- * B < R) is not, so the floor and its grout fall into neither class.
+ * pixel. Earth is redder than green too, but its blue is lowest, where the
+ * reds and purples of zone A have blue at least green; and teal is far bluer
+ * than red, which earth is not. So the floor falls into neither class.
  */
 interface ClassMap {
     w: number;
@@ -65,7 +66,7 @@ async function classify(page: Page): Promise<ClassMap> {
                 const r = px[i];
                 const g = px[i + 1];
                 const b = px[i + 2];
-                cls[y * rw + x] = r - g > 20 ? 1 : g - r > 20 && b - r > 20 ? 2 : 0;
+                cls[y * rw + x] = r - g > 20 && b >= g ? 1 : g - r > 20 && b - r > 20 ? 2 : 0;
             }
         }
         return { w: rw, h: rh, cls };

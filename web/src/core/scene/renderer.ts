@@ -1,10 +1,12 @@
 import * as THREE from "three";
-import { DEFAULT_GROUND, GROUNDS, paintGround, type GroundName } from "./ground";
+import { DEFAULT_GROUND, GROUNDS, paintSurface, type GroundName } from "./ground";
 
 const BACKGROUND_COLOR = 0x1a1a2e;
 /** How far the plain runs past the field: beyond anything the camera sees,
  *  even from the level's opening overview. */
 const PLAIN_MARGIN = 120;
+/** World units one grass tile of the plain covers. */
+const PLAIN_TILE = 2.5;
 /** Tall enough to read as a wall over a zone's edge, low enough not to hide a cube behind it. */
 const WALL_HEIGHT = 1.0;
 const ZONE_HEIGHT = 0.75;
@@ -87,8 +89,8 @@ export class Renderer {
     private readonly floor: THREE.Mesh;
     private readonly wall: THREE.Mesh;
     private readonly plain: THREE.Mesh;
-    private readonly tileCanvas = document.createElement("canvas");
     private readonly tiles: THREE.CanvasTexture;
+    private readonly grass: THREE.CanvasTexture;
     private ground: GroundName | null = null;
 
     /**
@@ -136,12 +138,20 @@ export class Renderer {
         const half = gridSize * cellSize * 0.5;
         const outline = outlineOrSquare(field, half);
         // The SVG outline defines the floor: checker tiles, one per grid cell.
-        const tiles = (this.tiles = new THREE.CanvasTexture(this.tileCanvas));
-        tiles.colorSpace = THREE.SRGBColorSpace;
-        tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
         // Mipmaps plus modest anisotropy keep the grout lines stable at the
         // camera's grazing angle on mobile GPUs.
-        tiles.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+        const anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+        const surface = () => {
+            const tex = new THREE.CanvasTexture(document.createElement("canvas"));
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.anisotropy = anisotropy;
+            return tex;
+        };
+        const tiles = (this.tiles = surface());
+        this.grass = surface();
+        // The plain's UVs are world units: a 2×2-tile texture spans two tiles.
+        this.grass.repeat.setScalar(1 / (2 * PLAIN_TILE));
         this.floor = new THREE.Mesh(floorGeometry(outline, cellSize), new THREE.MeshBasicMaterial({
             map: tiles,
             // Drawn first and never hides the trails or zones drawn after it.
@@ -159,7 +169,8 @@ export class Renderer {
 
         // The plain round the field, flush with the wall tops: the walls are
         // the sides of the field's pit, and there is nothing beyond to see.
-        this.plain = new THREE.Mesh(plainGeometry(outline, half), new THREE.MeshLambertMaterial());
+        // Unlit and textured like the floor, so it shares the floor's shader.
+        this.plain = new THREE.Mesh(plainGeometry(outline, half), new THREE.MeshBasicMaterial({ map: this.grass }));
         this.scene.add(this.plain);
         this.setGround(DEFAULT_GROUND);
 
@@ -223,15 +234,19 @@ export class Renderer {
         this.plain.geometry = plainGeometry(outline, half);
     }
 
-    /** Dress the field in a level's ground: repaint the checker and recolour
-     *  the plain and walls. A texture upload, no shader compile. */
+    /** Dress the field in a level's ground: repaint the floor and the plain,
+     *  recolour the walls. Texture uploads, no shader compile. */
     setGround(name: GroundName) {
         if (name === this.ground) return;
         this.ground = name;
         const theme = GROUNDS[name];
-        paintGround(this.tileCanvas, theme);
-        this.tiles.needsUpdate = true;
-        (this.plain.material as THREE.MeshLambertMaterial).color.setHex(theme.plain);
+        for (const [tex, look] of [
+            [this.tiles, theme.floor],
+            [this.grass, theme.plain]
+        ] as const) {
+            paintSurface(tex.image as HTMLCanvasElement, look);
+            tex.needsUpdate = true;
+        }
         (this.wall.material as THREE.MeshLambertMaterial).color.setHex(theme.wall);
     }
 

@@ -8,6 +8,8 @@ Accepted
 
 Amends [110. Sink the field into a plain](0110-sink-the-field-into-a-plain.md)
 
+Amended by [112. An earth field in a grass meadow](0112-an-earth-field-in-a-grass-meadow.md)
+
 ## Context
 
 The sunk field (ADR 110) had a blue checker floor and a flat blue plain. The player wants the checker to be grass for now, and each country or level to get its own ground later.
