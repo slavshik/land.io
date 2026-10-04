@@ -355,6 +355,7 @@ async function start() {
                 globeDived.value = false;
             }
             enterWorld(next);
+            renderer.setGround(def.ground);
         } catch (error) {
             console.error("Level failed to load", error);
             introFromDive = false;
