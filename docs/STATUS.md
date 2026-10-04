@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-04 — Field sunk into a plain
+
+- [x] Opaque floor in a pit cut into a wide plain; no star sphere in levels ([ADR 110](adr/0110-sink-the-field-into-a-plain.md)); phone/desktop screenshots, 95 Chromium regressions (groove baseline updated).
+
 ## 2026-10-04 — Look picker
 
 - [x] Start-screen colour slider with buy/wear; 3D previews drawn by an offscreen render worker with a page fallback ([ADR 109](adr/0109-draw-heavy-previews-off-the-page.md)); 38 unit tests, 95 Chromium regressions.

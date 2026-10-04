@@ -10,6 +10,8 @@ Amended by [67. Remove the outer sphere wireframe](0067-remove-the-outer-sphere-
 
 Amended by [68. Render the field as translucent blue tiles](0068-render-the-field-as-translucent-blue-tiles.md)
 
+Amended by [110. Sink the field into a plain](0110-sink-the-field-into-a-plain.md)
+
 ## Context
 
 The field was an opaque slab over a flat background colour. The player wants

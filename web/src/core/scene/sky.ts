@@ -1,19 +1,4 @@
 import * as THREE from "three";
-import { BASE_FOLLOW_OFFSET } from "./camera";
-
-/** Clearance between the farthest camera position and the sphere wall. */
-const MARGIN = 1.25;
-
-/**
- * A radius that holds the whole field and the camera wherever it follows: a
- * player in the field's far corner puts the camera at the corner plus the
- * follow offset, and that point must still be inside, with room to spare.
- */
-export function skyRadius(worldHalf: number): number {
-    const o = BASE_FOLLOW_OFFSET;
-    const farthest = Math.hypot(worldHalf + Math.abs(o.x), o.y, worldHalf + Math.abs(o.z));
-    return farthest * MARGIN;
-}
 
 /**
  * The star map on the sphere's inner face: one equirectangular image (2:1,
@@ -23,7 +8,7 @@ export function skyRadius(worldHalf: number): number {
 const STAR_TEXTURE_URL = "./textures/stars.jpg";
 /**
  * Multiplies the star map. The Solar System Scope map is photographically
- * dark and is seen through the tinted field, so it is lifted to read.
+ * dark, so it is lifted to read.
  */
 const STAR_BRIGHTNESS = 1.8;
 
