@@ -8,6 +8,8 @@ Accepted
 
 Amends [96. Pause by reason, and an ad layer with AdSense](0096-pause-by-reason-and-an-ad-layer-with-adsense.md)
 
+Amended by [114. Clouds instead of smoke for the curtain](0114-clouds-instead-of-smoke-for-the-curtain.md)
+
 ## Context
 
 In production AdSense has no fill yet. Each break waited 3 s for an ad

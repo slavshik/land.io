@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-06 — Cloud curtain
+
+- [x] Transition curtain is white/soft-blue clouds fading in from off-screen ([ADR 114](adr/0114-clouds-instead-of-smoke-for-the-curtain.md)); lint, build, frame captures, 24 curtain-related Chromium regressions.
+
 ## 2026-10-05 — UI workshop
 
 - [x] Storybook 10.6.1 with 55 UI stories, browser interactions, motion/locale/audio controls and CI ([ADR 113](adr/0113-test-ui-in-storybook.md)); lint/type check, WASM/web/Storybook builds, 55 story tests, 38 unit tests, 6 UI regressions, phone/desktop and LAN checks passed.

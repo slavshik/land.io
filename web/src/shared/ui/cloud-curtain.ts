@@ -1,15 +1,15 @@
-import styles from "./smoke-curtain.module.css";
+import styles from "./cloud-curtain.module.css";
 
-/** How the screen goes dark and comes back, e.g. around an ad. */
+/** How the screen is covered and comes back, e.g. around an ad. */
 export interface Curtain {
-    /** Settles once the screen is fully dark. */
+    /** Settles once the screen is fully covered. */
     close(): Promise<void>;
     /** Settles once the screen is clear again. */
     open(): Promise<void>;
 }
 
-/** Murky colours of the puffs, as `r g b` channels. */
-const SHADES = ["34 28 50", "24 22 36", "42 32 58", "18 16 28", "30 36 50", "38 26 44"];
+/** Cloud colours of the puffs, white to soft sky blue, as `r g b`. */
+const SHADES = ["255 255 255", "248 251 255", "236 244 253", "222 235 250", "208 226 247", "242 246 252"];
 const PUFFS = 14;
 /** The longest a puff takes to close in; each is randomly a bit quicker. */
 const CLOSE_MS = 1100;
@@ -32,15 +32,16 @@ interface Path {
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
 /**
- * Dark puffs of smoke that swirl in from every side and swell until the
- * screen is black, then drift back out the way they came. Each show draws
+ * Puffs of white and pale blue cloud that drift in from beyond every edge,
+ * fading up as they come, and swell until the screen is cloud, then drift
+ * back out the way they came, fading away. Each show draws
  * new paths, sizes, shapes and shades. Only `transform` and `opacity`
  * animate, through the Web Animations API, so the compositor runs it even
  * while the main thread is busy (an ad network's script loading): no
  * shader, no canvas, no per-frame script. The elements are built once,
  * hidden, and swallow input while shown.
  */
-export class SmokeCurtain implements Curtain {
+export class CloudCurtain implements Curtain {
     private readonly root = document.createElement("div");
     private readonly backdrop = document.createElement("div");
     private readonly puffs: HTMLElement[] = [];
@@ -52,7 +53,7 @@ export class SmokeCurtain implements Curtain {
 
     constructor(parent: HTMLElement = document.body) {
         this.root.className = styles.curtain;
-        this.root.dataset.testid = "smoke-curtain";
+        this.root.dataset.testid = "cloud-curtain";
         this.root.hidden = true;
         this.backdrop.className = styles.backdrop;
         for (let i = 0; i < PUFFS; i++) {
@@ -61,7 +62,7 @@ export class SmokeCurtain implements Curtain {
             this.root.append(el);
             this.puffs.push(el);
         }
-        // Over the puffs: the smoke ends in plain dark, and clears from it.
+        // Over the puffs: the clouds end in plain cloud, and clear from it.
         this.root.append(this.backdrop);
         const stop = (e: Event) => e.stopPropagation();
         for (const type of ["pointerdown", "pointerup", "touchstart", "click"]) this.root.addEventListener(type, stop);
@@ -69,7 +70,7 @@ export class SmokeCurtain implements Curtain {
     }
 
     close(): Promise<void> {
-        // Already dark, or on its way: never start over from clear.
+        // Already covered, or on its way: never start over from clear.
         if (this.closing) return this.closing;
         this.closing = this.cover();
         return this.closing;
@@ -96,7 +97,7 @@ export class SmokeCurtain implements Curtain {
                 const p = this.paths[i];
                 // A slow drift in, gathering speed as it swirls to the middle.
                 this.running.push(
-                    el.animate([far(p, 0), mid(p), near(p)], {
+                    el.animate([far(p, 0), enter(p), mid(p), near(p)], {
                         duration: p.duration,
                         delay: p.delay,
                         easing: "cubic-bezier(.4,0,.65,.6)",
@@ -147,7 +148,7 @@ export class SmokeCurtain implements Curtain {
     }
 
     /** New paths, shapes and shades for this show. Angles are spread round
-     *  the screen with jitter, so smoke comes from every side, unevenly. */
+     *  the screen with jitter, so clouds come from every side, unevenly. */
     private shuffle() {
         const turn = rand(0, 360);
         this.paths = this.puffs.map((el, i) => {
@@ -161,7 +162,9 @@ export class SmokeCurtain implements Curtain {
                 angle: turn + (i / PUFFS) * 360 + rand(-14, 14),
                 swirl: (Math.random() < 0.7 ? 1 : -1) * rand(25, 70),
                 spin: (Math.random() < 0.5 ? 1 : -1) * rand(60, 200),
-                from: rand(52, 66),
+                // Past the screen's corners even at its widest, so no puff
+                // is seen until it fades up on the way in.
+                from: rand(80, 95),
                 to: rand(0, 9),
                 size: rand(0.7, 1.35),
                 delay,
@@ -185,11 +188,20 @@ export class SmokeCurtain implements Curtain {
     }
 }
 
-/** Off-screen along the puff's path; `out` leaves it turned and thinned. */
+/** Off-screen along the puff's path and unseen; `out` leaves it turned. */
 function far(p: Path, out: 0 | 1): Keyframe {
     return {
         transform: `rotate(${p.angle}deg) translateX(${p.from}vmax) rotate(${out * p.spin}deg) scale(${2 * p.size})`,
-        opacity: out ? 0 : 0.7
+        opacity: 0
+    };
+}
+
+/** Faded up by the time it nears the edge. */
+function enter(p: Path): Keyframe {
+    return {
+        transform: `rotate(${p.angle + p.swirl * 0.15}deg) translateX(${p.from * 0.75}vmax) rotate(${p.spin * 0.15}deg) scale(${2.6 * p.size})`,
+        opacity: 0.85,
+        offset: 0.2
     };
 }
 

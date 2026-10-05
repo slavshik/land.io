@@ -23,7 +23,7 @@ import { Renderer } from "../core/scene/renderer";
 import { parseGameParams } from "../shared/config/url-params";
 import { gamePaused, pause, pausedFor, resume } from "../core/engine/pause";
 import { AdService, providerByName, type AdPlacement } from "../core/platform/ads";
-import { SmokeCurtain } from "../shared/ui/smoke-curtain";
+import { CloudCurtain } from "../shared/ui/cloud-curtain";
 import { initBugReport, triggerBugReport } from "../features/bug-report";
 import { collectibleRenderSystem, humanCoins, humanSkulls } from "../features/collectibles";
 import { bank, humanLookColour } from "../features/shop";
@@ -85,7 +85,7 @@ const RESPAWN_DELAY = 1.0;
 const GAME_OVER_DELAY = 1.0;
 /** How fast the game over camera eases toward the bot it follows, per second. */
 const LOBBY_CAMERA_EASE = 3;
-/** Longest the smoke waits on the globe's first frame before clearing. */
+/** Longest the clouds wait on the globe's first frame before clearing. */
 const GLOBE_DRAW_WAIT_MS = 3000;
 
 // Prevent pull-to-refresh / pull-to-close in Telegram WebView
@@ -130,8 +130,8 @@ async function start() {
     // --- Ads: every ad pauses the game; interstitials are capped (ADR 96) ---
     // An automated browser (the test suite) never asks a real network for ads.
     const adProvider = gameParams.ads ?? (navigator.webdriver && __ADS__ === "adsense" ? "none" : __ADS__);
-    // The same smoke hides the seam from the globe's dive into a level.
-    const curtain = new SmokeCurtain();
+    // The same clouds hide the seam from the globe's dive into a level.
+    const curtain = new CloudCurtain();
     const ads = new AdService(providerByName(adProvider), { hasWon: hasConquered, curtain });
     ads.loadingFinished();
     let wasPlaying = false;
@@ -323,8 +323,8 @@ async function start() {
         lobbyFollowId = -1;
     }
 
-    /** `cover`, when given, is smoke closing over the dived globe: the level
-     *  loads behind it, and once the screen is dark the globe goes and the
+    /** `cover`, when given, is the clouds closing over the dived globe: the level
+     *  loads behind them, and once the screen is covered the globe goes and the
      *  level comes in, so only one canvas is ever on screen. */
     async function startLevel(def: LevelDef, cover?: Promise<void>) {
         levelLoading = true;
@@ -368,8 +368,8 @@ async function start() {
     }
 
     /** The globe has drawn its first frame since coming on screen; or a
-     *  while has passed (its countries still loading), so smoke over the
-     *  switch never stays. */
+     *  while has passed (its countries still loading), so the clouds over the
+     *  switch never stay. */
     function whenGlobeDrawn(): Promise<void> {
         return new Promise(resolve => {
             let stop: (() => void) | undefined;
@@ -384,16 +384,16 @@ async function start() {
         });
     }
 
-    /** A switch from a level to the globe: smoke closes, `change` swaps the
+    /** A switch from a level to the globe: clouds close, `change` swaps the
      *  scene behind it, and it clears once the globe is drawn. */
-    async function smokeToGlobe(change: () => void) {
+    async function cloudsToGlobe(change: () => void) {
         await curtain.close();
         change();
         await whenGlobeDrawn();
         void curtain.open();
     }
 
-    /** The smoke came from the globe's dive: it clears as the level's intro
+    /** The clouds came from the globe's dive: they clear as the level's intro
      *  starts. */
     let introFromDive = false;
     /** The life's pickups are in the wallet; one bank per life. */
@@ -456,19 +456,19 @@ async function start() {
                 openGlobe();
                 return;
             }
-            // From the won level to the globe, behind the smoke the ad (if
+            // From the won level to the globe, behind the clouds the ad (if
             // any) already brought down. The joining phase holds meanwhile.
             levelLoading = true;
             void ads
                 .interstitial("level-complete", { stayCovered: true })
                 .then(() =>
-                    smokeToGlobe(() => {
+                    cloudsToGlobe(() => {
                         levelLoading = false;
                         openGlobe();
                     })
                 );
         });
-        setSceneCover(change => void smokeToGlobe(change));
+        setSceneCover(change => void cloudsToGlobe(change));
         setGlobePlayHandler(level => {
             lobbyPhase.value = "joining";
             introFromDive = true;
@@ -545,7 +545,7 @@ async function start() {
             if (phase === "joining" && !levelLoading && frame.alive) {
                 // From the globe's dive: open on the whole field, framed as
                 // the dive left the country, and come down to the player.
-                // The smoke from the dive clears as the intro begins.
+                // The clouds from the dive clear as the intro begins.
                 if (introFromDive) {
                     introFromDive = false;
                     followCam.startIntro(fieldCentre, fieldExtent);
@@ -602,8 +602,8 @@ async function start() {
 
         // While the globe is up the game's canvas is hidden and not drawn:
         // one canvas on screen at a time. After a dive the globe goes once
-        // the smoke is dark and the level is in, and drawing resumes behind
-        // the smoke, so the first frames' uploads happen unseen.
+        // the clouds cover and the level is in, and drawing resumes behind
+        // the clouds, so the first frames' uploads happen unseen.
         const globeUp =
             lobbyPhase.value === "globe" ||
             lobbyPhase.value === "lobby" ||

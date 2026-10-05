@@ -1,4 +1,4 @@
-import type { Curtain } from "../../../shared/ui/smoke-curtain";
+import type { Curtain } from "../../../shared/ui/cloud-curtain";
 import { pause, resume } from "../../engine/pause";
 import { InterstitialCap } from "./cap";
 import { NOT_SHOWN, type AdKind, type AdPlacement, type AdProvider, type AdResult } from "./types";
@@ -48,7 +48,7 @@ export class AdService {
     }
 
     /** An interstitial at `placement` if the cap allows one; settles once it
-     *  closes. `stayCovered` leaves the curtain dark after it, for a caller
+     *  closes. `stayCovered` leaves the curtain closed after it, for a caller
      *  that changes the scene behind it and opens the curtain itself. */
     interstitial(placement: AdPlacement, { stayCovered = false } = {}): Promise<AdResult> {
         if (!this.cap.allows(this.now(), this.options.hasWon())) return Promise.resolve(NOT_SHOWN);
@@ -115,7 +115,7 @@ export class AdService {
             clearTimeout(timer);
             this.showing = false;
             if (paused) this.hold.resume();
-            // Not awaited: what comes next is revealed as the smoke clears.
+            // Not awaited: what comes next is revealed as the clouds clear.
             if (covered && !stayCovered) void this.options.curtain?.open().catch(() => {});
         }
     }
