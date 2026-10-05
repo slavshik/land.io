@@ -25,7 +25,10 @@ function onKeyDown(e: KeyboardEvent) {
 export function UrlParamsHelp() {
     useEffect(() => {
         window.addEventListener("keydown", onKeyDown);
-        return () => window.removeEventListener("keydown", onKeyDown);
+        return () => {
+            window.removeEventListener("keydown", onKeyDown);
+            open.value = false;
+        };
     }, []);
 
     if (!open.value) return null;

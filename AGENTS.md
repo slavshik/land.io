@@ -104,6 +104,8 @@ make hooks
 | Full verification gate | `make check` |
 | Full lint (Rust + Web) | `make lint` |
 | Rust tests | `make test-rust` (or `cargo test -p paper-io-engine`) |
+| UI component workshop | `(cd web && bun run storybook)` (see [Storybook](docs/STORYBOOK.md)) |
+| Storybook build / type check / browser tests | `(cd web && bun run build-storybook && bun run typecheck:stories && bun run test:stories)` |
 | Web unit tests (pure TS, `web/unit/`) | `make test-web-unit` (or `cd web && bun run test:unit`) |
 | Rebake globe countries (`public/globe/`) | `(cd web && bun run globe:data)` |
 | Bake missing country SVGs / replace all (`public/levels/countries/`) | `(cd web && bun run level:fields)` / `(cd web && bun run level:fields --force)` |

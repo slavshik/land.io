@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-05 — UI workshop
+
+- [x] Storybook 10.6.1 with 55 UI stories, browser interactions, motion/locale/audio controls and CI ([ADR 113](adr/0113-test-ui-in-storybook.md)); lint/type check, WASM/web/Storybook builds, 55 story tests, 38 unit tests, 6 UI regressions, phone/desktop and LAN checks passed.
+
 ## 2026-10-05 — Earth field, grass meadow
 
 - [x] Earth checker on the field, grass on the plain, one shader for both ([ADR 112](adr/0112-an-earth-field-in-a-grass-meadow.md)); zone-depth classifier ignores earth; 5 baselines updated; 95 Chromium regressions.

@@ -8,6 +8,8 @@ import styles from "./bug-report-button.module.css";
 type State = "idle" | "capturing" | "preview" | "closing" | "sending" | "sent" | "error";
 const state = signal<State>("idle");
 const captured = signal<CapturedReport | null>(null);
+let generation = 0;
+let resetTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function triggerBugReport() {
     if (state.value !== "idle") return;
@@ -15,14 +17,17 @@ export function triggerBugReport() {
     getProxyInput().focus();
     state.value = "capturing";
     pause("modal");
+    const mine = ++generation;
     captureReport()
         .then((report) => {
+            if (mine !== generation) return;
             captured.value = report;
             state.value = "preview";
         })
         .catch(() => {
+            if (mine !== generation) return;
             state.value = "error";
-            setTimeout(() => { state.value = "idle"; }, 2000);
+            resetTimer = setTimeout(() => { state.value = "idle"; }, 2000);
         });
 }
 
@@ -66,6 +71,17 @@ function getProxyInput(): HTMLTextAreaElement {
 }
 
 export function BugReportButton() {
+    // A workshop remount (or removal of the UI) must not retain a dialog,
+    // a paused game, a pending capture, or its delayed status reset.
+    useEffect(() => () => {
+        generation++;
+        clearTimeout(resetTimer);
+        state.value = "idle";
+        captured.value = null;
+        resume("modal");
+        proxyInput?.remove();
+        proxyInput = null;
+    }, []);
     const s = state.value;
     const report = captured.value;
     const notesRef = useRef<HTMLTextAreaElement>(null);
@@ -92,12 +108,12 @@ export function BugReportButton() {
             state.value = "sent";
             captured.value = null;
             resume("modal");
-            setTimeout(() => { state.value = "idle"; }, 2000);
+            resetTimer = setTimeout(() => { state.value = "idle"; }, 2000);
         } catch {
             state.value = "error";
             captured.value = null;
             resume("modal");
-            setTimeout(() => { state.value = "idle"; }, 2000);
+            resetTimer = setTimeout(() => { state.value = "idle"; }, 2000);
         }
     };
 

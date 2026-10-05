@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node", "vite/client"],
+    "allowJs": true
+  },
+  "include": ["stories", ".storybook", "vitest.config.ts", "src/shared/types"]
+}

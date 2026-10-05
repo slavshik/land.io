@@ -1,0 +1,63 @@
+html,
+body,
+#storybook-root {
+    margin: 0;
+    min-height: 100%;
+}
+body {
+    background: var(--world);
+    color: var(--cream);
+    font-family: var(--font-body);
+}
+#ui {
+    min-height: 100vh;
+}
+.workshop-center {
+    min-height: 100vh;
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 24px;
+    box-sizing: border-box;
+}
+.workshop-controls {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    z-index: 60;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    max-width: calc(100% - 40px);
+}
+.workshop-controls button,
+.workshop-controls output {
+    font: 700 14px var(--font-body);
+    padding: 10px;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--cream);
+    color: var(--ink);
+}
+.workshop-star {
+    width: 130px;
+    height: 130px;
+}
+.workshop-icon {
+    width: 64px;
+    height: 64px;
+    fill: var(--cream);
+}
+.workshop-button {
+    min-width: 180px;
+    min-height: 64px;
+    font-size: 24px;
+    padding: 16px;
+}
+.workshop-note {
+    max-width: 620px;
+    padding: 24px;
+    line-height: 1.6;
+}
