@@ -15,8 +15,8 @@ const SHADOWS = ["222 228 236", "206 214 226", "190 200 214", "196 216 240", "17
 /** Every third puff is a small one, so the clouds come in many sizes. */
 const PUFFS = 27;
 /** The longest a puff takes to close in; each is randomly a bit quicker. */
-const CLOSE_MS = 1500;
-const OPEN_MS = 1650;
+const CLOSE_MS = 1050;
+const OPEN_MS = 1150;
 
 /** One puff's path for this show, from off-screen to the middle. */
 interface Path {
@@ -90,8 +90,8 @@ export class CloudCurtain implements Curtain {
         const still = this.still.matches;
         this.running = [
             this.backdrop.animate([{ opacity: 0 }, { opacity: 1 }], {
-                duration: still ? 300 : 380,
-                delay: still ? 0 : CLOSE_MS - 380,
+                duration: still ? 300 : 270,
+                delay: still ? 0 : CLOSE_MS - 270,
                 easing: "ease-in",
                 fill
             })
@@ -124,8 +124,8 @@ export class CloudCurtain implements Curtain {
         const still = this.still.matches;
         this.running = [
             this.backdrop.animate([{ opacity: 1 }, { opacity: 0 }], {
-                duration: still ? 300 : 480,
-                delay: still ? 0 : 120,
+                duration: still ? 300 : 340,
+                delay: still ? 0 : 85,
                 easing: "ease-in-out",
                 fill
             })
@@ -165,7 +165,7 @@ export class CloudCurtain implements Curtain {
             el.style.setProperty("--dx", `${rand(28, 72)}%`);
             el.style.setProperty("--dy", `${rand(60, 72)}%`);
             const small = i % 3 === 2;
-            const delay = rand(0, small ? 600 : 400);
+            const delay = rand(0, small ? 420 : 280);
             return {
                 angle: turn + (i / PUFFS) * 360 + rand(-14, 14),
                 swirl: (Math.random() < 0.7 ? 1 : -1) * rand(25, 70),

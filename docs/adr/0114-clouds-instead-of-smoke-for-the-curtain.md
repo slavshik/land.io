@@ -22,7 +22,7 @@ flying through clouds.
 - 27 puffs (was 14), every third a small one. Each has a white crown and
   white-to-sky-blue lobes over a grey/blue/slate underside, for depth; the
   cover layer is a white-to-pale-blue gradient instead of near black.
-- Close 1.5 s, open 1.65 s (were 1.1 s and 1.25 s).
+- Close 1.05 s, open 1.15 s (were 1.1 s and 1.25 s).
 - Each puff starts 60–74 vmax out at opacity 0 and fades up to 0.85 over
   the first quarter of its path; on the way out it fades to 0 again.
 - Every lobe gradient fades to transparent inside the puff's box, so no
@@ -32,6 +32,4 @@ flying through clouds.
 
 - Still only `transform`/`opacity` on the compositor, with about twice the
   layers.
-- Every covered switch and ad break takes 0.4 s longer
-  ([ADR 104](0104-smoke-over-the-globe-to-level-seam.md)'s 1.1 s close).
 - The screen goes pale, not dark, behind an ad and between scenes.
