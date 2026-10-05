@@ -8,7 +8,7 @@ export const globeFocus = signal(1);
  *  game is ready to take over the picture. */
 export const globeDived = signal(false);
 
-/** The globe is on screen and has drawn a frame: smoke over a switch to it
+/** The globe is on screen and has drawn a frame: clouds over a switch to it
  *  may clear. */
 export const globeDrawn = signal(false);
 

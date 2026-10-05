@@ -74,6 +74,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `web/src/core/` | Worker, bridge and frame layout (`engine/`), `bitecs` render-state mirror (`ecs/`), Three.js stage (`scene/`), player names and colours (`identity/`), world countries (`geo/`), ad layer (`platform/ads/`) |
 | `web/src/shared/` | URL params, small utilities, UI kit, ambient types; no game knowledge |
 | `web/tests/`, `web/playwright.config.ts` | Browser regressions and performance diagnostics |
+| `web/stories/`, `web/.storybook/` | Storybook stories; they import `web/src/` directly |
 | `server/` | Nakama TypeScript match-handler scaffold and Docker services |
 | `.github/workflows/`, `.githooks/` | CI, deployment, optional Git hooks |
 
@@ -139,6 +140,11 @@ lint, build, and relevant Playwright regressions for web changes. For documentat
 changes, verify links, paths, and commands against the tracked configuration.
 See `.github/workflows/ci.yml` for the enforced gates. Performance specs are
 diagnostic harnesses, not part of the Chromium regression gate.
+
+Storybook is outside `src/` and the app's type check: any web change that
+touches UI, or renames/moves/changes exports under `web/src/`, must also pass
+the Storybook type check, build and story tests (command table). Search all of
+`web/` (not just `src/`) for references when renaming.
 
 ## Implementation conventions
 

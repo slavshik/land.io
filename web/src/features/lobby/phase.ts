@@ -20,7 +20,7 @@ let onJoin: JoinHandler | null = null;
 /** Gets the phase it was called from. */
 let onMenu: ((from: LobbyPhase) => void) | null = null;
 
-/** Runs a switch of scene, e.g. behind smoke; at once until main.ts sets one. */
+/** Runs a switch of scene, e.g. behind clouds; at once until main.ts sets one. */
 let cover: (change: () => void) => void = change => change();
 
 /** main.ts supplies how a switch from a level to the globe is hidden. */
@@ -49,7 +49,7 @@ export function backToMenu() {
     const from = lobbyPhase.value;
     if (from !== "over" && from !== "won" && from !== "globe" && from !== "paused") return;
     const change = () => {
-        // Something else (a second tap) moved on while the smoke closed.
+        // Something else (a second tap) moved on while the clouds closed.
         if (lobbyPhase.value !== from) return;
         lobbyPhase.value = "lobby";
         onMenu?.(from);

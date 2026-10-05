@@ -26,7 +26,7 @@ export function Workshop({
         };
     }, [locale]);
     useEffect(() => {
-        // Web Animations includes CSS animations and transitions, plus the smoke.
+        // Web Animations includes CSS animations and transitions, plus the clouds.
         // Poll for newly created animations without affecting the game sources.
         const update = () => {
             for (const animation of document.getAnimations()) {

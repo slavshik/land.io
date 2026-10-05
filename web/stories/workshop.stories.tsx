@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/preact-vite";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { userEvent, expect, waitFor } from "storybook/test";
-import { SmokeCurtain } from "../src/shared/ui/smoke-curtain";
+import { CloudCurtain } from "../src/shared/ui/cloud-curtain";
 import { WorkshopEnvironment } from "./workshop";
 export default { title: "Workshop/Testing tools" } satisfies Meta;
 type Story = StoryObj;
@@ -78,11 +78,11 @@ export const GuideAndAudioProbe: Story = {
 };
 function CurtainDemo() {
     const host = useRef<HTMLDivElement>(null);
-    const curtain = useRef<SmokeCurtain | null>(null);
+    const curtain = useRef<CloudCurtain | null>(null);
     const [busy, setBusy] = useState(false);
     useEffect(() => {
         const el = host.current!;
-        curtain.current = new SmokeCurtain(el);
+        curtain.current = new CloudCurtain(el);
         return () => {
             for (const animation of el.getAnimations({ subtree: true })) animation.cancel();
             el.replaceChildren();
@@ -99,27 +99,27 @@ function CurtainDemo() {
     return (
         <>
             <div className="workshop-center">
-                <h1>Smoke transition</h1>
+                <h1>Cloud transition</h1>
             </div>
             <div ref={host} />
             <div className="workshop-controls">
                 <button disabled={busy} onClick={() => void replay()}>
-                    Replay smoke
+                    Replay clouds
                 </button>
             </div>
         </>
     );
 }
-export const SmokeTransition: Story = {
+export const CloudTransition: Story = {
     render: () => <CurtainDemo />,
     play: async ({ canvas }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Replay smoke" }));
-        await expect(canvas.getByTestId("smoke-curtain")).toBeVisible();
-        await waitFor(() => expect(canvas.getByTestId("smoke-curtain")).not.toBeVisible(), {
+        await userEvent.click(canvas.getByRole("button", { name: "Replay clouds" }));
+        await expect(canvas.getByTestId("cloud-curtain")).toBeVisible();
+        await waitFor(() => expect(canvas.getByTestId("cloud-curtain")).not.toBeVisible(), {
             timeout: 6000
         });
         await waitFor(() =>
-            expect(canvas.getByRole("button", { name: "Replay smoke" })).toBeEnabled()
+            expect(canvas.getByRole("button", { name: "Replay clouds" })).toBeEnabled()
         );
     }
 };
