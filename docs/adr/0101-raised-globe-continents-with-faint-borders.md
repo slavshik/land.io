@@ -6,6 +6,8 @@ Date: 2026-10-03
 
 Accepted
 
+Amended by [115. Bold country borders on the globe](0115-bold-country-borders-on-the-globe.md)
+
 ## Context
 
 The globe's land sat flush with the ocean under a dark line mesh tracing

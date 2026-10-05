@@ -114,3 +114,4 @@
 * [112. An earth field in a grass meadow](0112-an-earth-field-in-a-grass-meadow.md)
 * [113. Test UI in Storybook](0113-test-ui-in-storybook.md)
 * [114. Clouds instead of smoke for the curtain](0114-clouds-instead-of-smoke-for-the-curtain.md)
+* [115. Bold country borders on the globe](0115-bold-country-borders-on-the-globe.md)

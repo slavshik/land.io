@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-06 — Bold globe borders
+
+- [x] Globe borders as 1.6 px dark fat lines ([ADR 115](adr/0115-bold-country-borders-on-the-globe.md)); lint, build, Storybook checks (55), 32 globe/lobby/level/screenshot Chromium regressions, phone screenshot.
+
 ## 2026-10-06 — Cloud curtain
 
 - [x] Transition curtain is white/soft-blue clouds fading in from off-screen ([ADR 114](adr/0114-clouds-instead-of-smoke-for-the-curtain.md)); lint, build, frame captures, 24 curtain-related Chromium regressions.

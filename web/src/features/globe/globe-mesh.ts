@@ -64,8 +64,9 @@ export interface CountryMesh {
     land: BufferGeometry;
     /** Coast walls only, grouped by country; shared country borders are absent. */
     sides: BufferGeometry;
-    /** Country boundaries and shorelines as fine line segments. */
-    borders: BufferGeometry;
+    /** Country boundaries and shorelines as line segments: start and end
+     *  `x y z` of each, one after another. */
+    borders: Float32Array;
     /** Per country: first vertex and vertex count in `land`. */
     runs: [number, number][];
     /** Per country: first side vertex and vertex count in `sides`. */
@@ -185,8 +186,7 @@ export function buildCountryMesh(countries: GlobeCountry[]): CountryMesh {
     sides.setAttribute("position", new Float32BufferAttribute(sidePositions, 3));
     sides.setAttribute("color", new Float32BufferAttribute(new Float32Array(sidePositions.length), 3));
     sides.computeVertexNormals();
-    const borders = new BufferGeometry();
-    borders.setAttribute("position", new Float32BufferAttribute(borderPositions, 3));
+    const borders = new Float32Array(borderPositions);
     return { land, sides, borders, runs, sideRuns, firstFace, centres };
 }
 

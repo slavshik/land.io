@@ -1,4 +1,7 @@
-import { BufferAttribute, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, LineBasicMaterial, LineSegments, Material, MathUtils, Mesh, MeshLambertMaterial, PerspectiveCamera, Quaternion, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from "three";
+import { BufferAttribute, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Material, MathUtils, Mesh, MeshLambertMaterial, PerspectiveCamera, Quaternion, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from "three";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import type { GlobeCountry } from "../../core/geo/countries";
 import { OVERVIEW_FILL } from "../../core/scene/camera";
 import { createStarSphere } from "../../core/scene/sky";
@@ -12,8 +15,11 @@ import { buildCountryMesh, countryOfFace, LAND_RADIUS, OCEAN_RADIUS, toXYZ, type
  */
 
 const OCEAN = 0x19c3f0;
-const BORDER = 0xe9dfcb;
-const BORDER_OPACITY = 0.13;
+/** Country borders and coasts: a dark line of a fixed width on screen
+ *  (CSS pixels), so they read at every zoom. Opaque, so a border drawn
+ *  once for each of its two countries looks the same as a coast. */
+const BORDER = 0x4a3f33;
+const BORDER_PX = 1.6;
 /** Radius of the star sphere round the globe, and the camera's far plane:
  *  from the farthest the camera goes, the sphere stays inside it. */
 const STARS = 25;
@@ -65,6 +71,7 @@ export class GlobeScene {
     private readonly globe = new Group();
     private readonly land: Mesh;
     private readonly mesh: CountryMesh;
+    private readonly borderMaterial: LineMaterial;
     private readonly raycaster = new Raycaster();
     private distance = OPEN;
     /** Not yet sized: the first resize puts the camera at `far`. */
@@ -111,8 +118,9 @@ export class GlobeScene {
         const ocean = new Mesh(new SphereGeometry(OCEAN_RADIUS, 64, 48), new MeshLambertMaterial({ color: OCEAN }));
         const sides = new Mesh(this.mesh.sides, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
         this.land = new Mesh(this.mesh.land, new MeshLambertMaterial({ vertexColors: true }));
-        const borders = new LineSegments(this.mesh.borders, new LineBasicMaterial({ color: BORDER, transparent: true, opacity: BORDER_OPACITY, depthWrite: false }));
-        this.globe.add(ocean, sides, this.land, borders);
+        const borderGeometry = new LineSegmentsGeometry().setPositions(this.mesh.borders);
+        this.borderMaterial = new LineMaterial({ color: BORDER, linewidth: BORDER_PX * this.renderer.getPixelRatio() });
+        this.globe.add(ocean, sides, this.land, new LineSegments2(borderGeometry, this.borderMaterial));
         // The game's star map, inside a sphere that turns with the globe, as
         // if the camera flew round it. Until it loads (or if it fails) the
         // screen's own background shows through the clear canvas.
@@ -305,6 +313,7 @@ export class GlobeScene {
         const size = this.renderer.getSize(new Vector2());
         if (size.x !== w || size.y !== h) {
             this.renderer.setSize(w, h, false);
+            this.renderer.getDrawingBufferSize(this.borderMaterial.resolution);
             this.camera.aspect = w / h;
             this.camera.updateProjectionMatrix();
             // Far enough that the globe, with a margin, fits the narrower way.
