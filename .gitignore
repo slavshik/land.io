@@ -3,6 +3,7 @@
 /crates/engine/pkg
 /web/node_modules
 /web/dist
+/web/dist-android
 /.cf-assets
 Cargo.lock
 .DS_Store

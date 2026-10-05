@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-05 — Android port
+
+- [x] `android/` WebView app serving an ad-free web bundle from APK assets ([ADR 114](adr/0114-ship-android-as-a-webview-shell.md)); WASM/Android web builds, Gradle debug/release builds and lint passed; lobby, globe and level 1 played on an emulator.
+
 ## 2026-10-05 — UI workshop
 
 - [x] Storybook 10.6.1 with 55 UI stories, browser interactions, motion/locale/audio controls and CI ([ADR 113](adr/0113-test-ui-in-storybook.md)); lint/type check, WASM/web/Storybook builds, 55 story tests, 38 unit tests, 6 UI regressions, phone/desktop and LAN checks passed.

@@ -74,6 +74,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `web/src/core/` | Worker, bridge and frame layout (`engine/`), `bitecs` render-state mirror (`ecs/`), Three.js stage (`scene/`), player names and colours (`identity/`), world countries (`geo/`), ad layer (`platform/ads/`) |
 | `web/src/shared/` | URL params, small utilities, UI kit, ambient types; no game knowledge |
 | `web/tests/`, `web/playwright.config.ts` | Browser regressions and performance diagnostics |
+| `android/` | Android app: a WebView shell serving the web build from APK assets (ADR 114) |
 | `server/` | Nakama TypeScript match-handler scaffold and Docker services |
 | `.github/workflows/`, `.githooks/` | CI, deployment, optional Git hooks |
 
@@ -119,6 +120,8 @@ make hooks
 | One browser spec | `(cd web && bun run test tests/e2e/<name>.spec.ts --project=chromium)` |
 | Performance diagnostics (separate from the CI gate) | `(cd web && bun run test:perf)` |
 | Format web sources (writes files) | `(cd web && bun run format)` |
+| Android web bundle (`web/dist-android`, no ads) | `make android-web` |
+| Android debug APK (Android SDK, JDK 17+) | `make android` (see [android/README.md](android/README.md)) |
 | Server setup/build | `(cd server && bun install && bun run build)` |
 | Start local server services after building | `(cd server && docker compose up)` |
 

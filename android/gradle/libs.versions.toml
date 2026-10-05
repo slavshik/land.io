@@ -1,0 +1,11 @@
+[versions]
+agp = "9.4.1"
+core = "1.19.1"
+webkit = "1.17.1"
+
+[libraries]
+androidx-core = { group = "androidx.core", name = "core", version.ref = "core" }
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
