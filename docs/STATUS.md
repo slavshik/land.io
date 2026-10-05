@@ -3,6 +3,7 @@
 ## 2026-10-06 — Cloud curtain
 
 - [x] Transition curtain is white/soft-blue clouds fading in from off-screen ([ADR 114](adr/0114-clouds-instead-of-smoke-for-the-curtain.md)); lint, build, frame captures, 24 curtain-related Chromium regressions.
+- [x] Clouds: 27 puffs incl. small ones, grey/blue undersides, 1.5 s close (ADR 114); lint, Storybook checks, 24 curtain-related Chromium regressions.
 - [x] Storybook curtain story renamed to clouds; AGENTS.md: Storybook checks on web/src changes; Storybook type check, build, 55 story tests.
 
 ## 2026-10-05 — UI workshop

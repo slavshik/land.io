@@ -8,12 +8,15 @@ export interface Curtain {
     open(): Promise<void>;
 }
 
-/** Cloud colours of the puffs, white to soft sky blue, as `r g b`. */
-const SHADES = ["255 255 255", "248 251 255", "236 244 253", "222 235 250", "208 226 247", "242 246 252"];
-const PUFFS = 14;
+/** Cloud colours of a puff's top, white to soft sky blue, as `r g b`. */
+const LIGHTS = ["255 255 255", "250 252 255", "242 246 252", "236 244 253", "224 236 250", "214 230 248"];
+/** Colours of a puff's underside: soft greys, blues and slate, for depth. */
+const SHADOWS = ["222 228 236", "206 214 226", "190 200 214", "196 216 240", "176 202 234", "168 182 204", "214 220 230"];
+/** Every third puff is a small one, so the clouds come in many sizes. */
+const PUFFS = 27;
 /** The longest a puff takes to close in; each is randomly a bit quicker. */
-const CLOSE_MS = 1100;
-const OPEN_MS = 1250;
+const CLOSE_MS = 1500;
+const OPEN_MS = 1650;
 
 /** One puff's path for this show, from off-screen to the middle. */
 interface Path {
@@ -30,6 +33,7 @@ interface Path {
 }
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+const pick = <T,>(list: readonly T[]) => list[Math.floor(rand(0, list.length))];
 
 /**
  * Puffs of white and pale blue cloud that drift in from beyond every edge,
@@ -152,21 +156,24 @@ export class CloudCurtain implements Curtain {
     private shuffle() {
         const turn = rand(0, 360);
         this.paths = this.puffs.map((el, i) => {
-            el.style.setProperty("--c", SHADES[Math.floor(rand(0, SHADES.length))]);
+            el.style.setProperty("--c", pick(LIGHTS));
+            el.style.setProperty("--s", pick(SHADOWS));
             el.style.setProperty("--ax", `${rand(25, 45)}%`);
             el.style.setProperty("--ay", `${rand(25, 50)}%`);
             el.style.setProperty("--bx", `${rand(55, 75)}%`);
             el.style.setProperty("--by", `${rand(50, 75)}%`);
-            const delay = rand(0, 300);
+            el.style.setProperty("--dx", `${rand(28, 72)}%`);
+            el.style.setProperty("--dy", `${rand(60, 72)}%`);
+            const small = i % 3 === 2;
+            const delay = rand(0, small ? 600 : 400);
             return {
                 angle: turn + (i / PUFFS) * 360 + rand(-14, 14),
                 swirl: (Math.random() < 0.7 ? 1 : -1) * rand(25, 70),
                 spin: (Math.random() < 0.5 ? 1 : -1) * rand(60, 200),
-                // Past the screen's corners even at its widest, so no puff
-                // is seen until it fades up on the way in.
-                from: rand(80, 95),
+                // Near the edge, but unseen until it fades up on the way in.
+                from: rand(60, 74),
                 to: rand(0, 9),
-                size: rand(0.7, 1.35),
+                size: small ? rand(0.35, 0.6) : rand(0.7, 1.35),
                 delay,
                 duration: (CLOSE_MS - delay) * rand(0.85, 1)
             };
@@ -201,7 +208,7 @@ function enter(p: Path): Keyframe {
     return {
         transform: `rotate(${p.angle + p.swirl * 0.15}deg) translateX(${p.from * 0.75}vmax) rotate(${p.spin * 0.15}deg) scale(${2.6 * p.size})`,
         opacity: 0.85,
-        offset: 0.2
+        offset: 0.25
     };
 }
 
@@ -209,7 +216,7 @@ function mid(p: Path): Keyframe {
     return {
         transform: `rotate(${p.angle + p.swirl * 0.4}deg) translateX(${p.from * 0.45}vmax) rotate(${p.spin * 0.4}deg) scale(${3.6 * p.size})`,
         opacity: 0.95,
-        offset: 0.45
+        offset: 0.55
     };
 }
 

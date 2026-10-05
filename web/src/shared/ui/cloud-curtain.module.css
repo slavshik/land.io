@@ -32,11 +32,16 @@
     opacity: 0;
     will-change: transform, opacity;
     /* A white crown over three lobes placed per show (`--ax`…), so no two
-       clouds match. Every lobe fades out well inside the box, so its edge is
-       never seen as a circle. */
+       clouds match, on a shadowed underside (`--s`) that gives it depth.
+       Every lobe fades out well inside the box, so its edge is never seen
+       as a circle. Later layers are drawn underneath. */
     background:
         radial-gradient(ellipse 26% 22% at 46% 36%, rgb(255 255 255 / 0.85) 0, rgb(255 255 255 / 0.4) 45%, transparent 100%),
+        radial-gradient(ellipse 15% 13% at 30% 30%, rgb(var(--c) / 0.9) 0, rgb(var(--c) / 0.5) 45%, transparent 100%),
+        radial-gradient(ellipse 14% 12% at 70% 34%, rgb(var(--c) / 0.85) 0, rgb(var(--c) / 0.45) 45%, transparent 100%),
         radial-gradient(ellipse 25% 25% at var(--ax) var(--ay), rgb(var(--c) / 0.95) 0, rgb(var(--c) / 0.6) 45%, transparent 100%),
         radial-gradient(ellipse 24% 24% at var(--bx) var(--by), rgb(var(--c) / 0.9) 0, rgb(var(--c) / 0.55) 45%, transparent 100%),
-        radial-gradient(ellipse 50% 50% at 50% 50%, rgb(var(--c) / 0.9) 0, rgb(var(--c) / 0.6) 40%, transparent 100%);
+        radial-gradient(ellipse 22% 16% at var(--dx) var(--dy), rgb(var(--s) / 0.9) 0, rgb(var(--s) / 0.5) 45%, transparent 100%),
+        radial-gradient(ellipse 50% 50% at 50% 50%, rgb(var(--c) / 0.9) 0, rgb(var(--c) / 0.6) 40%, transparent 100%),
+        radial-gradient(ellipse 46% 30% at 50% 66%, rgb(var(--s) / 0.85) 0, rgb(var(--s) / 0.45) 50%, transparent 100%);
 }
