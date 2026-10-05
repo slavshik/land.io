@@ -104,6 +104,9 @@ jobs:
         if: steps.cache-pw.outputs.cache-hit == 'true'
         run: cd web && npx playwright install-deps chromium
 
+      - name: Verify UI stories
+        run: cd web && bun run typecheck:stories && bun run build-storybook && bun run test:stories
+
       - name: Build
         run: cd web && bun run build
 

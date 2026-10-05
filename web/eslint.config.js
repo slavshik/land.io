@@ -8,7 +8,7 @@ export default tseslint.config(
     ...tseslint.configs.recommended,
     prettierConfig,
     {
-        files: ["src/**/*.{ts,tsx}", "tests/**/*.ts", "unit/**/*.ts"],
+        files: ["src/**/*.{ts,tsx}", "tests/**/*.ts", "unit/**/*.ts", "stories/**/*.{ts,tsx}", ".storybook/**/*.{ts,tsx}", "vitest.config.ts"],
         plugins: {"unused-imports": unusedImports},
         rules: {
             "unused-imports/no-unused-imports": "error",
