@@ -19,8 +19,7 @@ Reach jitter alone still produces similar petals: each bot uses one lifetime
 turn rate tied to its reach, always chooses its turn from the zone centroid,
 and crosses home without changing its heading. All bots initially face the
 same direction. Respawning also retains the previous excursion's navigation.
-The optional legacy checkout was unavailable; the accepted ADRs and current
-implementation supply the reference behavior.
+The accepted ADRs and current implementation supply the reference behavior.
 
 ## Decision
 

@@ -385,7 +385,7 @@ fn active_hunt_snapshot_replays_and_render_flag_is_live() {
 }
 
 #[test]
-fn snapshots_with_the_legacy_hunting_boolean_still_load() {
+fn snapshots_with_the_old_hunting_boolean_still_load() {
     let ai: BotAI =
         serde_json::from_str(r#"{"seed":17,"respawn_timer":-1.0,"escaping":false,"hunting":true}"#)
             .unwrap();

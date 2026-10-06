@@ -202,23 +202,6 @@ diagnostic harnesses, not part of the Chromium regression gate.
   `loadLevel`; its bots respawn from a shared pool (`None` = unlimited).
   Countries fill run by run; the target passed in is what is left (ADRs 84–87).
 
-## Legacy algorithm references
-
-When changing gameplay algorithms, consult the corresponding legacy code if
-available in `../paper-io-legacy/source/` (repository:
-https://github.com/slavshik/flime-paper-io). The optional sibling checkout is a
-reference, not a build prerequisite. If unavailable, state that limitation and
-use current tests and ADRs. Extract algorithms, not BabylonJS/inversify glue.
-
-| Current module | Legacy path relative to `../paper-io-legacy/source/` |
-| --- | --- |
-| `territory/grid.rs` | `src/game/model/PGrid.ts` |
-| Collision code in `engine/trail_hits.rs` | `src/game/model/PCell.ts` |
-| `territory/zone.rs` | `src/game/model/PZone.ts` |
-| `territory/trail.rs` | `src/game/model/PTrail.ts` |
-| `geometry.rs` | `src/utils/Geometry.ts` |
-| `bot.rs` | `src/game/character/components/movement/ai/` |
-
 ## Decision records
 
 Use Nygard-format ADRs (Date, Status, Context, Decision, Consequences) for

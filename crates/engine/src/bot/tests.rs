@@ -95,9 +95,9 @@ fn seeded_plans_replay_after_snapshot_and_ignore_inside_tick_count() {
             outside(&mut restored, 20.0)
         );
     }
-    let mut legacy: BotAI =
+    let mut old: BotAI =
         serde_json::from_str(r#"{"seed":17,"respawn_timer":-1.0,"escaping":false}"#).unwrap();
-    assert!(outside(&mut legacy, 20.0).is_finite());
+    assert!(outside(&mut old, 20.0).is_finite());
 }
 
 #[test]

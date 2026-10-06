@@ -18,7 +18,7 @@ The old AI planned four keypoints per excursion — a random zone vertex to leav
 
 ## Decision
 
-Replace it with the rule from the legacy `LandioBotMovementComponent`, which is the bot this game originally shipped and which has no pathfinding whatsoever: outside your zone, drive straight until your trail is longer than `ENCLOSE_AFTER`, then turn at a constant `ENCLOSE_TURN_RATE` until the arc carries you home; if a forward ray finds your own boundary, dive in and bank it. Constants swept — 6.0 units and 2.6 rad/s won on trail length and deaths at 10, 20 and 40 bots.
+Replace it with a rule that has no pathfinding whatsoever: outside your zone, drive straight until your trail is longer than `ENCLOSE_AFTER`, then turn at a constant `ENCLOSE_TURN_RATE` until the arc carries you home; if a forward ray finds your own boundary, dive in and bank it. Constants swept — 6.0 units and 2.6 rad/s won on trail length and deaths at 10, 20 and 40 bots.
 
 ## Consequences
 

@@ -19,8 +19,7 @@ Amends [51. Vary bot departures and enclosure curves](0051-vary-bot-departures-a
 Hunting was removed because chasing exposed trails displaced enclosure steering,
 increased deaths, and reduced territory to nearly spawn size. Hunting is wanted
 again, with rays measured against the unit player cube rather than grid cells.
-The optional legacy checkout was unavailable; Git history preserves the previous
-three-ray detector and its unbounded pursuit behavior.
+Git history preserves the previous three-ray detector and its unbounded pursuit behavior.
 
 ## Decision
 
@@ -52,7 +51,7 @@ rays describe detection range, not whether a target satisfies the safety rules.
 
 Tests exercise actual kills and resumption of expansion, side turns, thick and
 live segments, invalid targets, timeout/cooldown, concave routes, safety priority,
-legacy snapshots, deterministic hunt continuation, and the render flag.
+older snapshots, deterministic hunt continuation, and the render flag.
 
 The existing 20-bot, 30,000-tick quality probe recorded 200 hunts (0.82% of bot
 time). Compared with hunting disabled, mean exposed trail length was 12.72 vs

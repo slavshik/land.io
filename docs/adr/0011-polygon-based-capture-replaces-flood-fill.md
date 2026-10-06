@@ -8,11 +8,11 @@ Accepted
 
 ## Context
 
-Capture used an O(grid²) border flood fill, unlike the legacy architecture.
+Capture used an O(grid²) border flood fill.
 
 ## Decision
 
-Replace it with the polygon union approach, matching legacy. Trail exit/entry points are computed as exact segment-polygon intersections. `capture_territory` now (1) unions the zone polygon with the trail, then (2) clears and restamps grid cells from the polygon's bounding box via point-in-polygon.
+Replace it with the polygon union approach. Trail exit/entry points are computed as exact segment-polygon intersections. `capture_territory` now (1) unions the zone polygon with the trail, then (2) clears and restamps grid cells from the polygon's bounding box via point-in-polygon.
 
 ## Consequences
 

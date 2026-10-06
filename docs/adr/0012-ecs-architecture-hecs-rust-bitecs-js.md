@@ -8,11 +8,11 @@ Accepted
 
 ## Context
 
-Players and zones were flat `Vec<Player>` / `Vec<Zone>`. The legacy game used a component pattern on `GameCharacter` (Movement, Trail, Zone components).
+Players and zones were flat `Vec<Player>` / `Vec<Zone>`.
 
 ## Decision
 
-Migrate to `hecs::World` with component-based entities. Rust components: `Transform`, `Steering`, `PlayerState`, `Trail`, `Zone`, plus the markers `HumanPlayer` and `BotPlayer`. JS components, in bitecs: `Position`, `Rotation`, `PlayerData`, `TrailState`, `ZoneState`, `CameraTarget`. This mirrors the legacy `GameCharacter` component pattern.
+Migrate to `hecs::World` with component-based entities. Rust components: `Transform`, `Steering`, `PlayerState`, `Trail`, `Zone`, plus the markers `HumanPlayer` and `BotPlayer`. JS components, in bitecs: `Position`, `Rotation`, `PlayerData`, `TrailState`, `ZoneState`, `CameraTarget`.
 
 ## Consequences
 

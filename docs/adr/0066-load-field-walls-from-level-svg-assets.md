@@ -38,7 +38,7 @@ to one level's shape.
   Keep existing wall sliding, spawning, shares, and the square spatial grid.
 - Failed asset loads or unsupported outlines stop startup with an error,
   without silently substituting a different field.
-- Keep the generic Rust constructor and legacy square snapshots compatible.
+- Keep the generic Rust constructor and older square snapshots compatible.
 
 ## Consequences
 

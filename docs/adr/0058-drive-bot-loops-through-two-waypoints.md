@@ -17,7 +17,7 @@ which a constant-rate curl had to find home on its own. The requested
 behavior is two waypoints outside home, followed without cutting the bot's
 own trail. ADR 35 rejected a planner built on random zone vertices, random
 wander points and A*; that failure came from those random targets, not from
-waypoints themselves. The optional legacy checkout remains unavailable.
+waypoints themselves.
 
 ## Decision
 

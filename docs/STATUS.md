@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-06 — No old-codebase references
+
+- [x] Removed every reference to the old codebase from AGENTS.md, ADRs, STATUS and engine comments (ADRs 8 and 13 renamed); Rust lint and 353 engine tests.
+
 ## 2026-10-02 — Countries fill run by run
 
 - [x] Made each country fill over several runs, banking what a run captured, with a fill screen at the end of every run ([ADR 87](adr/0087-countries-fill-run-by-run.md)); passed `make check` (0 lint errors, 327 Rust tests, 9 unit tests, build, 53 Chromium regressions), unchanged attract-mode checksums and a mobile screenshot check.
@@ -150,7 +154,7 @@
 
 ## 2026-09-27 — Bot hunting
 
-- [x] Restored short-range hunting inside the bot's own territory, with thick-trail detection, bounded pursuit, cancellation/cooldown, and legacy snapshot compatibility ([ADR 52](adr/0052-restore-territory-bound-bot-hunting.md)).
+- [x] Restored short-range hunting inside the bot's own territory, with thick-trail detection, bounded pursuit, cancellation/cooldown, and older snapshot compatibility ([ADR 52](adr/0052-restore-territory-bound-bot-hunting.md)).
 - [x] Passed 282 Rust tests, native/WASM Clippy, WASM/web builds, and 30 Chromium regressions. The 510-second quality probe recorded 200 hunts; a separate 20-bot timing probe averaged 89 µs per tick.
 
 ## 2026-09-27 — Debug ray scale

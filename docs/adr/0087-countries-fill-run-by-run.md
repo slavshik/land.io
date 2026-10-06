@@ -10,7 +10,7 @@ Amends [84. Play campaign levels, built in place](0084-play-campaign-levels-buil
 
 ## Context
 
-The player recalled how the original game works: a level is never taken in
+The intended rule: a level is never taken in
 one go. Each run takes a part of the country, that part is banked, and the
 country fills up over several runs. Every run should end on a screen showing
 the country filling.

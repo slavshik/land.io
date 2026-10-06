@@ -10,7 +10,7 @@ Supercedes [3. Canvas2D over WebGL](0003-canvas2d-over-webgl.md)
 
 ## Context
 
-The look to match is the legacy BabylonJS game's, which is 3D.
+The intended look is 3D.
 
 ## Decision
 

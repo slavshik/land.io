@@ -16,8 +16,7 @@ and [54. Use 2D ray-trail crossings for hunting](0054-use-2d-ray-trail-crossings
 The requested behavior is to attack ray-detected enemy trails outside the bot's
 own zone as well. The territory restriction introduced in ADR 52 prevented
 acquisition outside home and stopped attacks from crossing the home boundary.
-The optional legacy checkout remains unavailable; current tests and Git history
-provide the algorithm reference.
+Current tests and Git history provide the algorithm reference.
 
 ## Decision
 

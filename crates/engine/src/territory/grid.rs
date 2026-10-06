@@ -243,7 +243,7 @@ impl Grid {
     }
 
     /// Get all cells along a line from A to B (exact grid traversal, no gaps).
-    /// Ported from legacy PGrid.getCellsLine — walks cell boundaries.
+    /// Walks cell boundaries.
     pub fn get_cells_line(&self, ax: f32, ay: f32, bx: f32, by: f32) -> Vec<(u32, u32)> {
         let mut cells = Vec::new();
         let half = self.world_extent() * 0.5;

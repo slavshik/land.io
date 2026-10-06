@@ -8,7 +8,7 @@ Accepted
 
 ## Context
 
-Rendering wants smooth zone boundaries like the original game's. Gameplay wants fast spatial queries such as `is_in_own_zone`.
+Rendering wants smooth zone boundaries. Gameplay wants fast spatial queries such as `is_in_own_zone`.
 
 ## Decision
 
@@ -16,4 +16,4 @@ A zone has two representations: a smooth polygon boundary, built from trail poin
 
 ## Consequences
 
-Boundaries are smooth like the original game's, and `is_in_own_zone` stays a cell lookup.
+Boundaries are smooth, and `is_in_own_zone` stays a cell lookup.

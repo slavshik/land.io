@@ -14,7 +14,7 @@ Amends [46. The captured share is computed in the engine and shown as a one-shot
 
 ADR 46 kept the total share out of the HUD and put it in the capture popup
 as `+gain% → total%`. The player now wants standings in the top-right corner,
-like the original game, and a popup that shows only what a capture added.
+and a popup that shows only what a capture added.
 
 ## Decision
 

@@ -305,7 +305,7 @@ fn cut_destroys_the_zone_when_the_head_is_swallowed_by_the_attacker() {
 
 #[test]
 fn cut_synthesizes_an_intersection_when_the_trail_starts_inside_the_zone() {
-    // Legacy-parity path: trail[0] lies inside the victim polygon, so no real
+    // Inside-endpoint path: trail[0] lies inside the victim polygon, so no real
     // edge crossing exists for it and one must be projected onto the boundary.
     // The trail then exits through the right edge, shearing off a corner.
     let trail = [[2.0, 2.0], [2.0, 1.0], [12.0, 1.0]];

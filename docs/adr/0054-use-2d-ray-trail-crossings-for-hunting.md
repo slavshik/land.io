@@ -16,8 +16,7 @@ The requested trigger is a ray crossing an enemy trail in simulation x/y.
 The previous detector already ignored render height, but its capsule test also
 accepted rays brushing the ribbon's width or round end caps without crossing
 the trail centreline. Its attack target could lie off the detecting ray.
-The optional legacy checkout remains unavailable; the earlier three-ray code
-in Git history also used 2D segment intersections.
+The earlier three-ray code in Git history also used 2D segment intersections.
 
 ## Decision
 

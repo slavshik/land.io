@@ -15,8 +15,6 @@ ADR 55 resumed the pre-hunt loop curve from wherever the attack left the bot,
 so the stale curve could turn back through the trail. Loop curves, wall
 turns, the home dive and hunt routes also ignored the bot's own trail, and
 the hunt check tested a straight line although heading changes are smoothed.
-The optional legacy checkout remains unavailable.
-
 ## Decision
 
 - Check steering routes by replaying the engine's smoothed turn and speed

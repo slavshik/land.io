@@ -18,7 +18,7 @@ pub struct Zone {
     pub owner: u8,
     /// Fixed interior point, guaranteed to be inside the zone polygon.
     /// Set at zone creation (spawn center). Used as the reference point when
-    /// deciding which side of a polygon cut to keep (legacy `head` concept).
+    /// deciding which side of a polygon cut to keep (the `head` concept).
     pub head: [f32; 2],
     /// The ground won by the last capture, as its own polygon, for the renderer
     /// to raise into place before it redraws the zone as one piece. Emptied

@@ -363,7 +363,7 @@ fn is_aligned(p1: [f32; 2], q1: [f32; 2], p2: [f32; 2], q2: [f32; 2]) -> bool {
 }
 
 /// Build a new polygon from polygon boundary segment + trail.
-/// Like legacy getPoly: walks polygon from `start+1` to `end` and appends to trail.
+/// Walks polygon from `start+1` to `end` and appends to trail.
 fn get_poly(
     start: usize,
     end: usize,
@@ -397,8 +397,6 @@ pub struct TrailUnion {
 
 /// Union a zone polygon with a trail that starts and ends on the polygon boundary.
 /// `head` is the player position — used to pick which side of the polygon to keep.
-///
-/// Ported from legacy Geometry.unionPolygonAndTrail.
 ///
 /// The engine calls `union_polygon_and_trail_parts`, which also returns the
 /// captured piece; this zone-only form is what the geometry tests are written
@@ -530,8 +528,6 @@ fn dedup_polygon(poly: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
 
 /// Cut another player's trail from this zone polygon.
 /// Returns the remaining polygon that still contains `head`.
-///
-/// Ported from legacy Geometry.cutTrailFromPolygon.
 pub fn cut_trail_from_polygon(
     polygon: &[[f32; 2]],
     trail: &[[f32; 2]],
@@ -545,7 +541,7 @@ pub fn cut_trail_from_polygon(
     // Find all intersection points of trail with polygon.
     let mut ptis = find_all_pti(trail, polygon);
 
-    // Legacy parity: if trail start/end is inside victim polygon, synthesize
+    // If trail start/end is inside victim polygon, synthesize
     // an intersection at the closest boundary edge.
     fn add_if_needed(index: usize, trail: &[[f32; 2]], polygon: &[[f32; 2]], ptis: &mut Vec<Pti>) {
         let point = trail[index];
@@ -627,7 +623,7 @@ pub fn cut_trail_from_polygon(
 
         // On first cut pass we can fallback to original edge indices. On
         // subsequent passes this fallback can be wrong after polygon changes,
-        // so skip invalid pairs like the legacy code does.
+        // so skip invalid pairs.
         if i == 0 {
             in_idx = in_idx.or(Some(in_pti.poly_index));
             out_idx = out_idx.or(Some(out_pti.poly_index));
