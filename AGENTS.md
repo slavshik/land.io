@@ -158,6 +158,9 @@ diagnostic harnesses, not part of the Chromium regression gate.
 - Preserve dirty-update semantics: `grid_dirty()` and `zone_dirty(idx)` consume
   update signals. Pending zone/capture updates must survive until rendered.
 - Keep allocations out of the tick hot path; pre-allocate and reuse buffers.
+- Per frame, upload only the used part of a dynamic buffer (`uploadPrefix`),
+  never read layout (use `core/scene/viewport.ts`), and give see-through
+  `DoubleSide` materials `forceSinglePass` (ADR 115).
 - No `unwrap()` in the game loop. Handle `Option`/`Result` explicitly.
 - Rust must be warning-free. Fix warnings; any lint suppression needs a reason
   next to it. Change the pinned toolchain deliberately (ADR 44).

@@ -11,6 +11,18 @@ const PLAIN_TILE = 2.5;
 const WALL_HEIGHT = 1.0;
 const ZONE_HEIGHT = 0.75;
 
+/** Highest drawing-buffer pixels per CSS pixel; also where play starts. */
+const MAX_PIXEL_RATIO = 2;
+/** Lowest the resolution steps down to. */
+const MIN_PIXEL_RATIO = 1;
+const PIXEL_RATIO_STEP = 0.25;
+/** Seconds of play judged at once. */
+const RESOLUTION_WINDOW_S = 2;
+/** A window averaging fewer frames a second than this steps resolution down. */
+const RESOLUTION_MIN_FPS = 50;
+/** Longer frames are stalls (a level loading, a tab coming back), not load. */
+const RESOLUTION_STALL_S = 0.1;
+
 /** A THREE.Shape from game-space (x, y) pairs, for a mesh laid flat with rotateX(-PI/2). */
 function shapeFromGamePoints(flat: ArrayLike<number>): THREE.Shape {
     // rotateX(-PI/2) takes shape (x, sy) to world (x, 0, -sy), and game y is
@@ -92,6 +104,9 @@ export class Renderer {
     private readonly tiles: THREE.CanvasTexture;
     private readonly grass: THREE.CanvasTexture;
     private ground: GroundName | null = null;
+    private pixelRatio: number;
+    private windowTime = 0;
+    private windowFrames = 0;
 
     /**
      * Debug overlay marking which grid cells a player owns. Off unless
@@ -122,7 +137,8 @@ export class Renderer {
             stencil: true,
             preserveDrawingBuffer
         });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+        this.renderer.setPixelRatio(this.pixelRatio);
         this.resize();
 
         // Lighting
@@ -278,5 +294,26 @@ export class Renderer {
 
     render(camera: THREE.Camera) {
         this.renderer.render(this.scene, camera);
+    }
+
+    /**
+     * Dynamic resolution (ADR 115): told the length of each frame of play,
+     * it lowers the drawing buffer's pixel ratio a step whenever a window of
+     * play runs below `RESOLUTION_MIN_FPS`. A phone's screen is two to three
+     * device pixels per CSS pixel; filling all of them, multisampled, is more
+     * than a budget GPU manages at 60 fps, and on a small screen the drop is
+     * hard to see. It never steps back up, so it cannot oscillate.
+     */
+    noteFrame(dt: number) {
+        if (this.pixelRatio <= MIN_PIXEL_RATIO || dt <= 0 || dt > RESOLUTION_STALL_S) return;
+        this.windowTime += dt;
+        this.windowFrames++;
+        if (this.windowTime < RESOLUTION_WINDOW_S) return;
+        const fps = this.windowFrames / this.windowTime;
+        this.windowTime = 0;
+        this.windowFrames = 0;
+        if (fps >= RESOLUTION_MIN_FPS) return;
+        this.pixelRatio = Math.max(MIN_PIXEL_RATIO, this.pixelRatio - PIXEL_RATIO_STEP);
+        this.renderer.setPixelRatio(this.pixelRatio);
     }
 }

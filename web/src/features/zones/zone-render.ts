@@ -4,6 +4,7 @@ import { PlayerData, Zone } from "../../core/ecs/components";
 import type { GameWorld } from "../../core/ecs/world";
 import {ZoneVisual} from "../../core/ecs/types/ZoneVisual";
 import { playerDepthBias } from "../../core/scene/depth-bias";
+import { uploadPrefix } from "../../core/scene/upload";
 import { deathFadeProgress } from "../death";
 import { zoneGrowth, CAPTURE_RISE, MAX_PIECE_POINTS } from "./zone-growth";
 
@@ -279,9 +280,9 @@ function updateZoneGeometry(zoneVisual: ZoneVisual, data: Float32Array, pointCou
         idxArr[idxCount++] = v3;
     }
 
-    zoneVisual.positions.needsUpdate = true;
-    zoneVisual.normals.needsUpdate = true;
-    zoneVisual.index.needsUpdate = true;
+    uploadPrefix(zoneVisual.positions, 6 * N * 3);
+    uploadPrefix(zoneVisual.normals, 6 * N * 3);
+    uploadPrefix(zoneVisual.index, idxCount);
     zoneVisual.mesh.geometry.setDrawRange(0, idxCount);
 }
 

@@ -160,6 +160,12 @@ impl GameEngine {
     }
 
     pub fn tick(&mut self, dt: f32) {
+        // Time only runs forward. A negative step sent systems that walk
+        // their state forward in `dt`-sized pieces into a loop with no end,
+        // freezing the simulation for good (ADR 115); NaN poisons positions.
+        // Such a step is a step of nothing.
+        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+
         // Phase timing, native builds only (`Instant` does not exist on wasm32
         // and this must cost nothing in the shipped module). The browser-side
         // instrumentation can only see `tick()` as a single 40ms block; this is

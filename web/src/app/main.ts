@@ -169,6 +169,9 @@ async function start() {
         field
     );
     const scene = renderer.scene;
+    // Dynamic resolution, except under test automation: a software-rendered
+    // browser would step it down and change what screenshots compare.
+    const adaptResolution = !navigator.webdriver && !gameParams.preserveBuffer;
     const followCam = new FollowCamera(window.innerWidth / window.innerHeight, cellSize);
 
     // --- Bug report ---
@@ -493,10 +496,11 @@ async function start() {
         }
     }
 
-    function loop(timestamp: number = 0) {
+    function loop(timestamp: number) {
         requestAnimationFrame(loop);
         timer.update(timestamp);
-        const frameDt = timer.getDelta();
+        // Never negative: a step back in time froze the engine (ADR 115).
+        const frameDt = Math.max(0, timer.getDelta());
 
         if (gamePaused.value) return;
 
@@ -718,6 +722,7 @@ async function start() {
             warmUpShaders(renderer, followCam.camera);
         }
         renderer.render(followCam.camera);
+        if (adaptResolution) renderer.noteFrame(frameDt);
         // After the render, which has brought the camera's matrices up to date.
         updateNameTags(frame.headers, frame.pCount);
         updateMinimap(frame.headers, frame.pCount, minimapTrail);
@@ -734,7 +739,9 @@ async function start() {
         }
     }
 
-    loop();
+    // From the first animation frame, whose timestamp is on the timer's clock.
+    // Calling it directly with 0 made the first step minus the page's age.
+    requestAnimationFrame(loop);
 }
 
 start().catch(error => {

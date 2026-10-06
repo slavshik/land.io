@@ -7,6 +7,7 @@ import { playerDepthBias, MAX_BIAS } from "../../core/scene/depth-bias";
 import { buildGrooveRibbon } from "./groove-ribbon";
 import { arcLengths, ERASE_MIN, ERASE_TAPER, erasedSpan, eraseGroove, sliceByArc, taperEaten } from "./trail-erase";
 import { deathFadeProgress } from "../death";
+import { uploadPrefix } from "../../core/scene/upload";
 
 const CUBE_SIZE = 1.0;
 const TRAIL_HEIGHT = 0.05;
@@ -69,9 +70,16 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
     // the zones do sinks high-slot players' trails into the field, which is
     // what the groove screenshots caught. Biasing toward the viewer instead is
     // safe: the nearest thing above a trail is a zone top 0.7 away.
+    //
+    // `forceSinglePass` on every see-through double-sided ribbon here: three
+    // otherwise draws one in two passes, back faces then front, flagging the
+    // material for recompile before each, so every trail cost two draw calls
+    // and two program look-ups a frame. A flat ribbon has nothing to sort
+    // between its faces (ADR 115).
     const trailMat = new THREE.MeshLambertMaterial({
         color,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         transparent: true,
         polygonOffset: true,
         polygonOffsetFactor: -1,
@@ -94,6 +102,7 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
     const weaveMat = new THREE.MeshLambertMaterial({
         color,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         transparent: true,
         polygonOffset: true,
         polygonOffsetFactor: -4,
@@ -174,6 +183,7 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
         `,
         transparent: true,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false
     });
     const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
@@ -212,6 +222,11 @@ function createTrailVisual(color: number, playerId: number, scene: THREE.Scene):
         runScratch: new Float32Array(MAX_TRAIL_VERTS + 4),
         grooveScratch: new Float32Array(2048),
         erasing: false,
+        builtData: null,
+        builtGroove: null,
+        builtCount: -1,
+        builtCut: 0,
+        builtErase: 0,
         trailDataTex,
         rawTrailData: null,
         rawTrailCount: 0
@@ -276,6 +291,7 @@ export function trailRenderSystem(world: GameWorld, scene: THREE.Scene) {
         // A trail that was being erased when its owner died is all but gone:
         // clear the last scraps instead of fading them.
         if (fade !== null) {
+            vis.builtCount = -1;
             if (vis.erasing) {
                 vis.erasing = false;
                 vis.trailMesh.geometry.setDrawRange(0, 0);
@@ -418,6 +434,22 @@ function updateTrailGeometry(
     cut: number,
     erase: number
 ) {
+    // Between ticks every input is the same object or value as last frame:
+    // the ribbon already drawn is the one this would build.
+    if (
+        data === vis.builtData &&
+        count === vis.builtCount &&
+        grooveData === vis.builtGroove &&
+        cut === vis.builtCut &&
+        erase === vis.builtErase
+    ) {
+        return;
+    }
+    vis.builtData = data;
+    vis.builtCount = count;
+    vis.builtGroove = grooveData;
+    vis.builtCut = cut;
+    vis.builtErase = erase;
     vis.erasing = erase > 0;
     if (!data || count < 2) {
         vis.trailMesh.geometry.setDrawRange(0, 0);
@@ -516,8 +548,8 @@ function updateTrailGeometry(
         }
     }
 
-    vis.trailPositions.needsUpdate = true;
-    vis.trailIndex.needsUpdate = true;
+    uploadPrefix(vis.trailPositions, totalPts * 6);
+    uploadPrefix(vis.trailIndex, quads * 6);
     vis.trailMesh.geometry.setDrawRange(0, quads * 6);
 
     // Groove overlay: the shadow the trail casts on a zone top it crosses.
@@ -535,9 +567,13 @@ function updateTrailGeometry(
         ZONE_HEIGHT + 0.005
     );
 
-    vis.groovePositions.needsUpdate = true;
-    vis.grooveEdge.needsUpdate = true;
-    vis.grooveIndex.needsUpdate = true;
+    // Vertices are appended in order, so the highest index used bounds them.
+    const grooveIdx = vis.grooveIndex.array as Uint16Array;
+    let grooveVerts = 0;
+    for (let i = 0; i < grooveIdxCount; i++) grooveVerts = Math.max(grooveVerts, grooveIdx[i] + 1);
+    uploadPrefix(vis.groovePositions, grooveVerts * 3);
+    uploadPrefix(vis.grooveEdge, grooveVerts);
+    uploadPrefix(vis.grooveIndex, grooveIdxCount);
     vis.grooveMesh.geometry.setDrawRange(0, grooveIdxCount);
 
     vis.rawTrailData = data;

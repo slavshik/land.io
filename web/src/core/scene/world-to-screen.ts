@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { getCamera } from "./camera";
+import { viewport } from "./viewport";
 
 const _projVec = new THREE.Vector3();
 
@@ -15,7 +16,7 @@ export function worldToScreen(worldX: number, worldY: number, height = 0.5): { x
     v.project(cam);
     if (v.z > 1) return null;
     return {
-        x: (v.x * 0.5 + 0.5) * window.innerWidth,
-        y: (0.5 - v.y * 0.5) * window.innerHeight,
+        x: (v.x * 0.5 + 0.5) * viewport.width,
+        y: (0.5 - v.y * 0.5) * viewport.height,
     };
 }

@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { C, COLLECTIBLE_STRIDE, P, PLAYER_HEADER } from "../../core/engine/frame-layout";
 import { ownerAt } from "../../core/engine/owner-grid";
 import { getCamera } from "../../core/scene/camera";
+import { uploadPrefix } from "../../core/scene/upload";
+import { viewport } from "../../core/scene/viewport";
 import { landFlight, pendingCollects } from "./collect-events";
 import { arriveAtCounter, counterIcon } from "./counter-flight";
 import { coinModel, skullModel } from "./models";
@@ -168,13 +170,13 @@ const target: [number, number] = [0, 0];
 
 /** Screen pixels (CSS) per world unit at view depth 1. */
 function pixelsPerUnit(cam: THREE.PerspectiveCamera): number {
-    return window.innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));
+    return viewport.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));
 }
 
 /** The world point on screen at `(sx, sy)` CSS px, `depth` in front of the
  *  camera (view depth, not distance along the ray). */
 function worldAtScreen(cam: THREE.PerspectiveCamera, sx: number, sy: number, depth: number, out: THREE.Vector3) {
-    ray.set((sx / window.innerWidth) * 2 - 1, 1 - (sy / window.innerHeight) * 2, 0.5).unproject(cam);
+    ray.set((sx / viewport.width) * 2 - 1, 1 - (sy / viewport.height) * 2, 0.5).unproject(cam);
     ray.sub(cam.position).normalize();
     cam.getWorldDirection(forward);
     out.copy(cam.position).addScaledVector(ray, depth / ray.dot(forward));
@@ -193,8 +195,8 @@ function launchToHud(km: KindMesh, kind: number, x: number, h: number, y: number
     pos.set(x, h, y).project(cam);
     hudFlights.push({
         kind,
-        sx: (pos.x * 0.5 + 0.5) * window.innerWidth,
-        sy: (0.5 - pos.y * 0.5) * window.innerHeight,
+        sx: (pos.x * 0.5 + 0.5) * viewport.width,
+        sy: (0.5 - pos.y * 0.5) * viewport.height,
         depth,
         width: (km.look.size / depth) * pixelsPerUnit(cam),
         yaw,
@@ -371,6 +373,7 @@ function shadow(x: number, base: number, y: number, size: number, height: number
 
 /** Move every HUD flight on, and hand each that arrives to its counter. */
 function flyToHud(dt: number) {
+    if (hudFlights.length === 0) return;
     const cam = getCamera();
     const perUnit = cam ? pixelsPerUnit(cam) : 1;
     for (let f = hudFlights.length - 1; f >= 0; f--) {
@@ -480,8 +483,8 @@ export function collectibleRenderSystem(
 
     for (const km of meshes.values()) {
         km.mesh.count = km.n;
-        km.mesh.instanceMatrix.needsUpdate = true;
+        uploadPrefix(km.mesh.instanceMatrix, km.n * 16);
     }
     shadows.count = shadowCount;
-    shadows.instanceMatrix.needsUpdate = true;
+    uploadPrefix(shadows.instanceMatrix, shadowCount * 16);
 }

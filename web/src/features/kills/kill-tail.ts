@@ -3,6 +3,7 @@ import { PlayerData, Position, Steering } from "../../core/ecs/components";
 import { playerColor } from "../../core/identity/colors";
 import { P, PLAYER_HEADER } from "../../core/engine/frame-layout";
 import { ownerAt } from "../../core/engine/owner-grid";
+import { uploadPrefix } from "../../core/scene/upload";
 
 /**
  * Kill tail: every player a life has killed follows it as a small cube in the
@@ -222,8 +223,8 @@ export function killTailRenderSystem(scene: THREE.Scene, dt: number) {
 
     m.count = n;
     m.visible = n > 0;
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    uploadPrefix(m.instanceMatrix, n * 16);
+    if (m.instanceColor) uploadPrefix(m.instanceColor, n * 3);
 }
 
 /** Append the player's position to its path, or restart it on a respawn. */
