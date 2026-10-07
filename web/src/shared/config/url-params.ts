@@ -25,6 +25,8 @@ export interface GameParams {
     winShare?: number;
     /** Ad provider instead of the build's own. */
     ads?: "adsense" | "placeholder" | "instant" | "none";
+    /** Where player data is kept instead of the build's choice. */
+    storage?: "local" | "firebase";
 }
 
 export interface UrlParamDoc {
@@ -80,6 +82,11 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
         description: "Ad provider: Google AdSense, a stand-in card with a countdown, ads that finish at once (tests), or none. Default: the build's."
     },
     {
+        usage: "storage=local|firebase",
+        key: "storage",
+        description: "Where your name, coins, skins and progress are kept: this browser or Firebase. Default: Firebase when the build has a project."
+    },
+    {
         usage: "snapshot",
         key: "snapshot",
         description: "Skip the simulation and wait for a snapshot passed to window.__loadSnapshot(). Used by render tests."
@@ -130,7 +137,8 @@ export function parseGameParams(): GameParams {
         level: optionalClampInt(search.get("level"), 1, 999),
         levelBots: search.has("level") ? optionalClampInt(search.get("bots"), 0, 50) : undefined,
         winShare: optionalClampFloat(search.get("winShare"), 0.01, 1),
-        ads: oneOf(search.get("ads"), ["adsense", "placeholder", "instant", "none"] as const)
+        ads: oneOf(search.get("ads"), ["adsense", "placeholder", "instant", "none"] as const),
+        storage: oneOf(search.get("storage"), ["local", "firebase"] as const)
     };
 }
 

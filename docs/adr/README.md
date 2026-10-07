@@ -121,3 +121,4 @@
 * [119. Eastern European countries in the campaign](0119-eastern-european-countries-in-the-campaign.md)
 * [120. Start screen without the globe](0120-start-screen-without-the-globe.md)
 * [121. Flat skull token](0121-flat-skull-token.md)
+* [122. Storage connector with a Firebase provider](0122-storage-connector-with-a-firebase-provider.md)

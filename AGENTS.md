@@ -71,7 +71,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `crates/engine/src/probes/` | Test-only diagnostic probes |
 | `web/src/app/` | Entry and game loop (`main.ts`), UI root, frame fan-out, snapshot mode, debug tools |
 | `web/src/features/` | Gameplay slices (players, trails, zones, death, kills, collectibles, leaderboard, minimap, lobby, levels, globe, controls, …): 3D systems, HUD and state together |
-| `web/src/core/` | Worker, bridge and frame layout (`engine/`), `bitecs` render-state mirror (`ecs/`), Three.js stage (`scene/`), player names and colours (`identity/`), world countries (`geo/`), ad layer (`platform/ads/`) |
+| `web/src/core/` | Worker, bridge and frame layout (`engine/`), `bitecs` render-state mirror (`ecs/`), Three.js stage (`scene/`), player names and colours (`identity/`), world countries (`geo/`), ad layer (`platform/ads/`), player storage (`platform/storage/`) |
 | `web/src/shared/` | URL params, small utilities, UI kit, ambient types; no game knowledge |
 | `web/tests/`, `web/playwright.config.ts` | Browser regressions and performance diagnostics |
 | `web/stories/`, `web/.storybook/` | Storybook stories; they import `web/src/` directly |

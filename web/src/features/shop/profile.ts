@@ -1,18 +1,17 @@
 import { computed, signal } from "@preact/signals";
+import { onStorageChange, storageGet, storageSet } from "../../core/platform/storage";
 import { CATALOGUE, DEFAULT_LOOK, skinById, type Skin, type Slot } from "./catalogue";
 import { spend } from "./wallet";
 
 /**
  * The skins the player has bought and the ones it wears. Free skins are
- * owned without being listed. Kept in `localStorage`, like the wallet.
+ * owned without being listed. Kept like the wallet.
  */
 export interface Profile {
     v: 1;
     owned: string[];
     equipped: Record<Slot, string>;
 }
-
-const KEY = "paperio.profile";
 
 function fresh(): Profile {
     return { v: 1, owned: [], equipped: { ...DEFAULT_LOOK } };
@@ -35,23 +34,12 @@ export function parseProfile(raw: string | null): Profile {
     }
 }
 
-function load(): Profile {
-    try {
-        return parseProfile(localStorage.getItem(KEY));
-    } catch {
-        return fresh();
-    }
-}
-
-export const profile = signal<Profile>(load());
+export const profile = signal<Profile>(parseProfile(storageGet("profile")));
+onStorageChange("profile", raw => (profile.value = parseProfile(raw)));
 
 function save(p: Profile) {
     profile.value = p;
-    try {
-        localStorage.setItem(KEY, JSON.stringify(p));
-    } catch {
-        // Session-only profile.
-    }
+    storageSet("profile", JSON.stringify(p));
 }
 
 export function owns(skin: Skin): boolean {

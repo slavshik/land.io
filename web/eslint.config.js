@@ -20,7 +20,8 @@ export default tseslint.config(
     // only the layers below it, and one feature reaches another only through
     // that slice's index.ts. See docs/adr/0072.
     layer(["src/shared/**"], "(^|/)(core|features|app)(/|$)", "shared/ holds no game knowledge: it may not import core/, features/ or app/."),
-    layer(["src/core/**"], "(^|/)(features|app)(/|$)", "core/ may not import features/ or app/."),
+    // Relative paths only: package subpaths like `firebase/app` are not layers.
+    layer(["src/core/**"], "^\\..*/(features|app)(/|$)", "core/ may not import features/ or app/."),
     layer(
         ["src/features/**"],
         "(^|/)app(/|$)|^\\.\\./[^./][^/]*/|features/[^/]+/",

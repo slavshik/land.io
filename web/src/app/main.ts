@@ -23,6 +23,7 @@ import { Renderer } from "../core/scene/renderer";
 import { parseGameParams } from "../shared/config/url-params";
 import { gamePaused, pause, pausedFor, resume } from "../core/engine/pause";
 import { AdService, providerByName, type AdPlacement } from "../core/platform/ads";
+import { chooseStorage, initStorage, storageProvider } from "../core/platform/storage";
 import { CloudCurtain } from "../shared/ui/cloud-curtain";
 import { initBugReport, triggerBugReport } from "../features/bug-report";
 import { collectibleRenderSystem, humanCoins, humanSkulls } from "../features/collectibles";
@@ -99,6 +100,9 @@ async function start() {
 
     const canvas = document.getElementById("game") as HTMLCanvasElement;
     mountUI(!!gameParams.autoplay);
+    // Saved data from the chosen provider, before anything below reads it;
+    // features update from it as it differs from this browser's (ADR 122).
+    await initStorage(await storageProvider(chooseStorage(gameParams.storage, navigator.webdriver)));
 
     // --- Snapshot mode: skip worker, render from JSON ---
     if (gameParams.snapshotMode) {

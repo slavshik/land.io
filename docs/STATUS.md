@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-07 — Player data behind a storage connector
+
+- [x] Name, wallet, skins and progress go through `core/platform/storage/`, with a Firebase provider ([ADR 122](adr/0122-storage-connector-with-a-firebase-provider.md)); unit tests, lint, build, Chromium suite. Firebase not yet run live (no config/emulator).
+
 ## 2026-10-07 — Flat skull token
 
 - [x] 3D skull is a flat token like the coin ([ADR 121](adr/0121-flat-skull-token.md)); lint, build, collectibles/shader-warmup regressions, in-game screenshot.

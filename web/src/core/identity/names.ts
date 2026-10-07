@@ -1,9 +1,9 @@
 import { signal } from "@preact/signals";
+import { onStorageChange, storageGet, storageSet } from "../platform/storage";
 import { NAME_POOL } from "./name-pool";
 
 export const MAX_NAME_LENGTH = 16;
 const DEFAULT_NAME = "Player";
-const STORAGE_KEY = "paper-io:name";
 
 function shuffle<T>(items: T[]): T[] {
     for (let i = items.length - 1; i > 0; i--) {
@@ -11,14 +11,6 @@ function shuffle<T>(items: T[]): T[] {
         [items[i], items[j]] = [items[j], items[i]];
     }
     return items;
-}
-
-function loadName(): string | null {
-    try {
-        return localStorage.getItem(STORAGE_KEY);
-    } catch {
-        return null;
-    }
 }
 
 /** The pool, shuffled once per page load so every game deals new names. */
@@ -29,7 +21,7 @@ const dealt: string[] = shuffle([...NAME_POOL]);
  * pool, taken out of the deal so no bot shares it.
  */
 const initialName: string = (() => {
-    const stored = loadName();
+    const stored = storageGet("name");
     if (stored !== null) {
         const i = dealt.indexOf(stored);
         if (i >= 0) dealt.splice(i, 1);
@@ -50,15 +42,12 @@ export function botName(id: number): string {
 
 /** What is in the lobby's name field; remembered once the player presses Play. */
 export const playerName = signal<string>(initialName);
+onStorageChange("name", name => (playerName.value = name));
 
 export function setPlayerName(raw: string) {
     const name = raw.trim().slice(0, MAX_NAME_LENGTH);
     playerName.value = name;
-    try {
-        localStorage.setItem(STORAGE_KEY, name);
-    } catch {
-        // Private mode or blocked storage: the name just is not remembered.
-    }
+    storageSet("name", name);
 }
 
 /** The human's name as shown in game: what they typed, or a default. */

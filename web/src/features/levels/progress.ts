@@ -1,12 +1,13 @@
 import { signal } from "@preact/signals";
+import { onStorageChange, storageGet, storageSet } from "../../core/platform/storage";
 import { LEVELS, V2_COUNTRY_IDS, levelById, type LevelDef } from "./level-table";
 
 /**
  * How far the player has got: each level's country fills up run by run, and
  * a full one opens the next level. A run is credited with the share of the
  * field it captured beyond its starting circle, over the level's `winShare`
- * (what would take the whole country in one run). Kept in `localStorage`; without it (private mode,
- * blocked storage) progress lasts the session.
+ * (what would take the whole country in one run). Kept by the storage
+ * provider (ADR 122).
  */
 export interface Progress {
     v: 3;
@@ -16,7 +17,6 @@ export interface Progress {
     fill: Record<number, number>;
 }
 
-const KEY = "paperio.progress";
 /** Fills this close to 1 count as full, against float drift. */
 const FULL = 1 - 1e-6;
 
@@ -66,23 +66,12 @@ export function parseProgress(raw: string | null): Progress {
     }
 }
 
-function load(): Progress {
-    try {
-        return parseProgress(localStorage.getItem(KEY));
-    } catch {
-        return fresh();
-    }
-}
-
-export const progress = signal<Progress>(load());
+export const progress = signal<Progress>(parseProgress(storageGet("progress")));
+onStorageChange("progress", raw => (progress.value = parseProgress(raw)));
 
 function save(p: Progress) {
     progress.value = p;
-    try {
-        localStorage.setItem(KEY, JSON.stringify(p));
-    } catch {
-        // Session-only progress.
-    }
+    storageSet("progress", JSON.stringify(p));
 }
 
 /** How full `id`'s country is, 0..1. */

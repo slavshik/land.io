@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import path from "path";
 import wasm from "vite-plugin-wasm";
 import topLevelAwait from "vite-plugin-top-level-await";
@@ -47,6 +47,27 @@ const ads = process.env.ADS ?? "adsense";
 if (!ADS_PROVIDERS.includes(ads)) throw new Error(`ADS must be one of ${ADS_PROVIDERS.join(", ")}, not "${ads}"`);
 
 /**
+ * Firebase project for player storage — see `src/shared/types/firebase-flag.d.ts`
+ * (ADR 122). Read from the environment or `web/.env.local`; none set means the
+ * game keeps data in `localStorage`. The values are public client config.
+ *
+ *     FIREBASE_EMULATOR=1 bun run dev       # local Firebase Emulator
+ *     FIREBASE_API_KEY=… FIREBASE_AUTH_DOMAIN=… FIREBASE_PROJECT_ID=… FIREBASE_APP_ID=… bun run build
+ */
+function firebase(mode: string) {
+  const env = { ...loadEnv(mode, import.meta.dirname, "FIREBASE_"), ...process.env };
+  const emulator = env.FIREBASE_EMULATOR === "1";
+  const config = {
+    apiKey: env.FIREBASE_API_KEY ?? "",
+    authDomain: env.FIREBASE_AUTH_DOMAIN ?? "",
+    projectId: env.FIREBASE_PROJECT_ID ?? (emulator ? "demo-paper-io" : ""),
+    appId: env.FIREBASE_APP_ID ?? "",
+    emulator,
+  };
+  return emulator || config.apiKey ? config : null;
+}
+
+/**
  * CSS goes through Lightning CSS (ADR 102): nesting, `@custom-media` and other
  * modern syntax are written as is and lowered for these browsers, the oldest
  * the overlays already need (individual `rotate`/`translate`, Chrome 104 and
@@ -63,6 +84,7 @@ export default defineConfig(({ mode }) => ({
   define: {
     __DEBUG__: JSON.stringify(debug(mode)),
     __ADS__: JSON.stringify(ads),
+    __FIREBASE__: JSON.stringify(firebase(mode)),
   },
   plugins: [wasm(), topLevelAwait()],
   css: {
@@ -92,6 +114,10 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: "esnext",
+    // Vite's default, said out loud: the top-level-await plugin reads this
+    // field and, finding it unset, rewrites a bundle with lazy chunks (the
+    // Firebase SDK, ADR 122) unminified.
+    minify: "oxc",
     cssMinify: "lightningcss",
     // The minifier reads targets from here, not from `css.lightningcss`.
     cssTarget: ["chrome104", "safari14.1", "ios14.5", "firefox104"],

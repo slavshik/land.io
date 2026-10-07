@@ -1,17 +1,15 @@
 import { signal } from "@preact/signals";
+import { onStorageChange, storageGet, storageSet } from "../../core/platform/storage";
 
 /**
  * Coins and skulls kept between runs, to spend in the shop. A run banks what
- * its life picked up. Kept in `localStorage`; without it (private mode,
- * blocked storage) the wallet lasts the session.
+ * its life picked up. Kept by the storage provider (ADR 122).
  */
 export interface Wallet {
     v: 1;
     coins: number;
     skulls: number;
 }
-
-const KEY = "paperio.wallet";
 
 function count(n: unknown): number {
     return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
@@ -28,23 +26,12 @@ export function parseWallet(raw: string | null): Wallet {
     }
 }
 
-function load(): Wallet {
-    try {
-        return parseWallet(localStorage.getItem(KEY));
-    } catch {
-        return parseWallet(null);
-    }
-}
-
-export const wallet = signal<Wallet>(load());
+export const wallet = signal<Wallet>(parseWallet(storageGet("wallet")));
+onStorageChange("wallet", raw => (wallet.value = parseWallet(raw)));
 
 function save(w: Wallet) {
     wallet.value = w;
-    try {
-        localStorage.setItem(KEY, JSON.stringify(w));
-    } catch {
-        // Session-only wallet.
-    }
+    storageSet("wallet", JSON.stringify(w));
 }
 
 /** Add what a run picked up. */
