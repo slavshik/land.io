@@ -6,6 +6,8 @@ Date: 2026-10-03
 
 Accepted
 
+Amended by [120. Start screen without the globe](0120-start-screen-without-the-globe.md)
+
 ## Context
 
 The start screen gets a look picker ([SHOP-PLAN](../SHOP-PLAN.md) phase 3) that shows the player's cube in 3D. A second live WebGL canvas next to the globe breaks the one-canvas rule (ADR 106) and costs main-thread frames. The player also asked that heavy drawing be able to run in an `OffscreenCanvas` in general, not only for the shop.

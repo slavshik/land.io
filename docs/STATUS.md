@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-07 — Start screen without the globe
+
+- [x] Start screen shows the globe's sky only; the globe is prebuilt, drawn from Play ([ADR 120](adr/0120-start-screen-without-the-globe.md)); lint, build, 100 Chromium regressions, Storybook checks (54), lobby frame times while stepping looks.
+
 ## 2026-10-07 — More countries
 
 - [x] Lithuania, Latvia, Belarus, Slovakia and Moldova join the campaign, saved progress migrated ([ADR 119](adr/0119-eastern-european-countries-in-the-campaign.md)); Rust level-field tests, web unit tests, lint, build, Storybook checks, 37 globe/level/field Chromium regressions, globe screenshots.

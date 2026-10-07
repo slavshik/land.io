@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/preact-vite";
 import { userEvent, expect, waitFor } from "storybook/test";
 import { GlobeScreen } from "../src/features/globe/globe-screen";
-import { GlobeView } from "../src/features/globe/globe-view";
 import { lobbyPhase } from "../src/features/lobby/phase";
 import { globeFocus } from "../src/features/globe/globe-state";
 import { globePlayed } from "./fixtures";
@@ -15,7 +14,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const CountryPicker: Story = {};
-export const IdleGlobe: Story = { render: () => <GlobeView idle /> };
+
 export const LockedCountry: Story = {
     beforeEach: () => {
         globeFocus.value = 4;

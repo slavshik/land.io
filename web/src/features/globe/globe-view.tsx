@@ -49,12 +49,18 @@ function keptGlobe(): Promise<KeptGlobe> {
     return kept;
 }
 
+/** Build the globe ahead of its first visit, without drawing it: the start
+ *  screen's Play then opens it at once. */
+export function warmGlobe() {
+    keptGlobe().catch(() => {});
+}
+
 /**
  * The level select: a globe of the world with the campaign's countries
  * coloured by state and pinned with their level numbers. Tap a country or a
  * pin, or step with the arrows; Play dives into it and starts the level.
  */
-export function GlobeView({ idle }: { idle: boolean }) {
+export function GlobeView() {
     const host = useRef<HTMLDivElement>(null);
     const pins = useRef<(HTMLButtonElement | null)[]>([]);
     const scene = useRef<GlobeScene | null>(null);
@@ -126,16 +132,9 @@ export function GlobeView({ idle }: { idle: boolean }) {
             colors.set(at, l.id === selected ? SELECTED : state === "locked" ? LOCKED : state === "conquered" ? CONQUERED : OPEN);
         });
         s.paint(i => colors.get(i) ?? LAND);
-        s.setIdle(idle);
         const at = indexOf.current[selected - 1];
-        if (at >= 0 && !idle) s.focus(at);
-    }, [selected, ready, unlocked, idle]);
-
-    // Each visit starts on the level the globe was told to open on.
-    useEffect(() => {
-        setSelected(globeFocus.peek());
-        if (idle) setDiving(false);
-    }, [idle]);
+        if (at >= 0) s.focus(at);
+    }, [selected, ready, unlocked]);
 
     const state = stateOf(level);
     const step = (by: number) => setSelected(id => Math.min(LEVELS.length, Math.max(1, id + by)));
@@ -148,7 +147,7 @@ export function GlobeView({ idle }: { idle: boolean }) {
     };
 
     return (
-        <div className={`${styles.view} ${idle ? styles.idle : ""}`} data-ready={ready ? "true" : "false"}>
+        <div className={styles.view} data-ready={ready ? "true" : "false"}>
             {/* The kept scene's canvas goes in here, outside Preact's children. */}
             <div ref={host} className={styles.canvas} />
             {LEVELS.map((l, i) => (

@@ -1,8 +1,8 @@
 @import "../../shared/ui/media.css";
 
 /*
- * Over the slowly turning globe (its screen sits below this one): a light
- * ink wash of cream dots, no blur, so the globe stays clear and cheap.
+ * Over the globe's sky (its screen sits below this one): a light ink wash
+ * of cream dots, no blur, so it stays cheap.
  */
 .backdrop {
     composes: backdrop from "../../shared/ui/pop.module.css";

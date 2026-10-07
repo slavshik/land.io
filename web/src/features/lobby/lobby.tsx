@@ -8,7 +8,7 @@ import styles from "./lobby.module.css";
 import buttons from "../../shared/ui/buttons.module.css";
 
 /** Start screen: the wallet, logo, the look picker, a name field and Play,
- *  over the globe. */
+ *  over the globe's sky. */
 export function Lobby() {
     const input = useRef<HTMLInputElement>(null);
     if (lobbyPhase.value !== "lobby") return null;

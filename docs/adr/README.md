@@ -119,3 +119,4 @@
 * [117. Frame budget on phones](0117-frame-budget-on-phones.md)
 * [118. Ship iOS as a WKWebView shell](0118-ship-ios-as-a-wkwebview-shell.md)
 * [119. Eastern European countries in the campaign](0119-eastern-european-countries-in-the-campaign.md)
+* [120. Start screen without the globe](0120-start-screen-without-the-globe.md)

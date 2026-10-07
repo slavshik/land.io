@@ -44,8 +44,6 @@ const SPIN_DECAY = 4;
 /** Seconds a focus turn takes, and the zoom in from the whole globe. */
 const TURN_S = 0.9;
 const ARRIVE_S = 1.3;
-/** The start screen's slow spin, radians per second. */
-const IDLE_SPIN = 0.12;
 /** Seconds of the dive's final close-in. */
 const DIVE_S = 0.8;
 /** A tap moves less than this, in CSS pixels. */
@@ -76,8 +74,6 @@ export class GlobeScene {
     private distance = OPEN;
     /** Not yet sized: the first resize puts the camera at `far`. */
     private sized = false;
-    /** The start screen: the whole globe turning slowly, no input. */
-    private idle = false;
     /** The farthest the camera may go: further on a tall, narrow screen, so
      *  the whole globe fits across it. */
     private far = FAR;
@@ -180,20 +176,8 @@ export class GlobeScene {
         this.globe.quaternion.copy(facing(lon, lat));
     }
 
-    /** The start screen's globe: the whole of it, turning slowly, deaf to
-     *  input. Off hands it back for picking. */
-    setIdle(on: boolean) {
-        this.idle = on;
-        if (on) {
-            this.cancelDive();
-            this.turn = null;
-            this.spin.set(0, 0);
-            this.distance = this.far;
-        }
-    }
-
     /** Turn to face country `index`, closer for a small one. From the whole
-     *  globe (the start screen, or opening) it is the slower arrival zoom. */
+     *  globe (opening) it is the slower arrival zoom. */
     focus(index: number, instant = false) {
         if (this.diving) return;
         const { lon, lat, span } = this.mesh.centres[index];
@@ -293,8 +277,6 @@ export class GlobeScene {
                 this.turn = null;
                 tr.done?.();
             }
-        } else if (this.idle) {
-            this.rotate(IDLE_SPIN * dt, 0);
         } else if (this.pointers.size === 0 && this.spin.lengthSq() > 1e-8) {
             this.rotate(this.spin.x * dt, this.spin.y * dt);
             this.spin.multiplyScalar(Math.exp(-SPIN_DECAY * dt));
@@ -340,7 +322,7 @@ export class GlobeScene {
     }
 
     private onDown = (e: PointerEvent) => {
-        if (this.diving || this.idle) return;
+        if (this.diving) return;
         this.canvas.setPointerCapture(e.pointerId);
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         this.turn = null;
@@ -384,7 +366,7 @@ export class GlobeScene {
 
     private onWheel = (e: WheelEvent) => {
         e.preventDefault();
-        if (this.diving || this.idle) return;
+        if (this.diving) return;
         this.turn = null;
         this.zoomBy(Math.exp(e.deltaY * 0.0015));
     };

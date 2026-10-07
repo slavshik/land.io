@@ -148,7 +148,7 @@ async function start() {
         document.hidden ? pause("hidden") : resume("hidden")
     );
 
-    // The start screen shows the globe, turning, with no game behind it: the
+    // The start screen shows the globe's sky, with no game behind it: the
     // start-up game is parked and not ticked until Play, which opens the
     // globe on the furthest level open. Autoplay and `?play` skip it for
     // endless play; `?level` goes straight into a level.

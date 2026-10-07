@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * The game opens on a start screen over the turning globe, with no game
- * running behind it. Play starts the first level; dying shows its fill
+ * The game opens on a start screen over the globe's sky, with no game and
+ * no globe drawing behind it. Play starts the first level; dying shows its fill
  * screen, whose Menu returns to the start screen.
  */
 test("play starts a level and death leads back to the lobby", async ({ page }) => {
@@ -27,8 +27,9 @@ test("play starts a level and death leads back to the lobby", async ({ page }) =
     const lobby = page.getByTestId("lobby");
     await expect(lobby).toBeVisible();
     await expect(page.getByTestId("joystick")).toHaveCount(0);
-    // The globe behind it, and no game ticking.
-    await expect(page.locator('[data-testid="globe"] [data-ready="true"]')).toBeVisible({ timeout: 15_000 });
+    // Only the sky behind it: no globe, and no game ticking.
+    await expect(page.getByTestId("globe-sky")).toBeVisible();
+    await expect(page.getByTestId("globe")).toHaveCount(0);
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as any).__frames ?? 0), "frames on the start screen").toBe(0);
 

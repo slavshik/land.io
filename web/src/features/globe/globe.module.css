@@ -26,19 +26,6 @@
     touch-action: none;
 }
 
-/* Behind the start screen: only the globe, its picking UI out of the way. */
-.idle {
-    & .pin,
-    & .top,
-    & .card {
-        display: none;
-    }
-
-    & .canvas {
-        pointer-events: none;
-    }
-}
-
 /* A level number on a stalk over its country; moved by JS each frame. */
 .pin {
     position: absolute;
