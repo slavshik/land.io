@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-07 — Stricter skull
+
+- [x] Skull redrawn: squarish dome, straight jaw, smaller angular eyes (HUD icon and 3D collectible); lint, build, collectibles/wallet/skin-slider/shader-warmup regressions, icon and in-game screenshots.
+
 ## 2026-10-07 — One dot grid behind the start screen
 
 - [x] Start screen's wash drops its own dot grid, which beat against the sky's; lint, build, lobby regressions, phone screenshot.
