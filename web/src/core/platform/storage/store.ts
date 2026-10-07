@@ -51,14 +51,16 @@ export async function initStorage(next: StorageProvider, timeoutMs = 3000): Prom
     const loading = next.load();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>(resolve => (timer = setTimeout(() => resolve(null), timeoutMs)));
+    let failed = false;
     const values = await Promise.race([loading, late]).catch(error => {
-        console.warn(`[storage] ${next.name} failed to load`, error);
+        console.warn(`[storage] ${next.name} failed to load; using this browser's data`, error);
+        failed = true;
         return null;
     });
     clearTimeout(timer);
     if (values) {
         for (const [key, raw] of Object.entries(values)) remoteChange(key as StorageKey, raw);
-    } else {
+    } else if (!failed) {
         console.warn(`[storage] ${next.name} is slow; starting from this browser's data`);
         loading.then(
             v => {
