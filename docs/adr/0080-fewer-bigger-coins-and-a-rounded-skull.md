@@ -6,6 +6,8 @@ Date: 2026-10-01
 
 Accepted
 
+Amended by [121. Flat skull token](0121-flat-skull-token.md)
+
 Amends [74. Give collectibles depth and take them by enclosure](0074-give-collectibles-depth-and-take-them-by-enclosure.md)
 
 Amends [75. Spill a third of the coins and fly pickups to the HUD](0075-spill-a-third-of-the-coins-and-fly-pickups-to-the-hud.md)

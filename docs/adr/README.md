@@ -120,3 +120,4 @@
 * [118. Ship iOS as a WKWebView shell](0118-ship-ios-as-a-wkwebview-shell.md)
 * [119. Eastern European countries in the campaign](0119-eastern-european-countries-in-the-campaign.md)
 * [120. Start screen without the globe](0120-start-screen-without-the-globe.md)
+* [121. Flat skull token](0121-flat-skull-token.md)

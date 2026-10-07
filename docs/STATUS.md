@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-07 — Flat skull token
+
+- [x] 3D skull is a flat token like the coin ([ADR 121](adr/0121-flat-skull-token.md)); lint, build, collectibles/shader-warmup regressions, in-game screenshot.
+
 ## 2026-10-07 — Stricter skull
 
 - [x] Skull redrawn: squarish dome, straight jaw, smaller angular eyes (HUD icon and 3D collectible); lint, build, collectibles/wallet/skin-slider/shader-warmup regressions, icon and in-game screenshots.
