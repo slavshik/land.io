@@ -1,16 +1,15 @@
 @import "../../shared/ui/media.css";
 
 /*
- * Over the globe's sky (its screen sits below this one): a light ink wash
- * of cream dots, no blur, so it stays cheap.
+ * Over the globe's sky (its screen sits below this one): a light ink wash,
+ * no blur, so it stays cheap. The sky has its own dots; a second grid of
+ * them over it would beat into a moiré.
  */
 .backdrop {
     composes: backdrop from "../../shared/ui/pop.module.css";
     z-index: var(--z-lobby);
     padding: 16px;
     background-color: rgb(var(--ink-rgb) / 0.35);
-    background-image: radial-gradient(rgb(var(--cream-rgb) / 0.08) 2px, transparent 2.4px);
-    background-size: 11px 11px;
     touch-action: manipulation;
 }
 

@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-07 — One dot grid behind the start screen
+
+- [x] Start screen's wash drops its own dot grid, which beat against the sky's; lint, build, lobby regressions, phone screenshot.
+
 ## 2026-10-07 — Start screen without the globe
 
 - [x] Start screen shows the globe's sky only; the globe is prebuilt, drawn from Play ([ADR 120](adr/0120-start-screen-without-the-globe.md)); lint, build, 100 Chromium regressions, Storybook checks (54), lobby frame times while stepping looks.
