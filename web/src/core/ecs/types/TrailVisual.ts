@@ -19,6 +19,13 @@ export interface TrailVisual {
     /** Its owner was dying on the last frame drawn: its trail was being
      *  erased from the cut, so a death has nothing left to fade. */
     erasing: boolean;
+    /** What the ribbon was last built from. Between ticks it is built from
+     *  the same again, which is skipped; `builtCount` -1 forces a rebuild. */
+    builtData: Float32Array | null;
+    builtGroove: Float32Array | null;
+    builtCount: number;
+    builtCut: number;
+    builtErase: number;
     trailDataTex: THREE.DataTexture;
     rawTrailData: Float32Array | null;
     rawTrailCount: number;

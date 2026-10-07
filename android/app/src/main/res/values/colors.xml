@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches the page background in web/index.html. -->
+    <color name="game_background">#1A1A2E</color>
+    <color name="icon_background">#1A1A2E</color>
+    <color name="icon_zone">#FF5A5F</color>
+    <color name="icon_trail">#FFD166</color>
+</resources>

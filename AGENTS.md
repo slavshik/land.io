@@ -75,6 +75,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `web/src/shared/` | URL params, small utilities, UI kit, ambient types; no game knowledge |
 | `web/tests/`, `web/playwright.config.ts` | Browser regressions and performance diagnostics |
 | `web/stories/`, `web/.storybook/` | Storybook stories; they import `web/src/` directly |
+| `android/` | Android app: a WebView shell serving the web build from APK assets (ADR 116) |
 | `server/` | Nakama TypeScript match-handler scaffold and Docker services |
 | `.github/workflows/`, `.githooks/` | CI, deployment, optional Git hooks |
 
@@ -120,6 +121,8 @@ make hooks
 | One browser spec | `(cd web && bun run test tests/e2e/<name>.spec.ts --project=chromium)` |
 | Performance diagnostics (separate from the CI gate) | `(cd web && bun run test:perf)` |
 | Format web sources (writes files) | `(cd web && bun run format)` |
+| Android web bundle (`web/dist-android`, no ads) | `make android-web` |
+| Android debug APK (Android SDK, JDK 17+) | `make android` (see [android/README.md](android/README.md)) |
 | Server setup/build | `(cd server && bun install && bun run build)` |
 | Start local server services after building | `(cd server && docker compose up)` |
 
@@ -161,6 +164,9 @@ the Storybook type check, build and story tests (command table). Search all of
 - Preserve dirty-update semantics: `grid_dirty()` and `zone_dirty(idx)` consume
   update signals. Pending zone/capture updates must survive until rendered.
 - Keep allocations out of the tick hot path; pre-allocate and reuse buffers.
+- Per frame, upload only the used part of a dynamic buffer (`uploadPrefix`),
+  never read layout (use `core/scene/viewport.ts`), and give see-through
+  `DoubleSide` materials `forceSinglePass` (ADR 117).
 - No `unwrap()` in the game loop. Handle `Option`/`Result` explicitly.
 - Rust must be warning-free. Fix warnings; any lint suppression needs a reason
   next to it. Change the pinned toolchain deliberately (ADR 44).

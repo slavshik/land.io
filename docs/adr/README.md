@@ -115,3 +115,5 @@
 * [113. Test UI in Storybook](0113-test-ui-in-storybook.md)
 * [114. Clouds instead of smoke for the curtain](0114-clouds-instead-of-smoke-for-the-curtain.md)
 * [115. Bold country borders on the globe](0115-bold-country-borders-on-the-globe.md)
+* [116. Ship Android as a WebView shell](0116-ship-android-as-a-webview-shell.md)
+* [117. Frame budget on phones](0117-frame-budget-on-phones.md)

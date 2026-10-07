@@ -24,6 +24,10 @@ const REDRAW_MS = 100;
 const INK = "#111018";
 
 let canvas: HTMLCanvasElement | null = null;
+/** The canvas's CSS size, kept by a ResizeObserver: reading `clientWidth`
+ *  in the render loop, right after the name tags move, forces a layout. */
+let cw = 0;
+let ch = 0;
 let youDot: HTMLDivElement | null = null;
 let worldHalf = 1;
 let fieldOutline: ArrayLike<number> = [];
@@ -62,8 +66,6 @@ export function updateMinimap(
     lastDraw = now;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cw = canvas.clientWidth;
-    const ch = canvas.clientHeight;
     if (cw === 0 || ch === 0) return;
     const pw = Math.round(cw * dpr);
     const ph = Math.round(ch * dpr);
@@ -173,7 +175,15 @@ export function Minimap() {
         canvas = canvasRef.current;
         youDot = dotRef.current;
         lastDraw = -Infinity;
+        cw = ch = 0;
+        const observer = new ResizeObserver(([entry]) => {
+            cw = entry.contentRect.width;
+            ch = entry.contentRect.height;
+            lastDraw = -Infinity;
+        });
+        if (canvas) observer.observe(canvas);
         return () => {
+            observer.disconnect();
             canvas = null;
             youDot = null;
         };

@@ -103,7 +103,7 @@ dependency installation, separate build outputs, and dev/preview/test ports.
 
 ## Target Platforms
 
-Web (standalone) · Yandex Games · Facebook Instant Games · Telegram Mini Apps · CrazyGames/Poki
+Web (standalone) · Android ([`android/`](android/README.md)) · Yandex Games · Facebook Instant Games · Telegram Mini Apps · CrazyGames/Poki
 
 ## Credits
 

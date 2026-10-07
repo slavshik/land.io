@@ -8,7 +8,7 @@ WASM_PACK ?= $(CARGO_ENV) wasm-pack
 
 PW_PORT ?= 4173
 
-.PHONY: setup build test test-rust test-web-unit wasm lint lint-rust lint-web check hooks
+.PHONY: setup build test test-rust test-web-unit wasm lint lint-rust lint-web check hooks android-web android
 
 # The local file: dependency must exist before Bun installs it.
 setup: wasm
@@ -48,6 +48,14 @@ lint: lint-rust lint-web
 
 # Unified verification gate: lint both Rust and web, run Rust and web unit tests, build, and run browser regressions.
 check: lint test-rust test-web-unit build test
+
+# Android wraps the web build in a WebView (ADR 116). Its bundle has no ads
+# and its own output directory, so it never replaces the web `dist`.
+android-web: wasm
+	cd web && ADS=none bun run build --outDir dist-android --emptyOutDir
+
+android: android-web
+	cd android && ./gradlew assembleDebug
 
 # One-time, per clone: use the versioned hooks in .githooks/.
 hooks:
