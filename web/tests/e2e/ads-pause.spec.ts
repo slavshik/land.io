@@ -65,7 +65,7 @@ test("retry after a win shows an interstitial, then rebuilds the level", async (
     test.setTimeout(150_000);
     // A country already conquered, in an earlier session.
     await page.addInitScript(() =>
-        localStorage.setItem("paperio.progress", JSON.stringify({ v: 2, unlocked: 2, fill: { 1: 1 } }))
+        localStorage.setItem("paperio.progress", JSON.stringify({ v: 3, unlocked: 2, fill: { 1: 1 } }))
     );
     await page.goto("/?level=2&bots=0&ads=placeholder");
     await expect.poll(async () => (await probe(page)).alive, { timeout: 15_000 }).toBe(true);

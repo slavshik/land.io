@@ -29,7 +29,7 @@ test("winning a level opens the next one", async ({ page }) => {
     expect((await probe(page)).frames - held, "frames after the win").toBeLessThanOrEqual(2);
 
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("paperio.progress") ?? "null"));
-    expect(stored).toMatchObject({ v: 2, unlocked: 2, fill: { 1: 1 } });
+    expect(stored).toMatchObject({ v: 3, unlocked: 2, fill: { 1: 1 } });
 
     // Next opens the globe on level 2. The globe's own canvas compiles its
     // own shaders; the game's must compile none for the switch.

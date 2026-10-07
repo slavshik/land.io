@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-07 — More countries
+
+- [x] Lithuania, Latvia, Belarus, Slovakia and Moldova join the campaign, saved progress migrated ([ADR 119](adr/0119-eastern-european-countries-in-the-campaign.md)); Rust level-field tests, web unit tests, lint, build, Storybook checks, 37 globe/level/field Chromium regressions, globe screenshots.
+
 ## 2026-10-06 — iOS port
 
 - [x] `ios/` WKWebView app serving an ad-free web bundle at `app://game/` ([ADR 118](adr/0118-ship-ios-as-a-wkwebview-shell.md)); Debug simulator and unsigned Release device builds; on an iPhone 17e simulator (iOS 27): lobby, autoplay play, background/resume, `localStorage` across relaunches.

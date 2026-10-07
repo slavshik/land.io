@@ -1,5 +1,5 @@
 import { signal } from "@preact/signals";
-import { LEVELS, levelById, type LevelDef } from "./level-table";
+import { LEVELS, V2_COUNTRY_IDS, levelById, type LevelDef } from "./level-table";
 
 /**
  * How far the player has got: each level's country fills up run by run, and
@@ -9,7 +9,7 @@ import { LEVELS, levelById, type LevelDef } from "./level-table";
  * blocked storage) progress lasts the session.
  */
 export interface Progress {
-    v: 2;
+    v: 3;
     /** The furthest level open to play. */
     unlocked: number;
     /** Each level's country fill by id, 0..1; 1 is conquered. */
@@ -21,32 +21,46 @@ const KEY = "paperio.progress";
 const FULL = 1 - 1e-6;
 
 function fresh(): Progress {
-    return { v: 2, unlocked: 1, fill: {} };
+    return { v: 3, unlocked: 1, fill: {} };
 }
 
 function clampUnlocked(n: number): number {
     return Math.min(LEVELS.length, Math.max(1, n));
 }
 
+/** Level `id` of the version 2 campaign, in today's: same country. */
+function fromV2(id: number): number {
+    const country = V2_COUNTRY_IDS[id - 1];
+    return LEVELS.findIndex(l => l.country.id === country) + 1;
+}
+
 /** A stored value, or a fresh start if it is missing or not ours. Version 1
- *  (a best share per level) becomes full countries below its unlocked level. */
+ *  (a best share per level) becomes full countries below its unlocked level;
+ *  version 2 numbered a shorter campaign, so its levels move to their
+ *  countries' places, and the furthest open level stays the same country. */
 export function parseProgress(raw: string | null): Progress {
     if (!raw) return fresh();
     try {
         const p = JSON.parse(raw);
         if (!p || !Number.isInteger(p.unlocked)) return fresh();
-        const unlocked = clampUnlocked(p.unlocked);
+        const old = p.v === 1 || p.v === 2;
+        const level = (id: number) => (old ? fromV2(Math.min(V2_COUNTRY_IDS.length, id)) : id);
+        const unlocked = clampUnlocked(level(p.unlocked));
         if (p.v === 1) {
             const fill: Record<number, number> = {};
-            for (let id = 1; id < unlocked; id++) fill[id] = 1;
-            return { v: 2, unlocked, fill };
+            for (let id = 1; id < p.unlocked && id <= V2_COUNTRY_IDS.length; id++) fill[level(id)] = 1;
+            return { v: 3, unlocked, fill };
         }
-        if (p.v !== 2 || typeof p.fill !== "object" || !p.fill) return fresh();
+        if ((p.v !== 2 && p.v !== 3) || typeof p.fill !== "object" || !p.fill) return fresh();
         const fill: Record<number, number> = {};
         for (const [id, f] of Object.entries(p.fill)) {
-            if (typeof f === "number" && f > 0 && f <= 1) fill[Number(id)] = f;
+            const n = Number(id);
+            if (!Number.isInteger(n) || n < 1 || (old && n > V2_COUNTRY_IDS.length)) continue;
+            if (typeof f === "number" && f > 0 && f <= 1) fill[level(n)] = f;
         }
-        return { v: 2, unlocked, fill };
+        // Version 2's last level, conquered, opens the countries added after it.
+        const next = old && (fill[unlocked] ?? 0) >= FULL ? clampUnlocked(unlocked + 1) : unlocked;
+        return { v: 3, unlocked: next, fill };
     } catch {
         return fresh();
     }
@@ -109,7 +123,7 @@ export function recordRun(level: LevelDef, gain: number, won: boolean): RunResul
     const after = won ? 1 : Math.min(1, before + runCredit(level, gain));
     const conquered = after >= FULL;
     const unlocked = conquered ? clampUnlocked(Math.max(p.unlocked, level.id + 1)) : p.unlocked;
-    save({ v: 2, unlocked, fill: { ...p.fill, [level.id]: conquered ? 1 : after } });
+    save({ v: 3, unlocked, fill: { ...p.fill, [level.id]: conquered ? 1 : after } });
     return { level, before, after: conquered ? 1 : after, won, conquered: conquered && before < FULL };
 }
 

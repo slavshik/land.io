@@ -44,6 +44,7 @@ export interface LevelDef {
 const COUNTRIES: readonly LevelCountry[] = [
     { id: "442", name: "Luxembourg" },
     { id: "616", name: "Poland" },
+    { id: "440", name: "Lithuania" },
     { id: "056", name: "Belgium" },
     { id: "372", name: "Ireland" },
     { id: "233", name: "Estonia" },
@@ -52,10 +53,19 @@ const COUNTRIES: readonly LevelCountry[] = [
     { id: "203", name: "Czechia" },
     { id: "528", name: "Netherlands" },
     { id: "756", name: "Switzerland" },
+    { id: "112", name: "Belarus" },
     { id: "724", name: "Spain" },
     { id: "276", name: "Germany" },
+    { id: "703", name: "Slovakia" },
     { id: "250", name: "France" },
-    { id: "804", name: "Ukraine" }
+    { id: "804", name: "Ukraine" },
+    { id: "428", name: "Latvia" },
+    { id: "498", name: "Moldova" }
+];
+
+/** The campaign's countries before ADR 119, for progress saved by level id. */
+export const V2_COUNTRY_IDS: readonly string[] = [
+    "442", "616", "056", "372", "233", "348", "642", "203", "528", "756", "724", "276", "250", "804"
 ];
 
 const COUNT = COUNTRIES.length;

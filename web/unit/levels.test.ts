@@ -44,18 +44,31 @@ describe("level table", () => {
 
 describe("progress", () => {
     test("starts fresh from nothing, junk or an unknown version", () => {
-        for (const raw of [null, "", "{", "[]", '{"v":3,"unlocked":5,"fill":{}}', '{"v":2,"unlocked":"5","fill":{}}']) {
-            expect(parseProgress(raw)).toEqual({ v: 2, unlocked: 1, fill: {} });
+        for (const raw of [null, "", "{", "[]", '{"v":4,"unlocked":5,"fill":{}}', '{"v":2,"unlocked":"5","fill":{}}']) {
+            expect(parseProgress(raw)).toEqual({ v: 3, unlocked: 1, fill: {} });
         }
     });
 
     test("keeps valid fills, drops bad ones and clamps the unlocked level", () => {
-        const p = parseProgress(JSON.stringify({ v: 2, unlocked: 999, fill: { 1: 1, 2: 0.4, 3: 1.5, 4: "x", 5: 0 } }));
-        expect(p).toEqual({ v: 2, unlocked: LEVELS.length, fill: { 1: 1, 2: 0.4 } });
+        const p = parseProgress(JSON.stringify({ v: 3, unlocked: 999, fill: { 1: 1, 2: 0.4, 3: 1.5, 4: "x", 5: 0 } }));
+        expect(p).toEqual({ v: 3, unlocked: LEVELS.length, fill: { 1: 1, 2: 0.4 } });
     });
 
     test("version 1 becomes full countries below its unlocked level", () => {
-        expect(parseProgress('{"v":1,"unlocked":3,"best":{"1":0.8}}')).toEqual({ v: 2, unlocked: 3, fill: { 1: 1, 2: 1 } });
+        const at = (name: string) => LEVELS.findIndex(l => l.name === name) + 1;
+        expect(parseProgress('{"v":1,"unlocked":3,"best":{"1":0.8}}')).toEqual({ v: 3, unlocked: at("Belgium"), fill: { 1: 1, 2: 1 } });
+    });
+
+    test("version 2 levels move to their countries' places", () => {
+        const at = (name: string) => LEVELS.findIndex(l => l.name === name) + 1;
+        expect(parseProgress(JSON.stringify({ v: 2, unlocked: 4, fill: { 1: 1, 2: 1, 3: 1, 4: 0.5 } }))).toEqual({
+            v: 3,
+            unlocked: at("Ireland"),
+            fill: { 1: 1, 2: 1, [at("Belgium")]: 1, [at("Ireland")]: 0.5 }
+        });
+        // Conquering version 2's last country opens the ones added after it.
+        const all = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [i + 1, 1]));
+        expect(parseProgress(JSON.stringify({ v: 2, unlocked: 14, fill: all })).unlocked).toBe(at("Ukraine") + 1);
     });
 
     test("runs fill a country by what they captured over its target", () => {

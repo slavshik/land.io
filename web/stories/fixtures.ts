@@ -57,7 +57,7 @@ export function resetFixtures() {
         chooseRevive("decline");
         profile.value = parseProfile(null);
         wallet.value = { v: 1, coins: 1000, skulls: 100 };
-        progress.value = { v: 2, unlocked: 3, fill: { 1: 1, 2: 0.35 } };
+        progress.value = { v: 3, unlocked: 3, fill: { 1: 1, 2: 0.35 } };
         humanCoins.value = 12;
         humanSkulls.value = 3;
         clearFlights();
