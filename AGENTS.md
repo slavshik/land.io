@@ -76,6 +76,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `web/tests/`, `web/playwright.config.ts` | Browser regressions and performance diagnostics |
 | `web/stories/`, `web/.storybook/` | Storybook stories; they import `web/src/` directly |
 | `android/` | Android app: a WebView shell serving the web build from APK assets (ADR 116) |
+| `ios/` | iOS app: a WKWebView shell serving the web build from the app bundle (ADR 118) |
 | `server/` | Nakama TypeScript match-handler scaffold and Docker services |
 | `.github/workflows/`, `.githooks/` | CI, deployment, optional Git hooks |
 
@@ -123,6 +124,8 @@ make hooks
 | Format web sources (writes files) | `(cd web && bun run format)` |
 | Android web bundle (`web/dist-android`, no ads) | `make android-web` |
 | Android debug APK (Android SDK, JDK 17+) | `make android` (see [android/README.md](android/README.md)) |
+| iOS web bundle (`web/dist-ios`, no ads) | `make ios-web` |
+| iOS simulator build (Xcode, XcodeGen) | `make ios` (see [ios/README.md](ios/README.md)) |
 | Server setup/build | `(cd server && bun install && bun run build)` |
 | Start local server services after building | `(cd server && docker compose up)` |
 

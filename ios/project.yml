@@ -1,0 +1,58 @@
+# XcodeGen spec (ADR 118): `xcodegen generate` writes PaperIO.xcodeproj,
+# which is not committed. `make ios-project` runs it.
+name: PaperIO
+options:
+  bundleIdPrefix: me.slavshik
+  deploymentTarget:
+    iOS: "16.4"
+  createIntermediateGroups: true
+configFiles:
+  Debug: PaperIO.xcconfig
+  Release: PaperIO.xcconfig
+targets:
+  PaperIO:
+    type: application
+    platform: iOS
+    sources:
+      - PaperIO
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.slavshik.paperio
+        PRODUCT_NAME: PaperIO
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The bundle copy below writes a directory, which the script sandbox forbids.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    info:
+      path: PaperIO/Info.plist
+      properties:
+        CFBundleDisplayName: Paper.io
+        UILaunchScreen:
+          UIColorName: GameBackground
+        UIStatusBarHidden: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+    postBuildScripts:
+      - name: Copy game bundle
+        basedOnDependencyAnalysis: false
+        script: |
+          bundle="${PROJECT_DIR}/../web/dist-ios"
+          if [ ! -f "${bundle}/index.html" ]; then
+            echo "error: No web bundle in ${bundle}. Run \`make ios-web\` from the repository root first."
+            exit 1
+          fi
+          rsync -a --delete "${bundle}/" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/game/"

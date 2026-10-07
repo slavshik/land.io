@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-06 — iOS port
+
+- [x] `ios/` WKWebView app serving an ad-free web bundle at `app://game/` ([ADR 118](adr/0118-ship-ios-as-a-wkwebview-shell.md)); Debug simulator and unsigned Release device builds; on an iPhone 17e simulator (iOS 27): lobby, autoplay play, background/resume, `localStorage` across relaunches.
+
 ## 2026-10-06 — Bold globe borders
 
 - [x] Globe borders as 1.6 px dark fat lines ([ADR 115](adr/0115-bold-country-borders-on-the-globe.md)); lint, build, Storybook checks (55), 32 globe/lobby/level/screenshot Chromium regressions, phone screenshot.

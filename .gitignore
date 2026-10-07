@@ -4,6 +4,7 @@
 /web/node_modules
 /web/dist
 /web/dist-android
+/web/dist-ios
 /.cf-assets
 Cargo.lock
 .DS_Store

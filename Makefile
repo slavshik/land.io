@@ -8,7 +8,7 @@ WASM_PACK ?= $(CARGO_ENV) wasm-pack
 
 PW_PORT ?= 4173
 
-.PHONY: setup build test test-rust test-web-unit wasm lint lint-rust lint-web check hooks android-web android
+.PHONY: setup build test test-rust test-web-unit wasm lint lint-rust lint-web check hooks android-web android ios-web ios-project ios
 
 # The local file: dependency must exist before Bun installs it.
 setup: wasm
@@ -56,6 +56,17 @@ android-web: wasm
 
 android: android-web
 	cd android && ./gradlew assembleDebug
+
+# iOS wraps the same web build in a WKWebView (ADR 118), with its own
+# ad-free bundle. The Xcode project is generated from ios/project.yml.
+ios-web: wasm
+	cd web && ADS=none bun run build --outDir dist-ios --emptyOutDir
+
+ios-project:
+	cd ios && xcodegen generate
+
+ios: ios-web ios-project
+	xcodebuild -project ios/PaperIO.xcodeproj -scheme PaperIO -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build build
 
 # One-time, per clone: use the versioned hooks in .githooks/.
 hooks:
