@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-09 — Bots no longer circle by the wall
+
+- [x] A wall turn inside home becomes the bot's exit heading ([ADR 123](adr/0123-a-wall-turn-becomes-the-bots-way-out.md)); Rust tests (level fields now check circling), lint-rust.
+
 ## 2026-10-07 — Player data behind a storage connector
 
 - [x] Name, wallet, skins and progress go through `core/platform/storage/`, with a Firebase provider ([ADR 122](adr/0122-storage-connector-with-a-firebase-provider.md)); unit tests, lint, build, Chromium suite. Firebase not yet run live (no config/emulator).

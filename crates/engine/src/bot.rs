@@ -372,7 +372,14 @@ impl BotAI {
                 heading
             }
         };
-        self.avoid_walls(x, y, heading, field)
+        // A wall turning the bot away becomes its way out. Holding a heading
+        // into the wall instead turned it back once past the margin, and the
+        // smoothed turn joined the two into a circle in place.
+        let steered = self.avoid_walls(x, y, heading, field);
+        if steered != heading {
+            self.inside_heading = Some(steered);
+        }
+        steered
     }
 
     /// Near the edge, head straight away from it. The edge no longer kills,

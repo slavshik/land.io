@@ -196,19 +196,27 @@ fn every_level_field_has_room_for_everyone_to_start() {
 }
 
 #[test]
-fn bots_play_every_level_field_without_escaping_or_sticking() {
+fn bots_play_every_level_field_without_escaping_sticking_or_circling() {
+    use std::f32::consts::{PI, TAU};
     const DT: f32 = 1.0 / 30.0;
     const WINDOW: usize = 90;
     for level in fields() {
         let mut engine = build(&level);
         let count = engine.player_entities.len();
         let mut anchor = vec![None::<(f32, f32)>; count];
+        // Heading change since the anchor: a bot that turns twice round in
+        // place is circling, not playing.
+        let mut turned = vec![0.0f32; count];
+        let mut heading = vec![0.0f32; count];
         let mut stuck = Vec::new();
+        let mut circling = Vec::new();
         for tick in 0..(60.0 / DT) as usize {
             engine.tick(DT);
             for (i, &e) in engine.player_entities.iter().enumerate() {
                 let alive = engine.world.get::<&PlayerState>(e).is_ok_and(|s| s.alive);
                 let t = engine.world.get::<&Transform>(e).unwrap();
+                turned[i] += (t.angle - heading[i] + PI).rem_euclid(TAU) - PI;
+                heading[i] = t.angle;
                 if alive {
                     let depth = engine.field.depth(t.x, t.y);
                     assert!(depth >= EDGE_MARGIN - 1e-2, "level {} ({}): player {i} out, {depth}", level.id, level.country);
@@ -218,12 +226,17 @@ fn bots_play_every_level_field_without_escaping_or_sticking() {
                         if (t.x - ax).hypot(t.y - ay) < 1.0 && engine.field.depth(t.x, t.y) < 2.0 {
                             stuck.push((i, t.x, t.y));
                         }
+                        if (t.x - ax).hypot(t.y - ay) < 8.0 && turned[i].abs() > 2.0 * TAU {
+                            circling.push((i, t.x, t.y));
+                        }
                     }
                     anchor[i] = alive.then_some((t.x, t.y));
+                    turned[i] = 0.0;
                 }
             }
         }
         assert!(stuck.is_empty(), "level {} ({}): pressed into walls {stuck:?}", level.id, level.country);
+        assert!(circling.is_empty(), "level {} ({}): circling in place {circling:?}", level.id, level.country);
     }
 }
 
@@ -322,4 +335,5 @@ fn held_input_never_loops_back_on_any_level_wall() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
 

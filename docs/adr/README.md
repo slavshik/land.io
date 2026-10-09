@@ -122,3 +122,4 @@
 * [120. Start screen without the globe](0120-start-screen-without-the-globe.md)
 * [121. Flat skull token](0121-flat-skull-token.md)
 * [122. Storage connector with a Firebase provider](0122-storage-connector-with-a-firebase-provider.md)
+* [123. A wall turn becomes the bot's way out](0123-a-wall-turn-becomes-the-bots-way-out.md)
