@@ -41,6 +41,13 @@ impl GameEngine {
             .unwrap_or(0.0);
     }
 
+    /// How many coins a kill leaves: the share of the victim's cells that get
+    /// one, 0..1. Not reset by `configure_level`; a new game starts at
+    /// `COIN_SHARE`.
+    pub fn set_coin_share(&mut self, share: f32) {
+        self.coin_share = if share.is_finite() { share.clamp(0.0, 1.0) } else { crate::collectible::COIN_SHARE };
+    }
+
     /// Give the main player `revives` revives for this level. After
     /// `configure_level`, which takes them all away.
     pub fn set_revives(&mut self, revives: u32) {

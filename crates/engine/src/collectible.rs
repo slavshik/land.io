@@ -1,6 +1,6 @@
 //! Collectibles: pickups lying on the field that a living player takes by
 //! touching them, for points. A death drops a skull where the player fell; a
-//! kill also spills coins over the grid cells the victim's zone held.
+//! kill also puts coins on the grid cells the victim's zone held.
 //!
 //! They are static. A collectible stays exactly where it appeared until
 //! someone takes it or its time runs out; nothing pushes it and it pushes
@@ -71,12 +71,10 @@ const MAX_REACH: f32 = PLAYER_RADIUS + 0.6;
 const ID_WRAP: u32 = 1 << 24;
 /// Height of the bands a zone's edges are binned into for `collect_enclosed`.
 const ENCLOSE_BAND: f32 = 2.0;
-/// Share of a killed player's cells that get a coin. One per cell buried the
-/// field in coins after a big kill, and so, once the coins grew, did 30%.
+/// Share of a killed player's cells that get a coin, unless the level sets
+/// its own (ADR 124). One per cell buried the field in coins after a big
+/// kill, and so, once the coins grew, did 30%.
 pub const COIN_SHARE: f32 = 0.15;
-/// How far a coin may land from its cell's centre, as a share of the cell:
-/// spilled, not laid out on the grid.
-const COIN_SCATTER: f32 = 0.8;
 /// Edge of a pickup-index bucket, world units. A typical game keeps ~1,200
 /// coins on the field and changes the set on about one tick in five, each
 /// change a rebuild: coarser than a grid cell keeps that rebuild cheap,
@@ -190,21 +188,17 @@ impl Collectibles {
         self.spawn(Kind::Skull, x, y);
     }
 
-    /// Spill coins over the ground a killed player held: about `COIN_SHARE`
-    /// of `cells` get one, picked at random, each at a random spot within
-    /// its cell and inside `field`. `cells` yields each held cell's index and
-    /// centre. Seeded from the id counter, so a replay spills the same way.
-    pub fn spill_coins(&mut self, cells: impl Iterator<Item = (u32, f32, f32)>, cell_size: f32, field: &Field) {
+    /// Put coins on the ground a killed player held: about `share` of
+    /// `cells` get one, picked at random, each on its cell's centre (pulled
+    /// inside `field` at the edge). `cells` yields each held cell's index and
+    /// centre. Seeded from the id counter, so a replay drops the same way.
+    pub fn spill_coins(&mut self, cells: impl Iterator<Item = (u32, f32, f32)>, share: f32, field: &Field) {
         let seed = self.next_id.wrapping_mul(0x9e37_79b9);
-        let reach = cell_size * COIN_SCATTER;
         for (i, cx, cy) in cells {
-            let h = seed ^ i.wrapping_mul(0x85eb_ca6b);
-            if unit(h) >= COIN_SHARE {
+            if unit(seed ^ i.wrapping_mul(0x85eb_ca6b)) >= share {
                 continue;
             }
-            let x = cx + (unit(h ^ 0x68e3_1da4) - 0.5) * reach;
-            let y = cy + (unit(h ^ 0xb529_7a4d) - 0.5) * reach;
-            let (x, y) = field.clamp(x, y, Kind::Coin.radius());
+            let (x, y) = field.clamp(cx, cy, Kind::Coin.radius());
             if !self.spawn(Kind::Coin, x, y) {
                 break;
             }

@@ -68,6 +68,12 @@ impl Game {
         self.engine.set_revives(revives);
     }
 
+    /// The share of a killed player's cells that get a coin, 0..1: the
+    /// level's coin balance. A new game starts at the engine's default.
+    pub fn set_coin_share(&mut self, share: f32) {
+        self.engine.set_coin_share(share);
+    }
+
     /// Bring the downed main player back. False if it is not downed.
     pub fn revive_human(&mut self) -> bool {
         self.engine.revive_human()

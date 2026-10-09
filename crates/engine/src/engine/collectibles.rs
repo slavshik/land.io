@@ -48,7 +48,7 @@ impl GameEngine {
     }
 
     /// What a living player leaves when it dies: a skull where it fell and,
-    /// when someone killed it, coins spilled over the grid cells its zone
+    /// when someone killed it, coins on the grid cells its zone
     /// still held. A zone a capture swallowed whole is already the
     /// capturer's ground by now, so that kill leaves the skull alone.
     pub(super) fn drop_loot(&mut self, entity: Entity) {
@@ -76,6 +76,6 @@ impl GameEngine {
             let (cx, cy) = grid.cell_to_world(i as u32 % n, i as u32 / n);
             (i as u32, cx, cy)
         });
-        self.collectibles.spill_coins(held, grid.cell_size, &self.field);
+        self.collectibles.spill_coins(held, self.coin_share, &self.field);
     }
 }

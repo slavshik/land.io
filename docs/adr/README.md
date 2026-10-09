@@ -123,3 +123,4 @@
 * [121. Flat skull token](0121-flat-skull-token.md)
 * [122. Storage connector with a Firebase provider](0122-storage-connector-with-a-firebase-provider.md)
 * [123. A wall turn becomes the bot's way out](0123-a-wall-turn-becomes-the-bots-way-out.md)
+* [124. Coins on cell centres, a coin share per level, and one-word names](0124-coins-on-cell-centres-a-coin-share-per-level-and-one-word-names.md)

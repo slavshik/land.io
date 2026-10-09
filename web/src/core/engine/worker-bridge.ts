@@ -25,6 +25,8 @@ export interface LevelSetup {
     winShare: number;
     /** Bot respawns in the whole game, shared; negative is unlimited. */
     botRespawns: number;
+    /** Share of a killed player's cells that get a coin; the engine's default when unset. */
+    coinShare?: number;
     /** Times the human may be revived; it is downed, not killed, while any are left. */
     revives?: number;
 }

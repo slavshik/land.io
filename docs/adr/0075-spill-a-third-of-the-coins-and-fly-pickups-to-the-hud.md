@@ -14,6 +14,8 @@ Amended by [77. Fly pickups to the HUD as the 3D model](0077-fly-pickups-to-the-
 
 Amended by [80. Fewer, bigger coins and a rounded skull](0080-fewer-bigger-coins-and-a-rounded-skull.md)
 
+Amended by [124. Coins on cell centres, a coin share per level, and one-word names](0124-coins-on-cell-centres-a-coin-share-per-level-and-one-word-names.md)
+
 ## Context
 
 One coin per grid cell of a killed player's zone (ADR 73) put too many coins

@@ -68,7 +68,10 @@ async function initialize(params: GameParams, fieldOutline: number[]) {
  * A new game in place of the current one: the start-up game, or a level.
  * Answers "ready" with what the main thread needs to rebuild its world.
  */
-function build({ bots, gridSize, cellSize, autoplay, winShare, botRespawns, revives = 0 }: LevelSetup, fieldOutline: number[]) {
+function build(
+    { bots, gridSize, cellSize, autoplay, winShare, botRespawns, coinShare, revives = 0 }: LevelSetup,
+    fieldOutline: number[]
+) {
     game?.free();
     pendingAngle = null;
     game = new Game(gridSize, cellSize);
@@ -84,6 +87,7 @@ function build({ bots, gridSize, cellSize, autoplay, winShare, botRespawns, revi
         game.add_bot();
     }
     game.configure_level(winShare, botRespawns, revives);
+    if (coinShare !== undefined) game.set_coin_share(coinShare);
 
     stride = game.player_stride();
     if (game.collectible_stride() !== COLLECTIBLE_STRIDE || game.collect_event_stride() !== COLLECT_EVENT_STRIDE) {

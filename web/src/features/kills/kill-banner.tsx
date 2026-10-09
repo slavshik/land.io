@@ -18,7 +18,9 @@ function Card({ banner }: { banner: Banner }) {
                 </Star>
                 <div className={styles.box}>
                     <span className={styles.title}>SLICED!</span>
-                    <span className={styles.sub}>You cut {banner.victim}</span>
+                    <span className={styles.sub}>
+                        You cut <span className={styles.victim}>{banner.victim}</span>
+                    </span>
                 </div>
                 {banner.combo >= 2 && (
                     <div className={styles.combo} data-testid="kill-combo">

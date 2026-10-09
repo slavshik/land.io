@@ -29,6 +29,9 @@ export interface LevelDef {
     skill: number;
     /** Share of the field that wins, 0..1. */
     winShare: number;
+    /** Share of a killed player's cells that get a coin, 0..1: how many
+     *  coins the level hands out (ADR 124). */
+    coinShare: number;
     /** Show the how-to-play hints. */
     tutorial: boolean;
     /** What the field is made of; one per country in time, meadow for now. */
@@ -77,6 +80,9 @@ const SKILL = [0, 1];
 const WIN = [0.7, 0.9];
 /** Level 1 only teaches, so it asks for less. */
 const TUTORIAL_WIN = 0.5;
+/** Coins per killed player's cell, first level to last: the coin balance.
+ *  Flat at the engine's old default until it is tuned. */
+const COINS = [0.15, 0.15];
 
 /** Ad-paid revives in one run of any level (ADR 97). */
 export const REVIVES_PER_RUN = 1;
@@ -100,6 +106,7 @@ export const LEVELS: readonly LevelDef[] = Array.from({ length: COUNT }, (_, i) 
         botRespawns: Math.round(bots * ramp(RESPAWNS_PER_BOT, t)),
         skill: Math.round(ramp(SKILL, t) * 100) / 100,
         winShare: i === 0 ? TUTORIAL_WIN : Math.round(ramp(WIN, t) * 100) / 100,
+        coinShare: Math.round(ramp(COINS, t) * 100) / 100,
         tutorial: i === 0,
         ground: "meadow"
     };

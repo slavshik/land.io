@@ -23,6 +23,8 @@ export interface GameParams {
     levelBots?: number;
     /** Override every level's winning share, 0..1. For tests. */
     winShare?: number;
+    /** Override every level's coin share, 0..1. For balancing. */
+    coinShare?: number;
     /** Ad provider instead of the build's own. */
     ads?: "adsense" | "placeholder" | "instant" | "none";
     /** Where player data is kept instead of the build's choice. */
@@ -75,6 +77,11 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
         usage: "winShare=X",
         key: "winShare",
         description: "Win every level at this share of the field, 0.01–1, instead of its own target. For tests."
+    },
+    {
+        usage: "coinShare=X",
+        key: "coinShare",
+        description: "Every level drops a coin on this share of a killed player's cells, 0–1, instead of its own. For balancing."
     },
     {
         usage: "ads=adsense|placeholder|instant|none",
@@ -137,6 +144,7 @@ export function parseGameParams(): GameParams {
         level: optionalClampInt(search.get("level"), 1, 999),
         levelBots: search.has("level") ? optionalClampInt(search.get("bots"), 0, 50) : undefined,
         winShare: optionalClampFloat(search.get("winShare"), 0.01, 1),
+        coinShare: optionalClampFloat(search.get("coinShare"), 0, 1),
         ads: oneOf(search.get("ads"), ["adsense", "placeholder", "instant", "none"] as const),
         storage: oneOf(search.get("storage"), ["local", "firebase"] as const)
     };

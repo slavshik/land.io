@@ -38,7 +38,6 @@
     box-shadow: 3px 3px 0 var(--c);
     font: 16px/1.2 var(--font-display);
     letter-spacing: 0.05em;
-    text-transform: uppercase;
     white-space: nowrap;
 
     @media (--phone) {

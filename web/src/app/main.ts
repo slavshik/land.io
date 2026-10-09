@@ -335,8 +335,12 @@ async function start() {
      *  level comes in, so only one canvas is ever on screen. */
     async function startLevel(def: LevelDef, cover?: Promise<void>) {
         levelLoading = true;
-        // `?winShare` stands in for the level's own target, in tests.
-        const level = gameParams.winShare === undefined ? def : { ...def, winShare: gameParams.winShare };
+        // `?winShare` and `?coinShare` stand in for the level's own, in tests and tuning.
+        const level = {
+            ...def,
+            winShare: gameParams.winShare ?? def.winShare,
+            coinShare: gameParams.coinShare ?? def.coinShare
+        };
         startAttempt(level);
         try {
             // The country's own outline; the old disc or square if it will not load.
@@ -353,6 +357,7 @@ async function start() {
                     // What is left of the country, after the runs before.
                     winShare: runTarget(level),
                     botRespawns: level.botRespawns,
+                    coinShare: level.coinShare,
                     revives: REVIVES_PER_RUN
                 },
                 toGameOutline(outline)

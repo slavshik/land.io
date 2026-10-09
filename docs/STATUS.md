@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-09 — Cell coins, coin share per level, one-word names
+
+- [x] Coins on cell centres, `coinShare` per level and `?coinShare`, lower-case one-word bot names ([ADR 124](adr/0124-coins-on-cell-centres-a-coin-share-per-level-and-one-word-names.md)); Rust tests, lint, unit, build, Chromium suite, Storybook.
+
 ## 2026-10-09 — Bots no longer circle by the wall
 
 - [x] A wall turn inside home becomes the bot's exit heading ([ADR 123](adr/0123-a-wall-turn-becomes-the-bots-way-out.md)); Rust tests (level fields now check circling), lint-rust.

@@ -83,6 +83,11 @@
     }
 }
 
+/* Names are shown as written, lower case and all. */
+.victim {
+    text-transform: none;
+}
+
 /* Pinned over the banner's top-right corner, overlapping on purpose. */
 .combo {
     position: absolute;

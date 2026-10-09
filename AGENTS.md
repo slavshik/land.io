@@ -217,9 +217,10 @@ the Storybook type check, build and story tests (command table). Search all of
   downed (ADR 97).
 - Collectibles are static pickups: each stays where it appeared until taken or
   expired, and never moves, pushes or kills. A death drops a skull; a kill also
-  spills coins over 15% of the grid cells the victim held. A player
-  takes one by touch, or every one in the ground a capture encloses. Add new
-  kinds through `collectible::Kind` (ADRs 71, 73–75, 80).
+  puts coins on the centres of the level's `coinShare` (default 15%) of the
+  grid cells the victim held. A player takes one by touch, or every one in
+  the ground a capture encloses. Add new kinds through `collectible::Kind`
+  (ADRs 71, 73–75, 80, 124).
 - A level is won when the main player captures its target beyond its starting
   circle and failed when that player dies, decided in Rust (`LevelState`);
   `win_share` 0 is endless play. A level is a fresh `Game` built in place by

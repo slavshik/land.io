@@ -162,31 +162,28 @@ fn enclosing_ground_takes_everything_in_it_at_once_ready_or_not() {
 }
 
 #[test]
-fn a_spill_covers_about_a_third_of_the_cells_scattered_within_them() {
-    let mut c = field();
+fn a_spill_puts_its_share_of_coins_on_cell_centres() {
     let f = Field::square(100.0);
     // A 40 × 25 block of 2-unit cells: 1,000 cells.
     let cells: Vec<(u32, f32, f32)> = (0..1000u32)
         .map(|i| (i, (i % 40) as f32 * 2.0 - 39.0, (i / 40) as f32 * 2.0 - 24.0))
         .collect();
-    c.spill_coins(cells.iter().copied(), 2.0, &f);
-    let n = c.items.len() as f32;
-    assert!((n / 1000.0 - COIN_SHARE).abs() < 0.05, "{n} coins for 1,000 cells");
-
-    let mut off_centre = 0;
-    for coin in &c.items {
-        let near = cells.iter().any(|&(_, x, y)| (coin.x - x).abs() <= 0.8 + 1e-4 && (coin.y - y).abs() <= 0.8 + 1e-4);
-        assert!(near, "a coin outside every cell at {}, {}", coin.x, coin.y);
-        if cells.iter().all(|&(_, x, y)| coin.x != x || coin.y != y) {
-            off_centre += 1;
+    for share in [COIN_SHARE, 0.05, 0.4] {
+        let mut c = field();
+        c.spill_coins(cells.iter().copied(), share, &f);
+        let n = c.items.len() as f32;
+        assert!((n / 1000.0 - share).abs() < 0.05, "{n} coins for 1,000 cells at {share}");
+        for coin in &c.items {
+            assert!(cells.iter().any(|&(_, x, y)| (coin.x, coin.y) == (x, y)), "off a cell centre: {}, {}", coin.x, coin.y);
         }
+        let mut again = field();
+        again.spill_coins(cells.iter().copied(), share, &f);
+        let same = again.items.iter().zip(&c.items).all(|(a, b)| (a.x, a.y) == (b.x, b.y));
+        assert!(same && again.items.len() == c.items.len(), "the same spill every time");
     }
-    assert!(off_centre as f32 > n * 0.9, "spilled, not laid on the cell centres");
-
-    let mut again = field();
-    again.spill_coins(cells.iter().copied(), 2.0, &f);
-    let same = again.items.iter().zip(&c.items).all(|(a, b)| (a.x, a.y) == (b.x, b.y));
-    assert!(same && again.items.len() == c.items.len(), "the same spill every time");
+    let mut none = field();
+    none.spill_coins(cells.iter().copied(), 0.0, &f);
+    assert!(none.items.is_empty(), "share 0 drops no coins");
 }
 
 #[test]
@@ -194,7 +191,7 @@ fn a_spill_stays_inside_the_field() {
     let mut c = field();
     let f = Field::square(10.0);
     let edge: Vec<(u32, f32, f32)> = (0..200u32).map(|i| (i, 9.5, -9.5 + (i % 20) as f32)).collect();
-    c.spill_coins(edge.into_iter(), 2.0, &f);
+    c.spill_coins(edge.into_iter(), 1.0, &f);
     assert!(!c.items.is_empty());
     let r = Kind::Coin.radius();
     assert!(c.items.iter().all(|coin| f.contains(coin.x, coin.y, r - 1e-4)));
