@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { DEFAULT_FIELD, SQUARE_FIELD, loadFieldOutline } from "../../core/engine/level-field";
 import { playerColor } from "../../core/identity/colors";
 import { backToMenu, joinGame, lobbyPhase } from "../lobby";
+import { HaulCollect, lastHaul } from "../shop";
 import { hex } from "../../shared/lib/hex-color";
 import { fallbackOutline, FillScene } from "./fill-scene";
 import type { LevelDef } from "./level-table";
@@ -146,6 +147,7 @@ export function LevelResult() {
     if (!result || !(phase === "over" || (phase === "won" && winCardShown.value))) return null;
     const { level, before, after, won, cause } = result;
     const gained = after - before;
+    const haul = lastHaul.value;
     return (
         <div
             className={`${styles.backdrop} ${won ? styles.conquered : styles.died}`}
@@ -163,6 +165,7 @@ export function LevelResult() {
                         +{percent(gained)}
                     </span>
                 </div>
+                {haul && (haul.coins > 0 || haul.skulls > 0) && <HaulCollect key={level.id} haul={haul} />}
                 {cause && (
                     <div className={styles.cause}>
                         {cause.killerName ? (

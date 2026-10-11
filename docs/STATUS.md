@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-11 — Haul collecting step
+
+- [x] A level run's skulls and coins fly from the result card into a wallet panel ([ADR 125](adr/0125-collect-a-runs-haul-into-a-wallet-panel.md)); lint, unit, build, Chromium suite, Storybook, screenshots at desktop and phone sizes.
+
 ## 2026-10-09 — Cell coins, coin share per level, one-word names
 
 - [x] Coins on cell centres, `coinShare` per level and `?coinShare`, lower-case one-word bot names ([ADR 124](adr/0124-coins-on-cell-centres-a-coin-share-per-level-and-one-word-names.md)); Rust tests, lint, unit, build, Chromium suite, Storybook.

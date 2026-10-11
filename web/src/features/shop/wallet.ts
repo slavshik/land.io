@@ -34,10 +34,14 @@ function save(w: Wallet) {
     storageSet("wallet", JSON.stringify(w));
 }
 
+/** What the last banked run added, for the end of run screen to collect. */
+export const lastHaul = signal<{ coins: number; skulls: number } | null>(null);
+
 /** Add what a run picked up. */
 export function bank(coins: number, skulls: number) {
     const w = wallet.peek();
     const add = { coins: count(coins), skulls: count(skulls) };
+    lastHaul.value = add;
     if (!add.coins && !add.skulls) return;
     save({ v: 1, coins: w.coins + add.coins, skulls: w.skulls + add.skulls });
 }

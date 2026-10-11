@@ -20,7 +20,7 @@ import { startTutorial } from "../src/features/levels/tutorial";
 import { resetWinCelebration } from "../src/features/levels/win-celebration";
 import { progress } from "../src/features/levels/progress";
 import { chooseRevive } from "../src/features/revive/state";
-import { wallet } from "../src/features/shop/wallet";
+import { lastHaul, wallet } from "../src/features/shop/wallet";
 import { parseProfile, profile } from "../src/features/shop/profile";
 import { humanCoins, humanSkulls, clearFlights } from "../src/features/collectibles/collect-events";
 import { leaderboard, leaderId, playersOnField } from "../src/features/leaderboard/standings";
@@ -57,6 +57,7 @@ export function resetFixtures() {
         chooseRevive("decline");
         profile.value = parseProfile(null);
         wallet.value = { v: 1, coins: 1000, skulls: 100 };
+        lastHaul.value = null;
         progress.value = { v: 3, unlocked: 3, fill: { 1: 1, 2: 0.35 } };
         humanCoins.value = 12;
         humanSkulls.value = 3;

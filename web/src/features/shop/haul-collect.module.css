@@ -1,0 +1,121 @@
+@import "../../shared/ui/media.css";
+
+/* On the result card, under the summary: what this run picked up. */
+.haul {
+    composes: card from "../../shared/ui/pop.module.css";
+    rotate: -1.5deg;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 8px 20px;
+    border-radius: 4px;
+    animation: rise 0.45s ease-out 0.65s both;
+
+    @media (--phone) {
+        gap: 12px;
+        padding: 6px 14px;
+    }
+}
+
+.label {
+    font: 700 13px var(--font-body);
+    letter-spacing: 0.1em;
+    color: var(--ink);
+
+    @media (--phone) {
+        font-size: 11px;
+    }
+}
+
+/* The wallet, top-left where the run's counter sat in play. */
+.wallet {
+    composes: card from "../../shared/ui/pop.module.css";
+    position: fixed;
+    top: max(26px, env(safe-area-inset-top));
+    left: max(26px, env(safe-area-inset-left));
+    z-index: var(--z-hud);
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 6px 16px 6px 12px;
+    rotate: -2deg;
+    pointer-events: none;
+    animation: drop 0.4s ease-out 0.4s both;
+
+    @media (--phone) {
+        top: max(14px, env(safe-area-inset-top));
+        left: max(14px, env(safe-area-inset-left));
+        gap: 12px;
+        padding: 3px 10px 3px 8px;
+        box-shadow: 4px 4px 0 var(--ink);
+    }
+}
+
+.tally {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    @media (--phone) {
+        gap: 5px;
+    }
+}
+
+.target {
+    display: flex;
+}
+
+.icon {
+    width: 30px;
+    height: 28px;
+    fill: var(--ink);
+
+    @media (--phone) {
+        width: 20px;
+        height: 19px;
+    }
+}
+
+.value {
+    display: inline-block;
+    min-width: 1ch;
+    font: 34px/1 var(--font-display);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+
+    @media (--phone) {
+        font-size: 22px;
+    }
+}
+
+/* A flying icon, outside the UI tree so no card clips it. */
+.sprite {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--z-curtain);
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform;
+
+    & svg {
+        display: block;
+        width: 30px;
+        height: 28px;
+        fill: var(--ink);
+    }
+}
+
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+}
+
+@keyframes drop {
+    from {
+        opacity: 0;
+        transform: translateY(-30px);
+    }
+}

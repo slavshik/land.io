@@ -8,6 +8,7 @@ import { currentLevel, levelResult, levelShare } from "../src/features/levels/le
 import { tutorialStep } from "../src/features/levels/tutorial";
 import { winCardShown } from "../src/features/levels/win-celebration";
 import { lobbyPhase } from "../src/features/lobby/phase";
+import { lastHaul } from "../src/features/shop/wallet";
 import { level, joined, menu } from "./fixtures";
 
 const meta = {
@@ -84,6 +85,24 @@ export const PartialCapture: Story = {
 export const SelfCrash: Story = {
     beforeEach: () => result(false, true),
     render: () => <LevelResult />
+};
+/** The collecting step: the run's pickups fly into the wallet panel. The
+ *  wallet already holds them, as `bank` leaves it. */
+export const CollectHaul: Story = {
+    beforeEach: () => {
+        result(false);
+        lastHaul.value = { coins: 23, skulls: 4 };
+    },
+    render: () => <LevelResult />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByTestId("haul-coins")).toHaveTextContent("23");
+        await expect(canvas.getByTestId("haul-wallet-coins")).toHaveTextContent("977");
+        await waitFor(() => expect(canvas.getByTestId("haul-wallet-coins")).toHaveTextContent("1000"), {
+            timeout: 10000
+        });
+        await expect(canvas.getByTestId("haul-wallet-skulls")).toHaveTextContent("100");
+        await expect(canvas.getByTestId("haul-skulls")).toHaveTextContent("0");
+    }
 };
 export const FillAnimationAndNext: Story = {
     ...Conquered,

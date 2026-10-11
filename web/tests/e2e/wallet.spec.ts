@@ -41,8 +41,15 @@ test("a run's pickups are banked once when it ends", async ({ page }) => {
     expect(await dieBySpinning(page)).toBe("dead");
     await expect(page.getByTestId("level-result")).toBeVisible({ timeout: 5000 });
 
+    // The collecting step: the run's haul flies into the wallet panel.
+    await expect(page.getByTestId("haul-coins")).toHaveText("7");
+    await expect(page.getByTestId("haul-skulls")).toHaveText("2");
+    await expect(page.getByTestId("haul-wallet-coins")).toHaveText("100");
+    await expect(page.getByTestId("haul-wallet-coins")).toHaveText("107", { timeout: 10_000 });
+    await expect(page.getByTestId("haul-wallet-skulls")).toHaveText("3");
+    await expect(page.getByTestId("haul-coins")).toHaveText("0");
+
     // Back on the start screen, banked once, though the screen sat a while.
-    await page.waitForTimeout(1000);
     await page.getByTestId("menu").click();
     await expect(page.getByTestId("wallet-coins")).toHaveText("107", { timeout: 10_000 });
     await expect(page.getByTestId("wallet-skulls")).toHaveText("3");
