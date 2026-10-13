@@ -77,7 +77,7 @@ const CSS_TARGETS = { chrome: 104 << 16, safari: (14 << 16) | (1 << 8), ios_saf:
 
 export default defineConfig(({ mode }) => ({
   // Relative, so the build works under any path. It is served from
-  // slavshik.me/games/theiogame/, but `vite preview` (and the Playwright
+  // slavshik.me/games/land.io/, but `vite preview` (and the Playwright
   // suite that runs on it) still serves from the root.
   base: "./",
   // Applies to the worker bundle too.

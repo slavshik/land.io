@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "build:deploy": "vite build && rm -rf ../.cf-assets && mkdir -p ../.cf-assets/games/theiogame && cp -R dist/. ../.cf-assets/games/theiogame/ && node scripts/emit-coi-headers.mjs",
+    "build:deploy": "vite build && rm -rf ../.cf-assets && mkdir -p ../.cf-assets/games/land.io && cp -R dist/. ../.cf-assets/games/land.io/ && node scripts/emit-coi-headers.mjs && node scripts/emit-redirects.mjs",
     "deploy": "bun run build:deploy && wrangler deploy --config ../wrangler.jsonc",
     "preview": "vite preview",
     "wasm": "cd ../crates/engine && wasm-pack build --target web --out-dir pkg",

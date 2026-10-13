@@ -1,6 +1,7 @@
-# Paper.io Remake
+# Land.io
 
-3D territory conquest game. Rust WASM engine + Three.js renderer + Nakama multiplayer.
+A Paper.io-style 3D territory conquest game, played at
+[slavshik.me/games/land.io](https://slavshik.me/games/land.io/). Rust WASM engine + Three.js renderer + Nakama multiplayer.
 
 ## Tech Stack
 

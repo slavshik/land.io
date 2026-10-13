@@ -1,5 +1,8 @@
 {
 	"$schema": "./web/node_modules/wrangler/config-schema.json",
+	// The game moved to /games/land.io (ADR 126). The Worker keeps its first
+	// name: a renamed one is a second Worker, and the old one would keep
+	// holding the old route.
 	"name": "theiogame",
 	"compatibility_date": "2026-09-04",
 
@@ -9,9 +12,9 @@
 	//
 	// The directory is assembled by `bun run build:deploy`, not by vite: the
 	// game is served from a path, and Workers map the request path onto the
-	// file tree literally. So the build lands in games/theiogame/ inside it,
-	// and /games/theiogame/assets/x.js resolves to
-	// .cf-assets/games/theiogame/assets/x.js.
+	// file tree literally. So the build lands in games/land.io/ inside it,
+	// and /games/land.io/assets/x.js resolves to
+	// .cf-assets/games/land.io/assets/x.js.
 	"assets": {
 		"directory": "./.cf-assets"
 	},
@@ -22,10 +25,16 @@
 	// rest of the site, untouched. GitHub Pages cannot mount a project at a
 	// two-segment path; a Worker route can.
 	//
-	// The trailing `*` covers both /games/theiogame and everything beneath it.
+	// The trailing `*` covers both /games/land.io and everything beneath it.
 	// html_handling defaults to auto-trailing-slash, so the bare path 307s to
-	// /games/theiogame/ and serves index.html from there.
+	// /games/land.io/ and serves index.html from there. The old address,
+	// /games/theiogame, stays claimed only to 301 to the new one
+	// (`_redirects`, written by scripts/emit-redirects.mjs).
 	"routes": [
+		{
+			"pattern": "slavshik.me/games/land.io*",
+			"zone_name": "slavshik.me"
+		},
 		{
 			"pattern": "slavshik.me/games/theiogame*",
 			"zone_name": "slavshik.me"

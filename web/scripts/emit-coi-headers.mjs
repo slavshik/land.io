@@ -4,7 +4,7 @@
  *
  * A Workers `_headers` file has to sit at the ROOT of the assets directory,
  * not next to the files it describes — `.cf-assets/_headers`, while the game
- * itself lands in `.cf-assets/games/theiogame/`. The pattern inside is the
+ * itself lands in `.cf-assets/games/land.io/`. The pattern inside is the
  * served URL path.
  *
  * Off unless `COI=1`; see vite.config.ts for why.
@@ -14,7 +14,7 @@ import path from "path";
 import { COI_HEADERS, coiEnabled } from "./coi.mjs";
 
 const ASSETS_DIR = path.resolve(import.meta.dirname, "../../.cf-assets");
-const ROUTE = "/games/theiogame/*";
+const ROUTE = "/games/land.io/*";
 const file = path.join(ASSETS_DIR, "_headers");
 
 if (!fs.existsSync(ASSETS_DIR)) {

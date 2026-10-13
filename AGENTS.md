@@ -1,4 +1,4 @@
-# Paper.io — shared agent guide
+# Land.io — shared agent guide
 
 This is the canonical repository guide for any coding agent. Read it before
 making changes. Keep shared instructions here; tool-specific entry points should
@@ -57,7 +57,7 @@ framework is required to build, test, or contribute.
 
 ## Repository map
 
-Paper.io is a mobile-first territorial conquest game: Rust owns the simulation;
+Land.io (repository `paper-io`) is a mobile-first territorial conquest game: Rust owns the simulation;
 TypeScript handles rendering, input, UI, audio, and platform integration.
 
 | Path | Responsibility |

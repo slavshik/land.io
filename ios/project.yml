@@ -29,7 +29,7 @@ targets:
     info:
       path: PaperIO/Info.plist
       properties:
-        CFBundleDisplayName: Paper.io
+        CFBundleDisplayName: Land.io
         UILaunchScreen:
           UIColorName: GameBackground
         UIStatusBarHidden: true

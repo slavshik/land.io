@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-13 — Land.io
+
+- [x] Game renamed Land.io and served at /games/land.io, old path 301s there ([ADR 126](adr/0126-rename-the-game-land-io-at-games-land-io.md)); lint, build, build:deploy, wrangler dev redirect check, Chromium suite, Storybook.
+
 ## 2026-10-11 — Haul collecting step
 
 - [x] A level run's skulls and coins fly from the result card into a wallet panel ([ADR 125](adr/0125-collect-a-runs-haul-into-a-wallet-panel.md)); lint, unit, build, Chromium suite, Storybook, screenshots at desktop and phone sizes.

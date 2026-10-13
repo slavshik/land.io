@@ -125,3 +125,4 @@
 * [123. A wall turn becomes the bot's way out](0123-a-wall-turn-becomes-the-bots-way-out.md)
 * [124. Coins on cell centres, a coin share per level, and one-word names](0124-coins-on-cell-centres-a-coin-share-per-level-and-one-word-names.md)
 * [125. Collect a run's haul into a wallet panel](0125-collect-a-runs-haul-into-a-wallet-panel.md)
+* [126. Rename the game Land.io at /games/land.io](0126-rename-the-game-land-io-at-games-land-io.md)
