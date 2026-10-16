@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-16 — Firebase in deploy builds
+
+- [x] Deploy build gets the `FIREBASE_*` secrets ([ADR 122](adr/0122-storage-connector-with-a-firebase-provider.md)); workflow YAML parse.
+
 ## 2026-10-13 — Land.io
 
 - [x] Game renamed Land.io and served at /games/land.io, old path 301s there ([ADR 126](adr/0126-rename-the-game-land-io-at-games-land-io.md)); lint, build, build:deploy, wrangler dev redirect check, Chromium suite, Storybook.

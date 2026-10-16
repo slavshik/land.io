@@ -58,7 +58,13 @@ jobs:
 
       # Builds, then lays the result out under games/land.io/, because the
       # Worker maps request paths onto the file tree literally.
+      # FIREBASE_* bake the Firebase storage provider in (ADR 122).
       - name: Build
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
         run: cd web && bun run build:deploy
 
       # An assets-only Worker on the route slavshik.me/games/land.io*; the old
