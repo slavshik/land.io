@@ -56,23 +56,56 @@ impl GameEngine {
         }
     }
 
-    /// Add a bot player. Returns the player ID (1-based u8).
+    /// Add a bot player. Returns the player ID (1-based u8), or 0 when every
+    /// id is taken.
     pub fn add_bot(&mut self) -> u8 {
+        self.add_player(false)
+    }
+
+    /// Add another human-steered player (a multiplayer seat). Returns its id,
+    /// or 0 when every id is taken. It is steered with `set_target_angle_for`
+    /// and comes back only through `respawn_player`.
+    pub fn add_human(&mut self) -> u8 {
+        self.add_player(true)
+    }
+
+    /// The smallest id nobody holds. Ids are grid owners too, where 0 is
+    /// nobody, so they run 1..=255. Taking the smallest gives the same ids as
+    /// counting up while no one leaves, and lets a seat be reused after.
+    fn free_id(&self) -> Option<u8> {
+        let mut used = [false; 256];
+        for &entity in &self.player_entities {
+            if let Ok(state) = self.world.get::<&PlayerState>(entity) {
+                used[state.id as usize] = true;
+            }
+        }
+        (1..=255u8).find(|&id| !used[id as usize])
+    }
+
+    fn add_player(&mut self, human: bool) -> u8 {
+        let Some(id) = self.free_id() else {
+            return 0;
+        };
         self.spawn_counter += 1;
-        let idx = self.player_entities.len();
-        let id = (idx + 1) as u8;
         let (sx, sy) = spawn_point(&self.grid, &self.field, &self.spawn_fits, self.spawn_counter);
-        let bot_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
+        let player_zone = zone::create_initial_zone(&mut self.grid, sx, sy, id);
 
         let entity = self.world.spawn((
             Transform::new(sx, sy),
             Steering::new(PLAYER_SPEED),
             PlayerState::new(id, self.spawn_counter),
             Trail::new(),
-            bot_zone,
-            BotPlayer,
-            BotAI::new(self.spawn_counter),
+            player_zone,
         ));
+        let tagged = if human {
+            self.world.insert_one(entity, HumanPlayer)
+        } else {
+            self.world.insert(entity, (BotPlayer, BotAI::new(self.spawn_counter)))
+        };
+        if tagged.is_err() {
+            self.world.despawn(entity).ok();
+            return 0;
+        }
 
         self.player_entities.push(entity);
         self.zone_dirty_flags.push(true);
@@ -91,20 +124,38 @@ impl GameEngine {
             self.world.despawn(entity).ok();
             self.player_entities.remove(idx);
             self.zone_dirty_flags.remove(idx);
+            // Render buffers are kept by index, so everyone after the leaver
+            // moved up one slot onto a buffer that held someone else's zone.
+            // Offer their zones again, or a slot keeps showing the old one.
+            for later in idx..self.player_entities.len() {
+                self.set_zone_dirty(later);
+            }
             self.grid_dirty = true;
         }
     }
 
     /// Respawn the human player (first entity).
     pub fn respawn(&mut self) {
-        if self.player_entities.is_empty() {
-            return;
+        if !self.player_entities.is_empty() {
+            self.respawn_at(0);
         }
-        let entity = self.player_entities[0];
+    }
+
+    /// Respawn the human-steered player `id`, alive or not. False if there is
+    /// no such human (bots respawn on their own, through `tick_bots`).
+    pub fn respawn_player(&mut self, id: u8) -> bool {
+        match self.player_index_by_id(id) {
+            Some(idx) => self.respawn_at(idx),
+            None => false,
+        }
+    }
+
+    pub(super) fn respawn_at(&mut self, idx: usize) -> bool {
+        let entity = self.player_entities[idx];
         // Autoplay respawns through tick_bots; human UI messages must not
         // bypass that delay or reset an active AI excursion.
         if self.world.get::<&HumanPlayer>(entity).is_err() {
-            return;
+            return false;
         }
         self.spawn_counter += 1;
         let (sx, sy) = spawn_point(&self.grid, &self.field, &self.spawn_fits, self.spawn_counter);
@@ -138,8 +189,23 @@ impl GameEngine {
         }
 
         self.grid_dirty = true;
-        self.set_zone_dirty(0);
+        self.set_zone_dirty(idx);
         self.update_render_buffer();
+        true
+    }
+
+    /// Is player `id` in play and alive?
+    pub fn player_alive(&self, id: u8) -> bool {
+        self.player_index_by_id(id)
+            .and_then(|idx| self.world.get::<&PlayerState>(self.player_entities[idx]).ok())
+            .is_some_and(|s| s.alive)
+    }
+
+    /// Who ended player `id`'s last life: a player id, or 0 for its own trail.
+    pub fn killed_by(&self, id: u8) -> u8 {
+        self.player_index_by_id(id)
+            .and_then(|idx| self.world.get::<&PlayerState>(self.player_entities[idx]).ok())
+            .map_or(0, |s| s.killed_by)
     }
 
     /// Take the human out of play without a death: no zone, no trail, not

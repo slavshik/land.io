@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-20 — Multiplayer M0: engine seats
+
+- [x] Several human seats, smallest-free ids, zone re-offer after a removal, fixed-step replay test ([ADR 127](adr/0127-seat-several-humans-in-one-engine.md)); Rust tests, lint-rust.
+
 ## 2026-10-16 — Firebase in deploy builds
 
 - [x] Deploy build gets the `FIREBASE_*` secrets ([ADR 122](adr/0122-storage-connector-with-a-firebase-provider.md)); workflow YAML parse.

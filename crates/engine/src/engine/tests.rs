@@ -24,6 +24,7 @@ mod level;
 mod level_fields;
 mod resync;
 mod revive;
+mod seats;
 mod share;
 mod spawn;
 mod tick_dt;

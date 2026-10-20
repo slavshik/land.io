@@ -344,6 +344,12 @@ impl GameEngine {
         self.grid.cells_len()
     }
 
+    /// The owner of every grid cell, row by row (0 = nobody). Native readers
+    /// (the game server) take it as a slice instead of a pointer.
+    pub fn grid_cells(&self) -> &[u8] {
+        &self.grid.cells
+    }
+
     pub fn trail_cells_ptr(&self) -> *const u8 {
         self.grid.trail_cells_ptr()
     }

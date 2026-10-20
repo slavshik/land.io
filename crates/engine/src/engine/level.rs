@@ -117,8 +117,8 @@ impl GameEngine {
         }
         for idx in 0..self.player_entities.len() {
             let entity = self.player_entities[idx];
-            if idx == 0 && self.world.get::<&HumanPlayer>(entity).is_ok() {
-                self.respawn();
+            if self.world.get::<&HumanPlayer>(entity).is_ok() {
+                self.respawn_at(idx);
             } else {
                 self.respawn_bot(entity, idx);
             }

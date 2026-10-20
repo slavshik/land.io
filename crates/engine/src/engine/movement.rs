@@ -56,27 +56,39 @@ impl GameEngine {
     /// JS sends the target angle from joystick. Applies to human player (first entity).
     pub fn set_target_angle(&mut self, angle: f32) {
         if let Some(&entity) = self.player_entities.first() {
-            // Only apply to human-controlled player
-            if self.world.get::<&HumanPlayer>(entity).is_err() {
-                return;
-            }
-            let Ok(state) = self.world.get::<&PlayerState>(entity) else {
-                return;
-            };
-            if !state.alive {
-                return;
-            }
-            drop(state);
+            self.steer(entity, angle);
+        }
+    }
 
-            if let Ok(mut steering) = self.world.get::<&mut Steering>(entity) {
-                if !steering.moving {
-                    steering.moving = true;
-                    if let Ok(mut transform) = self.world.get::<&mut Transform>(entity) {
-                        transform.angle = angle;
-                    }
+    /// Steer the human-steered player `id` (a multiplayer seat).
+    pub fn set_target_angle_for(&mut self, id: u8, angle: f32) {
+        if let Some(idx) = self.player_index_by_id(id) {
+            self.steer(self.player_entities[idx], angle);
+        }
+    }
+
+    fn steer(&mut self, entity: Entity, angle: f32) {
+        // Only apply to human-controlled players, and only finite angles: a
+        // NaN heading would poison the position (input arrives off the wire).
+        if !angle.is_finite() || self.world.get::<&HumanPlayer>(entity).is_err() {
+            return;
+        }
+        let Ok(state) = self.world.get::<&PlayerState>(entity) else {
+            return;
+        };
+        if !state.alive {
+            return;
+        }
+        drop(state);
+
+        if let Ok(mut steering) = self.world.get::<&mut Steering>(entity) {
+            if !steering.moving {
+                steering.moving = true;
+                if let Ok(mut transform) = self.world.get::<&mut Transform>(entity) {
+                    transform.angle = angle;
                 }
-                steering.target_angle = angle;
             }
+            steering.target_angle = angle;
         }
     }
 

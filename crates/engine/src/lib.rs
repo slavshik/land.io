@@ -11,7 +11,7 @@ mod territory;
 
 use wasm_bindgen::prelude::*;
 
-use engine::{GameEngine, DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE};
+pub use engine::{GameEngine, DEFAULT_CELL_SIZE, DEFAULT_GRID_SIZE};
 
 
 #[wasm_bindgen]
