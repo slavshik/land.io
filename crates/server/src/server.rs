@@ -49,7 +49,8 @@ async fn healthz(State(app): State<Arc<App>>) -> impl IntoResponse {
 
 async fn metrics(State(app): State<Arc<App>>) -> String {
     let (rooms, players) = app.lobby.stats();
-    format!("landio_rooms {rooms}\nlandio_players {players}\n")
+    let tick = app.lobby.max_tick_us();
+    format!("landio_rooms {rooms}\nlandio_players {players}\nlandio_tick_us_max {tick}\n")
 }
 
 async fn play(ws: WebSocketUpgrade, State(app): State<Arc<App>>) -> impl IntoResponse {

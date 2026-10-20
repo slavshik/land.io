@@ -1,0 +1,38 @@
+# The game server on Fly.io (ADR 130): `fly deploy` from the repository root.
+# One machine per region; add one with `fly scale count 1 --region <code>`
+# and list its URL in the web build's GAME_SERVER_URL.
+app = "landio-server"
+primary_region = "fra"
+
+[build]
+  dockerfile = "crates/server/Dockerfile"
+
+[env]
+  RUST_LOG = "info"
+  # Players must bring a Firebase ID token (anonymous sign-in gives one).
+  FIREBASE_PROJECT_ID = "paperio-e296a"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Rooms live in memory: a machine with nobody on it may stop, and the next
+  # connection starts it again.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

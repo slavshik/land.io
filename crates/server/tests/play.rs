@@ -186,3 +186,21 @@ async fn a_death_is_reported_and_graded_then_respawn_works() {
     a.pump(0.4).await;
     assert!(a.player(me).unwrap().fields[FIELD_ALIVE] > 0.5, "respawned");
 }
+
+/// A burst of joiners fills rooms in turn instead of spilling into new ones:
+/// a room counts its humans only on its next tick, so the lobby reserves seats.
+#[tokio::test]
+async fn a_burst_of_joiners_fills_rooms_in_turn() {
+    let cfg = RoomConfig { capacity: 2, ..RoomConfig::default() };
+    let url = start(cfg).await;
+    let mut clients = Vec::new();
+    for i in 0..6 {
+        clients.push(Client::connect(&url, hello(&format!("p{i}"))).await);
+    }
+    let mut rooms = std::collections::BTreeSet::new();
+    for c in &mut clients {
+        c.pump(0.3).await;
+        rooms.insert(c.text("welcome").unwrap()["room"].as_u64().unwrap());
+    }
+    assert_eq!(rooms.len(), 3, "six players, rooms of two: {rooms:?}");
+}

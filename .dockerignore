@@ -1,0 +1,7 @@
+# Only the Rust workspace goes into the server image (crates/server/Dockerfile).
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates/
+crates/engine/pkg

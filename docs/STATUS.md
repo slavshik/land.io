@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-20 — Multiplayer M3: hosting
+
+- [x] Fly.io image, config and deploy workflow, `GAME_SERVER_URL` in the web deploy, load test and tick metric, seat reservation ([ADR 130](adr/0130-host-the-game-server-on-fly-io.md)); server tests, lint-rust, release build smoke test, loadtest 100 players/10 rooms. Docker image not built locally (no daemon); not deployed (needs FLY_API_TOKEN).
+
 ## 2026-10-20 — Multiplayer M2: online client
 
 - [x] `?online` plays a server room through the worker, with an online HUD and a Play online button ([ADR 129](adr/0129-online-play-is-a-second-frame-source-in-the-worker.md)); unit, lint, build, Chromium suite (101) + multiplayer spec, Storybook.

@@ -128,6 +128,8 @@ make hooks
 | iOS simulator build (Xcode, XcodeGen) | `make ios` (see [ios/README.md](ios/README.md)) |
 | Run the game server locally (guests, port 8787) | `make server` |
 | One server test | `cargo test -p paper-io-server <test_name>` |
+| Load test a running server (players, seconds) | `cargo run --release -p paper-io-server --example loadtest -- ws://127.0.0.1:8787/play 100 30` |
+| Game server image / deploy (Fly.io, ADR 130) | `docker build -f crates/server/Dockerfile .` / `fly deploy` |
 
 `make setup` builds WASM and installs locked web dependencies. `make build`
 rebuilds WASM and the web bundle; `make preview` builds before serving it.

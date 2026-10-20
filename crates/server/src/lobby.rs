@@ -20,11 +20,13 @@ pub struct Lobby {
     store: Arc<dyn Store>,
     rooms: Mutex<Vec<RoomHandle>>,
     next_id: AtomicU32,
+    /// Held while a room is picked and a seat in it reserved.
+    picking: Mutex<()>,
 }
 
 impl Lobby {
     pub fn new(cfg: RoomConfig, store: Arc<dyn Store>) -> Self {
-        Lobby { cfg, store, rooms: Mutex::new(Vec::new()), next_id: AtomicU32::new(1) }
+        Lobby { cfg, store, rooms: Mutex::new(Vec::new()), next_id: AtomicU32::new(1), picking: Mutex::new(()) }
     }
 
     pub fn store(&self) -> Arc<dyn Store> {
@@ -38,6 +40,11 @@ impl Lobby {
         (rooms.len(), humans)
     }
 
+    /// The costliest room's average tick, microseconds.
+    pub fn max_tick_us(&self) -> u64 {
+        self.live_rooms().iter().map(|r| r.info.tick_us.load(Ordering::Relaxed)).max().unwrap_or(0)
+    }
+
     fn live_rooms(&self) -> Vec<RoomHandle> {
         let Ok(mut rooms) = self.rooms.lock() else { return Vec::new() };
         rooms.retain(|r| !r.info.closed.load(Ordering::Relaxed));
@@ -49,10 +56,10 @@ impl Lobby {
         self.live_rooms()
             .into_iter()
             .filter(|r| !skip.contains(&r.info.id))
-            .filter(|r| r.info.humans.load(Ordering::Relaxed) < self.cfg.capacity)
+            .filter(|r| r.info.taken() < self.cfg.capacity)
             .filter(|r| r.info.avg_mmr().is_none_or(|avg| (avg - mmr).abs() <= MMR_BAND))
             .max_by_key(|r| {
-                let humans = r.info.humans.load(Ordering::Relaxed);
+                let humans = r.info.taken();
                 let distance = r.info.avg_mmr().map_or(0, |avg| (avg - mmr).abs());
                 (humans, -distance)
             })
@@ -73,16 +80,24 @@ impl Lobby {
         let mmr = who.record.mmr;
         let mut tried = Vec::new();
         for _ in 0..4 {
-            let room = self.pick(mmr, &tried).unwrap_or_else(|| self.open());
+            let room = {
+                // Pick and reserve together, so two joiners never both take
+                // a room's last seat.
+                let _picking = self.picking.lock();
+                let room = self.pick(mmr, &tried).unwrap_or_else(|| self.open());
+                room.info.reserved.fetch_add(1, Ordering::Relaxed);
+                room
+            };
             tried.push(room.info.id);
             let (reply, answer) = oneshot::channel();
-            if room.tx.send(Cmd::Join { who: who.clone(), out: out.clone(), reply }).await.is_err() {
-                continue; // closed before it read the command
-            }
-            match answer.await {
-                Ok(Ok(seat)) => return Ok((room, seat)),
-                Ok(Err(JoinError::Full)) | Err(_) => continue,
-                Ok(Err(e)) => return Err(e),
+            let sent = room.tx.send(Cmd::Join { who: who.clone(), out: out.clone(), reply }).await;
+            let answer = if sent.is_ok() { answer.await.ok() } else { None };
+            room.info.reserved.fetch_sub(1, Ordering::Relaxed);
+            match answer {
+                Some(Ok(seat)) => return Ok((room, seat)),
+                // Full after all, or closed meanwhile: the next room.
+                Some(Err(JoinError::Full)) | None => continue,
+                Some(Err(e)) => return Err(e),
             }
         }
         Err(JoinError::Full)

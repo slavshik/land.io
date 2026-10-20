@@ -65,6 +65,9 @@ jobs:
           FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          # Online play's servers, comma-separated wss:// URLs (ADR 130); a
+          # repository variable, since the URLs are public.
+          GAME_SERVER_URL: ${{ vars.GAME_SERVER_URL }}
         run: cd web && bun run build:deploy
 
       # An assets-only Worker on the route slavshik.me/games/land.io*; the old

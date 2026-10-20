@@ -3,7 +3,7 @@
 //! engine happens here, in tick order; connections only send commands.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -97,9 +97,32 @@ pub struct RoomInfo {
     /// Sum of the seated humans' ratings, for matchmaking by average.
     pub mmr_sum: AtomicI64,
     pub closed: AtomicBool,
+    /// What a tick costs, simulation and encoding, in microseconds: a moving
+    /// average, for `/metrics`.
+    pub tick_us: AtomicU64,
+    /// Joins the lobby has sent that the room has not answered yet. A room
+    /// counts its humans only on its next tick, so without this a burst of
+    /// joiners all see the same free seats.
+    pub reserved: AtomicUsize,
 }
 
 impl RoomInfo {
+    pub fn new(id: u32) -> Self {
+        RoomInfo {
+            id,
+            humans: AtomicUsize::new(0),
+            mmr_sum: AtomicI64::new(0),
+            closed: AtomicBool::new(false),
+            tick_us: AtomicU64::new(0),
+            reserved: AtomicUsize::new(0),
+        }
+    }
+
+    /// Humans seated or on their way.
+    pub fn taken(&self) -> usize {
+        self.humans.load(Ordering::Relaxed) + self.reserved.load(Ordering::Relaxed)
+    }
+
     pub fn avg_mmr(&self) -> Option<i32> {
         let n = self.humans.load(Ordering::Relaxed) as i64;
         (n > 0).then(|| (self.mmr_sum.load(Ordering::Relaxed) / n) as i32)
@@ -156,12 +179,7 @@ impl Room {
     /// Start a room on its own task.
     pub fn spawn(id: u32, cfg: RoomConfig, store: Arc<dyn Store>) -> RoomHandle {
         let (tx, rx) = mpsc::channel(1024);
-        let info = Arc::new(RoomInfo {
-            id,
-            humans: AtomicUsize::new(0),
-            mmr_sum: AtomicI64::new(0),
-            closed: AtomicBool::new(false),
-        });
+        let info = Arc::new(RoomInfo::new(id));
         let room = Room::new(cfg, info.clone(), store, tx.clone());
         tokio::spawn(room.run(rx));
         RoomHandle { tx, info }
@@ -364,6 +382,7 @@ impl Room {
 
     /// One tick. True when the room should close.
     fn step(&mut self, dt: f32) -> bool {
+        let started = Instant::now();
         self.engine.tick(dt);
         self.tick = self.tick.wrapping_add(1);
 
@@ -422,6 +441,10 @@ impl Room {
         }
         std::mem::swap(&mut self.prev, &mut self.now);
         self.now.clone_from(&self.prev);
+
+        let us = started.elapsed().as_micros() as u64;
+        let avg = self.info.tick_us.load(Ordering::Relaxed);
+        self.info.tick_us.store(if avg == 0 { us } else { (avg * 15 + us) / 16 }, Ordering::Relaxed);
 
         self.empty_since.is_some_and(|t| t.elapsed() >= self.cfg.idle_close)
     }
@@ -505,12 +528,7 @@ mod tests {
 
     fn room(cfg: RoomConfig) -> (Room, mpsc::Receiver<Cmd>) {
         let (tx, rx) = mpsc::channel(64);
-        let info = Arc::new(RoomInfo {
-            id: 1,
-            humans: AtomicUsize::new(0),
-            mmr_sum: AtomicI64::new(0),
-            closed: AtomicBool::new(false),
-        });
+        let info = Arc::new(RoomInfo::new(1));
         (Room::new(cfg, info, Arc::new(MemoryStore::default()), tx), rx)
     }
 
