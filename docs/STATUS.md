@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-20 — Online rooms without bots
+
+- [x] Bot fill off in online rooms, behind `RoomConfig::bots` ([ADR 132](adr/0132-online-rooms-without-bots-for-now.md)); server tests, clippy, multiplayer spec.
+
 ## 2026-10-20 — Multiplayer M4–M5: grades, sign-in, ranks
 
 - [x] Server-written XP, levels, MMR leagues and seasons in Firestore, rules, Google/Apple linking, RANKS panel ([ADR 131](adr/0131-grades-are-server-written-leagues-and-sign-in.md)); server tests, unit, lint, build, Chromium suite, Storybook. Firestore REST and sign-in not run live (no Java for the emulator, no console setup).

@@ -100,7 +100,7 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
     {
         usage: "online",
         key: "online",
-        description: "Play online: a room on the game server with other players, bots filling the rest."
+        description: "Play online: a room on the game server with other players."
     },
     {
         usage: "server=URL",

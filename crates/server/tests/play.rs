@@ -88,9 +88,8 @@ async fn two_players_share_a_room_and_see_each_other_move() {
     let (ia, ib) = (a.me(), b.me());
     assert!(ia > 0 && ib > 0 && ia != ib);
     assert_eq!(a.text("welcome").unwrap()["room"], b.text("welcome").unwrap()["room"], "one room for both");
-    // Ten in all; a bot making way for a human stays until its next death.
-    let n = b.state.players.len();
-    assert!((10..=12).contains(&n), "bots fill the arena to ten, {n}");
+    // Bots are off: the two of them alone.
+    assert_eq!(b.state.players.len(), 2, "humans only");
 
     let roster = b.text("roster").unwrap()["players"].as_array().unwrap().clone();
     let ann = roster.iter().find(|p| p["id"] == ia).unwrap();

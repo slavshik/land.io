@@ -1,6 +1,7 @@
 //! One arena: a `GameEngine` stepped at a fixed rate on its own task, its
-//! human seats, and the bots that fill the rest. Everything that touches the
-//! engine happens here, in tick order; connections only send commands.
+//! human seats, and the bots that fill the rest (when on). Everything that
+//! touches the engine happens here, in tick order; connections only send
+//! commands.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
@@ -22,6 +23,8 @@ use crate::wire::{self, State, FIELD_ALIVE};
 pub struct RoomConfig {
     /// Players in the arena, humans and bots together.
     pub capacity: usize,
+    /// Fill empty seats with bots. Off for now: humans only (ADR 132).
+    pub bots: bool,
     pub tick_rate: u32,
     pub grid_size: u32,
     pub cell_size: f32,
@@ -40,6 +43,7 @@ impl Default for RoomConfig {
     fn default() -> Self {
         RoomConfig {
             capacity: 10,
+            bots: false,
             tick_rate: 20,
             grid_size: paper_io_engine::DEFAULT_GRID_SIZE,
             cell_size: paper_io_engine::DEFAULT_CELL_SIZE,
@@ -189,9 +193,9 @@ impl Room {
         let mut engine = GameEngine::new(cfg.grid_size, cfg.cell_size);
         engine.set_field_circle(cfg.field_segments);
         // The engine always starts with a human in the first slot; a room
-        // seats its own, so that one goes, and bots fill the arena.
+        // seats its own, so that one goes, and bots (if on) fill the arena.
         engine.remove_player(1);
-        for _ in 0..cfg.capacity {
+        for _ in 0..if cfg.bots { cfg.capacity } else { 0 } {
             engine.add_bot();
         }
         Room {
@@ -371,7 +375,7 @@ impl Room {
         self.info.humans.fetch_sub(1, Ordering::Relaxed);
         self.info.mmr_sum.fetch_sub(s.record.mmr as i64, Ordering::Relaxed);
         self.engine.remove_player(seat);
-        if (self.engine.player_count() as usize) < self.cfg.capacity {
+        if self.cfg.bots && (self.engine.player_count() as usize) < self.cfg.capacity {
             self.engine.add_bot();
         }
         self.roster_changed = true;
@@ -548,7 +552,7 @@ mod tests {
 
     #[tokio::test]
     async fn bots_make_room_for_humans_and_come_back_when_they_go() {
-        let (mut room, _rx) = room(RoomConfig::default());
+        let (mut room, _rx) = room(RoomConfig { bots: true, ..RoomConfig::default() });
         room.step(0.05);
         assert_eq!(room.engine.player_count(), 10);
         let (out, mut client) = mpsc::channel(OUT_QUEUE);

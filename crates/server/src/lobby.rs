@@ -1,6 +1,5 @@
-//! Matchmaking: which room a player goes to. Rooms are always playable
-//! (bots fill them), so nobody waits in a queue: a player goes into the
-//! busiest room near their rating, or a new one.
+//! Matchmaking: which room a player goes to. Nobody waits in a queue: a
+//! player goes into the busiest room near their rating, or a new one.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};

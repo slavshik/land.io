@@ -8,6 +8,8 @@ Accepted
 
 Implements [5. Shared Rust core for client + server](0005-shared-rust-core-for-client-server.md)
 
+Amended by [132. Online rooms without bots, for now](0132-online-rooms-without-bots-for-now.md)
+
 ## Context
 
 Multiplayer needs the rules on the server. ADR 5 says they come from the

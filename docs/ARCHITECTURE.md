@@ -61,6 +61,6 @@ web/src/
 ## Game Server (ADR 128)
 - `crates/server/`: native Rust (`tokio` + `axum`) running `GameEngine` per room at a fixed 20 Hz.
 - `/play` WebSocket: JSON control messages (`protocol.rs`), binary delta frames (`wire.rs`; keyframe on join).
-- `lobby.rs` seats a player in the busiest room near its rating; bots fill each room to 10.
+- `lobby.rs` seats a player in the busiest room near its rating; rooms hold up to 10, humans only for now (bot fill off, ADR 132).
 - `auth.rs` checks Firebase ID tokens (guests when no project is set); `meta.rs`/`store.rs` grade each life.
 - `/healthz` (region ping, CORS open) and `/metrics`.
