@@ -6,7 +6,6 @@
 /web/dist-android
 /web/dist-ios
 /.cf-assets
-Cargo.lock
 .DS_Store
 package-lock.json
 .idea/

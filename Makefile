@@ -8,7 +8,7 @@ WASM_PACK ?= $(CARGO_ENV) wasm-pack
 
 PW_PORT ?= 4173
 
-.PHONY: setup build test test-rust test-web-unit wasm lint lint-rust lint-web check hooks android-web android ios-web ios-project ios
+.PHONY: setup build test test-rust test-web-unit wasm lint lint-rust lint-web check hooks server android-web android ios-web ios-project ios
 
 # The local file: dependency must exist before Bun installs it.
 setup: wasm
@@ -28,7 +28,11 @@ dev tailscale: wasm
 preview: build
 
 test-rust:
-	$(CARGO) test -p paper-io-engine
+	$(CARGO) test -p paper-io-engine -p paper-io-server
+
+# The multiplayer game server (crates/server), guests allowed, on :8787.
+server:
+	$(CARGO) run -p paper-io-server
 
 # Pure TypeScript logic, no browser: Bun's built-in runner.
 test-web-unit:
@@ -40,6 +44,7 @@ test-web-unit:
 lint-rust:
 	$(CARGO) clippy -p paper-io-engine --all-targets -- -D warnings
 	$(CARGO) clippy -p paper-io-engine --lib --target wasm32-unknown-unknown -- -D warnings
+	$(CARGO) clippy -p paper-io-server --all-targets -- -D warnings
 
 lint-web:
 	cd web && bun run lint

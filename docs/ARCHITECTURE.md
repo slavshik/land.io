@@ -57,6 +57,9 @@ web/src/
 - Uses standard transferable ArrayBuffers; does not require SharedArrayBuffer.
 - COOP/COEP headers are disabled by default (ADR 27). Enable with `COI=1 bun run dev` or `COI=1 bun run build:deploy`. Handled by `web/scripts/coi.mjs`.
 
-## Server Scaffold
-- `server/src/index.ts`: Nakama TypeScript match handler.
-- `server/docker-compose.yml`: Local Nakama + CockroachDB services.
+## Game Server (ADR 128)
+- `crates/server/`: native Rust (`tokio` + `axum`) running `GameEngine` per room at a fixed 20 Hz.
+- `/play` WebSocket: JSON control messages (`protocol.rs`), binary delta frames (`wire.rs`; keyframe on join).
+- `lobby.rs` seats a player in the busiest room near its rating; bots fill each room to 10.
+- `auth.rs` checks Firebase ID tokens (guests when no project is set); `meta.rs`/`store.rs` grade each life.
+- `/healthz` (region ping, CORS open) and `/metrics`.

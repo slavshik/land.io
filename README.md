@@ -1,13 +1,13 @@
 # Land.io
 
 A Paper.io-style 3D territory conquest game, played at
-[slavshik.me/games/land.io](https://slavshik.me/games/land.io/). Rust WASM engine + Three.js renderer + Nakama multiplayer.
+[slavshik.me/games/land.io](https://slavshik.me/games/land.io/). Rust WASM engine + Three.js renderer + a Rust multiplayer server.
 
 ## Tech Stack
 
 - **Engine:** Rust → WebAssembly (game logic, physics, AI, pathfinding)
 - **Renderer:** Three.js (WebGL2)
-- **Server:** Nakama (real-time multiplayer, matchmaking, auth)
+- **Server:** Rust (`crates/server`): rooms on the same engine, matchmaking, Firebase auth
 - **Client:** TypeScript + Vite
 
 ## Architecture
@@ -15,7 +15,7 @@ A Paper.io-style 3D territory conquest game, played at
 ```
 WASM Game Core (Rust)
 ├── Client: Three.js 3D renderer + Web Worker
-└── Server: Nakama (TypeScript match-handler scaffold)
+└── Server: native Rust rooms over WebSockets
 ```
 
 ## Dev
@@ -30,8 +30,8 @@ cargo install wasm-pack --locked --version 0.15.0
 make setup
 make dev
 
-# Optional server scaffold (requires Docker Compose)
-(cd server && bun install && bun run build && docker compose up)
+# Optional multiplayer server on :8787 (guests allowed)
+make server
 ```
 
 ## Autoplay

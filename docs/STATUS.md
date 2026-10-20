@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-20 — Multiplayer M1: game server
+
+- [x] `crates/server`: rooms, delta wire format, lobby, auth, grades; Nakama scaffold removed ([ADR 128](adr/0128-a-rust-game-server-replaces-the-nakama-scaffold.md)); server unit and socket tests, lint-rust, bandwidth probe 7.8 KB/s.
+
 ## 2026-10-20 — Multiplayer M0: engine seats
 
 - [x] Several human seats, smallest-free ids, zone re-offer after a removal, fixed-step replay test ([ADR 127](adr/0127-seat-several-humans-in-one-engine.md)); Rust tests, lint-rust.

@@ -38,4 +38,4 @@ Build outputs are strictly local to each worktree:
 - **Dev:** `PORT=5173` default; Vite binds next free port if occupied. Always check the printed URL.
 - **Preview:** `PREVIEW_PORT=4173` default. Rebuilds before serving (`make preview`).
 - **Tests:** `PW_PORT=4173` default. Playwright requires a strict port; collisions fail rather than rebinding.
-- **Multiplayer:** `server/docker-compose.yml` has fixed ports; share one stack or override compose ports.
+- **Multiplayer:** `make server` listens on 8787; give each worktree its own `PORT=` (and `?server=` in the client).

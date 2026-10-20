@@ -194,6 +194,14 @@ impl GameEngine {
         true
     }
 
+    /// Every player's id, in slot order.
+    pub fn player_ids(&self) -> Vec<u8> {
+        self.player_entities
+            .iter()
+            .filter_map(|&e| self.world.get::<&PlayerState>(e).ok().map(|s| s.id))
+            .collect()
+    }
+
     /// Is player `id` in play and alive?
     pub fn player_alive(&self, id: u8) -> bool {
         self.player_index_by_id(id)

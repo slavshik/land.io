@@ -127,3 +127,4 @@
 * [125. Collect a run's haul into a wallet panel](0125-collect-a-runs-haul-into-a-wallet-panel.md)
 * [126. Rename the game Land.io at /games/land.io](0126-rename-the-game-land-io-at-games-land-io.md)
 * [127. Seat several humans in one engine](0127-seat-several-humans-in-one-engine.md)
+* [128. A Rust game server replaces the Nakama scaffold](0128-a-rust-game-server-replaces-the-nakama-scaffold.md)

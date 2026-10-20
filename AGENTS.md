@@ -77,7 +77,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 | `web/stories/`, `web/.storybook/` | Storybook stories; they import `web/src/` directly |
 | `android/` | Android app: a WebView shell serving the web build from APK assets (ADR 116) |
 | `ios/` | iOS app: a WKWebView shell serving the web build from the app bundle (ADR 118) |
-| `server/` | Nakama TypeScript match-handler scaffold and Docker services |
+| `crates/server/` | Multiplayer game server: rooms on the engine, wire format, lobby, auth, grades (ADR 128) |
 | `.github/workflows/`, `.githooks/` | CI, deployment, optional Git hooks |
 
 ## Setup and commands
@@ -85,7 +85,7 @@ TypeScript handles rendering, input, UI, audio, and platform integration.
 Run from the repository root unless noted. Use Rust via rustup (the toolchain,
 Clippy, rustfmt, and WASM target are pinned in `rust-toolchain.toml`), wasm-pack
 0.15.0 (matching CI), Bun, and Node.js/npm for the existing `npx` commands.
-Docker Compose is only needed for server work. Put `~/.cargo/bin` on `PATH`.
+Put `~/.cargo/bin` on `PATH`.
 
 ```sh
 # First-time setup: WASM must exist before installing its file: dependency.
@@ -106,7 +106,7 @@ make hooks
 | Rebuild WASM after Rust changes | `make wasm` |
 | Full verification gate | `make check` |
 | Full lint (Rust + Web) | `make lint` |
-| Rust tests | `make test-rust` (or `cargo test -p paper-io-engine`) |
+| Rust tests (engine and server) | `make test-rust` |
 | UI component workshop | `(cd web && bun run storybook)` (see [Storybook](docs/STORYBOOK.md)) |
 | Storybook build / type check / browser tests | `(cd web && bun run build-storybook && bun run typecheck:stories && bun run test:stories)` |
 | Web unit tests (pure TS, `web/unit/`) | `make test-web-unit` (or `cd web && bun run test:unit`) |
@@ -126,8 +126,8 @@ make hooks
 | Android debug APK (Android SDK, JDK 17+) | `make android` (see [android/README.md](android/README.md)) |
 | iOS web bundle (`web/dist-ios`, no ads) | `make ios-web` |
 | iOS simulator build (Xcode, XcodeGen) | `make ios` (see [ios/README.md](ios/README.md)) |
-| Server setup/build | `(cd server && bun install && bun run build)` |
-| Start local server services after building | `(cd server && docker compose up)` |
+| Run the game server locally (guests, port 8787) | `make server` |
+| One server test | `cargo test -p paper-io-server <test_name>` |
 
 `make setup` builds WASM and installs locked web dependencies. `make build`
 rebuilds WASM and the web bundle; `make preview` builds before serving it.
