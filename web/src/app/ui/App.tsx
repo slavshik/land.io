@@ -11,6 +11,7 @@ import {KillBanner} from "../../features/kills";
 import {currentLevel, LevelHud, LevelResult, PauseMenu, TutorialHint} from "../../features/levels";
 import {GlobeScreen} from "../../features/globe";
 import {ReviveOffer} from "../../features/revive";
+import {OnlineHud} from "../../features/online";
 
 export function App({ autoplay = false }: { autoplay?: boolean }) {
     return (
@@ -21,6 +22,7 @@ export function App({ autoplay = false }: { autoplay?: boolean }) {
             <Leaderboard />
             {lobbyPhase.value === "playing" && <CollectCounter />}
             <LevelHud />
+            <OnlineHud />
             <TutorialHint />
             <Minimap />
             <KillBanner />

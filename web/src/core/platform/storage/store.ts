@@ -72,6 +72,17 @@ export async function initStorage(next: StorageProvider, timeoutMs = 3000): Prom
     next.subscribe?.(remoteChange);
 }
 
+/** The provider's proof of who the player is, for the game server; null
+ *  with no provider, one without accounts, or on any failure. */
+export async function storageIdToken(): Promise<string | null> {
+    try {
+        return (await provider?.idToken?.()) ?? null;
+    } catch (error) {
+        console.warn("[storage] no id token", error);
+        return null;
+    }
+}
+
 /** Forget the provider and values; for tests. */
 export function resetStorage() {
     provider = null;

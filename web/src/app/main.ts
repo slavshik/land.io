@@ -16,14 +16,15 @@ import {
     waitForReady,
     type ReadyInfo
 } from "../core/engine/worker-bridge";
-import { playerColor, setHumanColor } from "../core/identity/colors";
-import { botName } from "../core/identity/names";
+import { playerColor, setHumanColor, setRoomColors } from "../core/identity/colors";
+import { botName, displayName, setRoomNames } from "../core/identity/names";
+import { listedServers, pickServer } from "../core/net/servers";
 import { FollowCamera } from "../core/scene/camera";
 import { Renderer } from "../core/scene/renderer";
 import { parseGameParams } from "../shared/config/url-params";
 import { gamePaused, pause, pausedFor, resume } from "../core/engine/pause";
 import { AdService, providerByName, type AdPlacement } from "../core/platform/ads";
-import { chooseStorage, initStorage, storageProvider } from "../core/platform/storage";
+import { chooseStorage, initStorage, storageIdToken, storageProvider } from "../core/platform/storage";
 import { CloudCurtain } from "../shared/ui/cloud-curtain";
 import { initBugReport, triggerBugReport } from "../features/bug-report";
 import { collectibleRenderSystem, humanCoins, humanSkulls } from "../features/collectibles";
@@ -61,6 +62,7 @@ import {
     togglePause
 } from "../features/lobby";
 import { clearMinimapZone, minimapVisible, setMinimapWorld, updateMinimap } from "../features/minimap";
+import { netRtt, netStatus, noteGrades, online, onlineHref } from "../features/online";
 import { cubeRenderSystem, disposeCube, updateNameTags } from "../features/players";
 import { disposeTrail, setTrailWeaveEnabled, trailRenderSystem, trailSyncSystem } from "../features/trails";
 import {
@@ -126,7 +128,40 @@ async function start() {
 
     attachWorkerHandlers(worker, frame, dispatchFrame);
 
-    const ready = await waitForReady(worker, gameParams, fieldOutline);
+    // Online (ADR 129): the worker plays a room on the game server, and its
+    // frames look like the engine's. Who is who, the connection and the
+    // player's grades come alongside.
+    if (gameParams.online) {
+        online.value = true;
+        worker.addEventListener("message", (e: MessageEvent) => {
+            const msg = e.data;
+            if (msg.type === "roster") {
+                setRoomNames(msg.players);
+                setRoomColors(msg.players);
+            } else if (msg.type === "net") {
+                netStatus.value = msg.status;
+                netRtt.value = msg.rtt;
+            } else if (msg.type === "grades") {
+                noteGrades(msg.grades, msg.xpGained);
+            }
+        });
+    }
+    const onlineSetup = gameParams.online
+        ? {
+              url: await pickServer(listedServers(gameParams.server, __GAME_SERVERS__, location.hostname)),
+              hello: { token: (await storageIdToken()) ?? undefined, name: displayName(), color: humanLookColour.peek() }
+          }
+        : undefined;
+    let ready: ReadyInfo;
+    try {
+        ready = await waitForReady(worker, gameParams, fieldOutline, onlineSetup);
+    } catch (error) {
+        if (!gameParams.online) throw error;
+        // No server, or it said no: play offline instead of a dead page.
+        console.warn("[net] online play unavailable", error);
+        location.replace(onlineHref(false, location));
+        return;
+    }
     // A level brings its own grid; see `enterWorld`.
     let { gridSize, cellSize } = ready;
     const { field } = ready;
@@ -156,7 +191,9 @@ async function start() {
     // start-up game is parked and not ticked until Play, which opens the
     // globe on the furthest level open. Autoplay and `?play` skip it for
     // endless play; `?level` goes straight into a level.
-    const useLobby = gameParams.level !== undefined || (!gameParams.autoplay && !gameParams.play);
+    // Online play is endless and respawns like `?play`; it has no levels.
+    const useLobby =
+        !gameParams.online && (gameParams.level !== undefined || (!gameParams.autoplay && !gameParams.play));
     if (useLobby) {
         worker.postMessage({ type: "leave" });
         globeFocus.value = nextLevel().id;

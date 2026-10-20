@@ -31,6 +31,13 @@ export interface LevelSetup {
     revives?: number;
 }
 
+/** Where and as whom to play online (ADR 129). */
+export interface OnlineSetup {
+    /** The game server's WebSocket URL. */
+    url: string;
+    hello: { token?: string; name: string; color: number };
+}
+
 /** The worker's answer once a game is built. */
 export interface ReadyInfo {
     gridSize: number;
@@ -222,8 +229,13 @@ function untilReady(worker: Worker, message: unknown, terminateOnError: boolean)
     });
 }
 
-export function waitForReady(worker: Worker, gameParams: GameParams, fieldOutline: number[]): Promise<ReadyInfo> {
-    return untilReady(worker, { type: "init", params: gameParams, fieldOutline }, true);
+export function waitForReady(
+    worker: Worker,
+    gameParams: GameParams,
+    fieldOutline: number[],
+    online?: OnlineSetup
+): Promise<ReadyInfo> {
+    return untilReady(worker, { type: "init", params: gameParams, fieldOutline, online }, true);
 }
 
 /**

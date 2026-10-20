@@ -483,6 +483,58 @@ mod tests {
         eprintln!("avg {} B/s, max frame {max} B, keyframe {} B", total * 20 / ticks as usize, out.len());
     }
 
+    /// Frames for the web decoder's test (`web/unit/wire.test.ts`), and the
+    /// state they decode to. Regenerate after a format change:
+    /// `cargo test -p paper-io-server write_web_fixture -- --ignored`.
+    #[test]
+    #[ignore]
+    fn write_web_fixture() {
+        let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);
+        engine.set_field_circle(32);
+        engine.enable_autoplay();
+        for _ in 0..3 {
+            engine.add_bot();
+        }
+        let (mut prev, mut now, mut out) = (State::default(), State::default(), Vec::new());
+        let mut file = Vec::new();
+        for tick in 0..120 {
+            engine.tick(1.0 / 20.0);
+            now.read(&mut engine, tick);
+            encode(&prev, &now, if tick == 0 { KEYFRAME } else { DELTA }, &mut out);
+            file.extend_from_slice(&(out.len() as u32).to_le_bytes());
+            file.extend_from_slice(&out);
+            std::mem::swap(&mut prev, &mut now);
+            now.clone_from(&prev);
+        }
+        let players: Vec<serde_json::Value> = prev
+            .players
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "id": p.id,
+                    "fields": p.fields.to_vec(),
+                    "trail": p.trail,
+                    "zone": p.zone,
+                    "kills": p.kills,
+                    "grooveLen": p.groove.len(),
+                })
+            })
+            .collect();
+        let mut ids: Vec<u32> = prev.collectibles.iter().map(|c| c[0] as u32).collect();
+        ids.sort();
+        let expected = serde_json::json!({
+            "tick": prev.tick,
+            "players": players,
+            "gridLen": prev.grid.len(),
+            "gridSum": prev.grid.iter().map(|&c| c as u64).sum::<u64>(),
+            "collectibles": ids,
+        });
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/unit/fixtures");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("wire-frames.bin"), &file).unwrap();
+        std::fs::write(dir.join("wire-expected.json"), serde_json::to_string(&expected).unwrap()).unwrap();
+    }
+
     #[test]
     fn a_cut_short_frame_is_refused() {
         let mut engine = GameEngine::new(DEFAULT_GRID_SIZE, DEFAULT_CELL_SIZE);

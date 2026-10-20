@@ -29,6 +29,10 @@ export interface GameParams {
     ads?: "adsense" | "placeholder" | "instant" | "none";
     /** Where player data is kept instead of the build's choice. */
     storage?: "local" | "firebase";
+    /** Play online in a room on the game server (ADR 129). */
+    online?: boolean;
+    /** With `online`, this game server's WebSocket URL instead of the build's. */
+    server?: string;
 }
 
 export interface UrlParamDoc {
@@ -94,6 +98,16 @@ export const URL_PARAMS: readonly UrlParamDoc[] = [
         description: "Where your name, coins, skins and progress are kept: this browser or Firebase. Default: Firebase when the build has a project."
     },
     {
+        usage: "online",
+        key: "online",
+        description: "Play online: a room on the game server with other players, bots filling the rest."
+    },
+    {
+        usage: "server=URL",
+        key: "server",
+        description: "With online, this game server (ws:// or wss:// URL) instead of the quickest the build lists."
+    },
+    {
         usage: "snapshot",
         key: "snapshot",
         description: "Skip the simulation and wait for a snapshot passed to window.__loadSnapshot(). Used by render tests."
@@ -146,8 +160,21 @@ export function parseGameParams(): GameParams {
         winShare: optionalClampFloat(search.get("winShare"), 0.01, 1),
         coinShare: optionalClampFloat(search.get("coinShare"), 0, 1),
         ads: oneOf(search.get("ads"), ["adsense", "placeholder", "instant", "none"] as const),
-        storage: oneOf(search.get("storage"), ["local", "firebase"] as const)
+        storage: oneOf(search.get("storage"), ["local", "firebase"] as const),
+        online: search.has("online"),
+        server: wsUrl(search.get("server"))
     };
+}
+
+/** A ws:// or wss:// URL, or nothing. */
+function wsUrl(value: string | null): string | undefined {
+    if (!value) return undefined;
+    try {
+        const u = new URL(value);
+        return u.protocol === "ws:" || u.protocol === "wss:" ? u.toString() : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function oneOf<T extends string>(value: string | null, options: readonly T[]): T | undefined {

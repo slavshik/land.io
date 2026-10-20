@@ -1,0 +1,155 @@
+@import "../../shared/ui/media.css";
+
+/* Top-left under the collectible counter, where a level's chip sits offline. */
+.chip {
+    composes: card from "../../shared/ui/pop.module.css";
+    position: fixed;
+    top: calc(max(26px, env(safe-area-inset-top)) + 64px);
+    left: max(26px, env(safe-area-inset-left));
+    z-index: var(--z-hud);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    rotate: -1deg;
+    font: 700 14px var(--font-body);
+    color: var(--ink);
+
+    @media (--phone) {
+        top: calc(max(14px, env(safe-area-inset-top)) + 58px);
+        left: 14px;
+        gap: 8px;
+        padding: 5px 8px;
+        font-size: 12px;
+    }
+}
+
+.dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: var(--rule-thin);
+    background: var(--yellow);
+
+    &[data-status="live"] {
+        background: #2ecc71;
+    }
+
+    &[data-status="lost"] {
+        background: var(--red);
+    }
+}
+
+.ping {
+    min-width: 46px;
+    font-variant-numeric: tabular-nums;
+}
+
+.grade {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.level {
+    font: 18px/1 var(--font-display);
+}
+
+.bar {
+    width: 48px;
+    height: 6px;
+    border: var(--rule-thin);
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--cream);
+
+    & > i {
+        display: block;
+        height: 100%;
+        background: var(--cyan);
+    }
+}
+
+.league {
+    padding: 1px 6px;
+    border: var(--rule-thin);
+    border-radius: 3px;
+    font: 13px var(--font-display);
+    letter-spacing: 0.05em;
+    background: #cd7f32;
+    color: var(--cream);
+
+    &[data-league="silver"] {
+        background: #9aa4ad;
+    }
+    &[data-league="gold"] {
+        background: #e5b129;
+    }
+    &[data-league="platinum"] {
+        background: #4ecdc4;
+    }
+    &[data-league="diamond"] {
+        background: #6c5ce7;
+    }
+    &[data-league="legend"] {
+        background: var(--red);
+    }
+}
+
+.leave {
+    padding: 3px 8px;
+    border: var(--rule-thin);
+    border-radius: 4px;
+    background: var(--yellow);
+    font: 13px var(--font-display);
+    letter-spacing: 0.05em;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+.xp {
+    position: fixed;
+    top: calc(max(26px, env(safe-area-inset-top)) + 112px);
+    left: max(26px, env(safe-area-inset-left));
+    z-index: var(--z-popups);
+    font: 28px var(--font-display);
+    color: var(--cyan);
+    -webkit-text-stroke: 1px var(--ink);
+    pointer-events: none;
+
+    @media (--phone) {
+        top: calc(max(14px, env(safe-area-inset-top)) + 100px);
+        left: 14px;
+        font-size: 24px;
+    }
+}
+
+.banner {
+    composes: card from "../../shared/ui/pop.module.css";
+    position: fixed;
+    left: 50%;
+    top: 40%;
+    translate: -50% -50%;
+    z-index: var(--z-alert);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 26px;
+    font: 30px var(--font-display);
+    color: var(--ink);
+
+    & > p {
+        margin: 0;
+    }
+}
+
+.playOnline {
+    height: 64px;
+    font-size: 32px;
+
+    @media (--phone) {
+        height: 58px;
+        font-size: 28px;
+    }
+}

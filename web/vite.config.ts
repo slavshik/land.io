@@ -68,6 +68,19 @@ function firebase(mode: string) {
 }
 
 /**
+ * Game servers for online play, one per region (ADR 129): `GAME_SERVER_URL`,
+ * comma-separated `wss://` URLs, from the environment or `web/.env.local`.
+ * None set: the client tries a local server on the page's host (`make server`).
+ */
+function gameServers(mode: string): string[] {
+  const env = { ...loadEnv(mode, import.meta.dirname, "GAME_SERVER_"), ...process.env };
+  return (env.GAME_SERVER_URL ?? "")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+/**
  * CSS goes through Lightning CSS (ADR 102): nesting, `@custom-media` and other
  * modern syntax are written as is and lowered for these browsers, the oldest
  * the overlays already need (individual `rotate`/`translate`, Chrome 104 and
@@ -85,6 +98,7 @@ export default defineConfig(({ mode }) => ({
     __DEBUG__: JSON.stringify(debug(mode)),
     __ADS__: JSON.stringify(ads),
     __FIREBASE__: JSON.stringify(firebase(mode)),
+    __GAME_SERVERS__: JSON.stringify(gameServers(mode)),
   },
   plugins: [wasm(), topLevelAwait()],
   css: {

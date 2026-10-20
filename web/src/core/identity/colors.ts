@@ -29,12 +29,23 @@ export function setHumanColor(color: number) {
     humanColor = color;
 }
 
+/** Colours other humans chose, in an online room, by id; empty offline. */
+const roomColors = new Map<number, number>();
+
+/** An online room's human players' colours (ADR 129); an empty list clears them. */
+export function setRoomColors(colors: readonly { id: number; color: number }[]) {
+    roomColors.clear();
+    for (const { id, color } of colors) if (id !== HUMAN_ID && color) roomColors.set(id, color);
+}
+
 /** Get the color for a player ID (1-based). Returns 0xRRGGBB. A bot keeps
  *  its palette slot unless that is the human's colour; then it takes the
- *  next one. */
+ *  next one. Online, another human wears the colour it chose. */
 export function playerColor(id: number): number {
     if (id <= 0) return 0x888888;
     if (id === HUMAN_ID) return humanColor;
+    const chosen = roomColors.get(id);
+    if (chosen !== undefined) return chosen;
     const color = PALETTE[(id - 1) % PALETTE.length];
     return color === humanColor ? PALETTE[id % PALETTE.length] : color;
 }

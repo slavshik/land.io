@@ -34,7 +34,8 @@ export function createFirebaseProvider(config: FirebaseConfig): StorageProvider 
         connectFirestoreEmulator(db, host, 8080);
     }
 
-    const ready: Promise<DocumentReference> = signInAnonymously(auth).then(cred => doc(db, "users", cred.user.uid));
+    const signedIn = signInAnonymously(auth);
+    const ready: Promise<DocumentReference> = signedIn.then(cred => doc(db, "users", cred.user.uid));
 
     return {
         name: "firebase",
@@ -49,6 +50,10 @@ export function createFirebaseProvider(config: FirebaseConfig): StorageProvider 
             ready
                 .then(ref => setDoc(ref, { [key]: raw, updatedAt: serverTimestamp() }, { merge: true }))
                 .catch(error => console.warn(`[storage] firebase save ${key} failed`, error));
+        },
+        async idToken() {
+            await signedIn;
+            return (await auth.currentUser?.getIdToken()) ?? null;
         },
         subscribe(onChange) {
             ready

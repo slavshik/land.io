@@ -30,8 +30,20 @@ const initialName: string = (() => {
     return dealt.pop() ?? "";
 })();
 
-/** A bot's name. Ids are 1-based; the human is id 1, so bots start at 2. */
+/** Names an online room gave its players, by id; empty offline. */
+const roomNames = new Map<number, string>();
+
+/** An online room's names for its players (ADR 129); an empty list clears them. */
+export function setRoomNames(names: readonly { id: number; name: string }[]) {
+    roomNames.clear();
+    for (const { id, name } of names) roomNames.set(id, name);
+}
+
+/** A bot's name (online: whoever holds that id in the room). Ids are
+ *  1-based; the human is id 1, so bots start at 2. */
 export function botName(id: number): string {
+    const named = roomNames.get(id);
+    if (named !== undefined) return named;
     const i = id - 2;
     if (i < 0 || dealt.length === 0) return "Bot";
     const name = dealt[i % dealt.length];

@@ -2,7 +2,7 @@
  * Game Worker — runs WASM simulation off main thread.
  *
  * Messages IN:
- *   { type: "init" }
+ *   { type: "init", params, fieldOutline, online? } — `online` plays on a server
  *   { type: "tick", dt: number }    — main thread drives tick rate via rAF
  *   { type: "input", angle: number }
  *   { type: "respawn" }
@@ -16,15 +16,20 @@
  * Messages OUT:
  *   { type: "ready", gridSize, cellSize, field, playerCount }
  *   { type: "frame", ... }
+ *   Online only: { type: "net", status, rtt }, { type: "roster", players },
+ *   { type: "grades", grades, xpGained }
  */
 
 import init, { Game } from "paper-io-engine";
 import { playerColor, setHumanColor } from "../identity/colors";
 import type { GameParams } from "../../shared/config/url-params";
 import { COLLECT_EVENT_STRIDE, COLLECTIBLE_STRIDE, P, PLAYER_HEADER } from "./frame-layout";
-import type { LevelSetup } from "./worker-bridge";
+import type { LevelSetup, OnlineSetup } from "./worker-bridge";
+import { NetGame, type SocketLike } from "../net/net-game";
 
 let game: Game;
+/** Online play: frames come from the server instead of `game` (ADR 129). */
+let net: NetGame | null = null;
 let memory: WebAssembly.Memory;
 let stride: number;
 let pendingAngle: number | null = null;
@@ -112,7 +117,28 @@ function build(
     });
 }
 
+/** Join a room on the game server; "ready" waits for its welcome. */
+function startOnline(online: OnlineSetup) {
+    net = new NetGame(
+        online.url,
+        online.hello,
+        {
+            ready: info => self.postMessage({ type: "ready", ...info }),
+            failed: code => self.postMessage({ type: "init-error", message: `online: ${code}` }),
+            status: (status, rtt) => self.postMessage({ type: "net", status, rtt }),
+            roster: players => self.postMessage({ type: "roster", players }),
+            grades: (grades, xpGained) => self.postMessage({ type: "grades", grades, xpGained })
+        },
+        url => new WebSocket(url) as unknown as SocketLike
+    );
+}
+
 function doTick(dt: number) {
+    if (net) {
+        const { msg, transfer } = net.frame(dt);
+        self.postMessage(msg, transfer as any);
+        return;
+    }
     if (!game) return;
 
     // Timed because the on-screen meter shows it: an FPS counter cannot see a
@@ -335,6 +361,10 @@ function handleMessage(e: MessageEvent) {
     const msg = e.data;
     switch (msg.type) {
         case "init":
+            if (msg.online) {
+                startOnline(msg.online);
+                break;
+            }
             initialize(msg.params, msg.fieldOutline).catch(error => {
                 self.postMessage({ type: "init-error", message: String(error) });
             });
@@ -351,9 +381,11 @@ function handleMessage(e: MessageEvent) {
             break;
         case "input":
             pendingAngle = msg.angle;
+            net?.input(msg.angle);
             break;
         case "respawn":
-            game?.respawn();
+            if (net) net.respawn();
+            else game?.respawn();
             break;
         case "leave":
             game?.leave();

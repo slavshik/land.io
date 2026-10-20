@@ -9,7 +9,7 @@ const config: StorybookConfig = {
     async viteFinal(config) {
         // Keep the game's Lightning CSS, JSX and worker configuration.
         // Never contact an ad provider from the component workshop.
-        config.define = { ...config.define, __DEBUG__: "true", __ADS__: JSON.stringify("none"), __FIREBASE__: "null" };
+        config.define = { ...config.define, __DEBUG__: "true", __ADS__: JSON.stringify("none"), __FIREBASE__: "null", __GAME_SERVERS__: "[]" };
         config.oxc = { ...config.oxc, jsx: { runtime: "automatic", importSource: "preact" } };
         config.optimizeDeps = {
             ...config.optimizeDeps,

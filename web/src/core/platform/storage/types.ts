@@ -21,4 +21,7 @@ export interface StorageProvider {
     save(key: StorageKey, raw: string): void;
     /** Values changed elsewhere (another tab or device) after `load`. */
     subscribe?(onChange: (key: StorageKey, raw: string) => void): void;
+    /** A signed proof of who the player is, for the game server; providers
+     *  without accounts have none. */
+    idToken?(): Promise<string | null>;
 }

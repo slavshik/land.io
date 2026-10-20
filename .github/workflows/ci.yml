@@ -74,6 +74,10 @@ jobs:
       - name: Build WASM
         run: cd crates/engine && wasm-pack build --target web --out-dir pkg
 
+      # The multiplayer spec plays two browsers against this binary.
+      - name: Build game server
+        run: cargo build -p paper-io-server
+
       - name: Install Bun
         run: |
           curl -fsSL https://bun.sh/install | bash

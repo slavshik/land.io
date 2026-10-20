@@ -17,6 +17,7 @@ Keyboard / Preact joystick → main.ts → input + tick messages
 - **Tick Scheduling:** Main thread drives ticks via `requestAnimationFrame` (at most 2 unanswered ticks in flight, ADR 18).
 - **Worker Simulation:** Worker owns WASM simulation off the main thread; continues ticking while the human is dead (ADR 43).
 - **Snapshot Mode:** Debug path rendering saved JSON fixtures without launching the worker.
+- **Online Mode (`?online`, ADR 129):** the worker's frames come from a server room (`core/net/`) instead of WASM; same layout, own player swapped to id 1 and placed first.
 
 ## Engine & Simulation Boundary
 - **Rust Core:** `crates/engine/src/engine.rs` owns authoritative 2D physics using `hecs`. Systems are separated one per file under `engine/` (ADR 72).
