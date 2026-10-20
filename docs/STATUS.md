@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-10-20 — Multiplayer M4–M5: grades, sign-in, ranks
+
+- [x] Server-written XP, levels, MMR leagues and seasons in Firestore, rules, Google/Apple linking, RANKS panel ([ADR 131](adr/0131-grades-are-server-written-leagues-and-sign-in.md)); server tests, unit, lint, build, Chromium suite, Storybook. Firestore REST and sign-in not run live (no Java for the emulator, no console setup).
+
 ## 2026-10-20 — Multiplayer M3: hosting
 
 - [x] Fly.io image, config and deploy workflow, `GAME_SERVER_URL` in the web deploy, load test and tick metric, seat reservation ([ADR 130](adr/0130-host-the-game-server-on-fly-io.md)); server tests, lint-rust, release build smoke test, loadtest 100 players/10 rooms. Docker image not built locally (no daemon); not deployed (needs FLY_API_TOKEN).

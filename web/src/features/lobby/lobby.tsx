@@ -4,7 +4,7 @@ import { MAX_NAME_LENGTH, playerName, setPlayerName } from "../../core/identity/
 import { Logo } from "./logo";
 import { Star } from "../../shared/ui/star";
 import { SkinSlider, WalletChip } from "../shop";
-import { onlineAvailable, PlayOnlineButton } from "../online";
+import { onlineAvailable, PlayOnlineButton, RanksButton } from "../online";
 import styles from "./lobby.module.css";
 import buttons from "../../shared/ui/buttons.module.css";
 
@@ -56,6 +56,7 @@ export function Lobby() {
                     {onlineAvailable() && (
                         <PlayOnlineButton beforeLeave={() => setPlayerName(input.current?.value ?? "")} />
                     )}
+                    <RanksButton />
                 </form>
             </div>
         </div>

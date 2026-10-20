@@ -15,5 +15,18 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
+
+    // Grades (ADR 131): written only by the game server, which bypasses
+    // these rules with its service account. A player reads their own.
+    match /grades/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // A season's public standings, also written only by the server.
+    match /seasons/{season}/players/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
   }
 }

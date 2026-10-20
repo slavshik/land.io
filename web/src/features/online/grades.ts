@@ -38,3 +38,17 @@ export function leagueFor(mmr: number): string {
     for (const [league, floor] of LEAGUES) if (mmr >= floor) name = league;
     return name;
 }
+
+/** A season is four weeks from Monday 2026-01-05 (UTC), as on the server. */
+const SEASON_EPOCH_SECS = 1_767_571_200;
+const SEASON_SECS = 28 * 24 * 3600;
+
+/** The season `unixSecs` falls in, from 1. */
+export function seasonAt(unixSecs: number): number {
+    return Math.floor(Math.max(0, unixSecs - SEASON_EPOCH_SECS) / SEASON_SECS) + 1;
+}
+
+/** A rating carried into a new season: halfway back to 1000. */
+export function seasonReset(mmr: number): number {
+    return 1000 + Math.trunc((mmr - 1000) / 2);
+}

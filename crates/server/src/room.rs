@@ -493,9 +493,14 @@ impl Room {
 fn grade(store: Arc<dyn Store>, room: mpsc::Sender<Cmd>, seat: u8, s: &Seat) {
     let (record, gained) = s.record.after(s.life);
     let uid = s.player.uid.clone();
+    let name = s.name.clone();
+    let guest = s.player.guest;
     let out = s.out.clone();
     tokio::spawn(async move {
-        store.save(&uid, record).await;
+        // A guest has no account to keep grades on.
+        if !guest {
+            store.save(&uid, &name, record).await;
+        }
         let _ = room.send(Cmd::Graded { seat, record }).await;
         if let Some(out) = out {
             let msg = ServerMsg::Result { xp_gained: gained, grades: record.grades() };

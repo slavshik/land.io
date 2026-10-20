@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { leagueFor, levelForXp, levelProgress, xpForLevel } from "../src/features/online/grades";
+import { leagueFor, levelForXp, levelProgress, seasonAt, seasonReset, xpForLevel } from "../src/features/online/grades";
 
 // The same numbers as `meta::tests::levels_and_leagues_match_the_client`.
 describe("grades", () => {
@@ -19,4 +19,12 @@ describe("grades", () => {
         expect(levelProgress(100)).toBe(0);
         expect(levelProgress(191)).toBeCloseTo(0.5, 1);
     });
+});
+
+// The same as `meta::tests::seasons_are_four_weeks_and_reset_halfway`.
+test("seasons are four weeks and reset halfway", () => {
+    const epoch = 1_767_571_200;
+    const len = 28 * 24 * 3600;
+    expect([seasonAt(epoch), seasonAt(epoch + len - 1), seasonAt(epoch + len)]).toEqual([1, 1, 2]);
+    expect([seasonReset(1600), seasonReset(800)]).toEqual([1300, 900]);
 });

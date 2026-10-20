@@ -1,9 +1,27 @@
 import { initializeApp } from "firebase/app";
-import { connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, signInAnonymously } from "firebase/auth";
 import {
+    connectAuthEmulator,
+    GoogleAuthProvider,
+    indexedDBLocalPersistence,
+    initializeAuth,
+    linkWithPopup,
+    OAuthProvider,
+    onAuthStateChanged,
+    signInAnonymously,
+    signInWithCredential,
+    signOut,
+    type AuthProvider,
+    type User
+} from "firebase/auth";
+import {
+    collection,
     connectFirestoreEmulator,
     doc,
     getDoc,
+    getDocs,
+    limit,
+    orderBy,
+    query,
     initializeFirestore,
     onSnapshot,
     persistentLocalCache,
@@ -14,7 +32,28 @@ import {
 } from "firebase/firestore";
 import { readAllLocal } from "./local";
 import { seedValues, storedValues } from "./seed";
-import type { StorageKey, StorageProvider } from "./types";
+import type { Account, SignInMethod, StorageKey, StorageProvider } from "./types";
+
+function accountOf(user: User | null): Account | null {
+    if (!user) return null;
+    return {
+        uid: user.uid,
+        anonymous: user.isAnonymous,
+        name: user.displayName,
+        providers: user.providerData.map(p => p.providerId)
+    };
+}
+
+function providerFor(method: SignInMethod): AuthProvider {
+    if (method === "google") return new GoogleAuthProvider();
+    const apple = new OAuthProvider("apple.com");
+    apple.addScope("name");
+    return apple;
+}
+
+function errorCode(error: unknown): string {
+    return typeof error === "object" && error && "code" in error ? String(error.code) : "";
+}
 
 /**
  * Firestore, one document per player at `users/{uid}`. The uid comes from
@@ -54,6 +93,56 @@ export function createFirebaseProvider(config: FirebaseConfig): StorageProvider 
         async idToken() {
             await signedIn;
             return (await auth.currentUser?.getIdToken()) ?? null;
+        },
+        account: {
+            current: () => accountOf(auth.currentUser),
+            onChange: fn => onAuthStateChanged(auth, user => fn(accountOf(user))),
+            async link(method) {
+                await signedIn;
+                const user = auth.currentUser;
+                if (!user) throw new Error("not signed in");
+                const provider = providerFor(method);
+                try {
+                    await linkWithPopup(user, provider);
+                    return "linked";
+                } catch (error) {
+                    // That sign-in already belongs to a player: become them.
+                    // This browser's anonymous player is left behind.
+                    if (errorCode(error) !== "auth/credential-already-in-use") throw error;
+                    const credential =
+                        method === "google"
+                            ? GoogleAuthProvider.credentialFromError(error as never)
+                            : OAuthProvider.credentialFromError(error as never);
+                    if (!credential) throw error;
+                    await signInWithCredential(auth, credential);
+                    return "switched";
+                }
+            },
+            async signOut() {
+                await signOut(auth);
+                await signInAnonymously(auth);
+            }
+        },
+        async grades() {
+            const cred = await signedIn;
+            const snap = await getDoc(doc(db, "grades", cred.user.uid));
+            if (!snap.exists()) return null;
+            const d = snap.data();
+            return { xp: Number(d.xp ?? 0), mmr: Number(d.mmr ?? 1000), season: Number(d.season ?? 0) };
+        },
+        async standings(season, top) {
+            const q = query(collection(db, "seasons", String(season), "players"), orderBy("mmr", "desc"), limit(top));
+            const snap = await getDocs(q);
+            return snap.docs.map(d => {
+                const v = d.data();
+                return {
+                    uid: d.id,
+                    name: String(v.name ?? "player"),
+                    mmr: Number(v.mmr ?? 0),
+                    league: String(v.league ?? "bronze"),
+                    xp: Number(v.xp ?? 0)
+                };
+            });
         },
         subscribe(onChange) {
             ready

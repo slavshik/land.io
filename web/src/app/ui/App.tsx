@@ -11,7 +11,7 @@ import {KillBanner} from "../../features/kills";
 import {currentLevel, LevelHud, LevelResult, PauseMenu, TutorialHint} from "../../features/levels";
 import {GlobeScreen} from "../../features/globe";
 import {ReviveOffer} from "../../features/revive";
-import {OnlineHud} from "../../features/online";
+import {OnlineHud, RanksPanel} from "../../features/online";
 
 export function App({ autoplay = false }: { autoplay?: boolean }) {
     return (
@@ -33,6 +33,7 @@ export function App({ autoplay = false }: { autoplay?: boolean }) {
             <PauseMenu />
             <ReviveOffer />
             <GlobeScreen />
+            <RanksPanel />
             <BugReportButton />
             <UrlParamsHelp />
         </>

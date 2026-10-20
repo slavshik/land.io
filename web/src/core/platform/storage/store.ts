@@ -1,5 +1,6 @@
+import { signal } from "@preact/signals";
 import { localProvider, readAllLocal, readLocal, writeLocal } from "./local";
-import type { StorageKey, StorageProvider, StoredValues } from "./types";
+import type { AccountApi, Standing, StorageKey, StorageProvider, StoredGrades, StoredValues } from "./types";
 
 /**
  * The values the game reads. Features read them synchronously at import,
@@ -9,6 +10,10 @@ import type { StorageKey, StorageProvider, StoredValues } from "./types";
  * a cache of the provider's values, so the next visit starts close to them.
  */
 let provider: StorageProvider | null = null;
+
+/** The provider in use has accounts (sign-in, grades, standings); set once
+ *  it is chosen, so UI mounted before that can follow. */
+export const accountsAvailable = signal(false);
 let snapshot: StoredValues | null = null;
 const listeners = new Map<StorageKey, Set<(raw: string) => void>>();
 
@@ -46,6 +51,7 @@ function remoteChange(key: StorageKey, raw: string) {
  */
 export async function initStorage(next: StorageProvider, timeoutMs = 3000): Promise<void> {
     provider = next;
+    accountsAvailable.value = !!next.account;
     const local = readAllLocal();
     snapshot = { ...local };
     const loading = next.load();
@@ -83,9 +89,35 @@ export async function storageIdToken(): Promise<string | null> {
     }
 }
 
+/** Signing in, when the provider has accounts; null otherwise. */
+export function storageAccount(): AccountApi | null {
+    return provider?.account ?? null;
+}
+
+/** The player's grades as the game server keeps them; null if none or unknown. */
+export async function storageGrades(): Promise<StoredGrades | null> {
+    try {
+        return (await provider?.grades?.()) ?? null;
+    } catch (error) {
+        console.warn("[storage] grades unavailable", error);
+        return null;
+    }
+}
+
+/** A season's top players; empty if the provider has none or fails. */
+export async function storageStandings(season: number, top: number): Promise<Standing[]> {
+    try {
+        return (await provider?.standings?.(season, top)) ?? [];
+    } catch (error) {
+        console.warn("[storage] standings unavailable", error);
+        return [];
+    }
+}
+
 /** Forget the provider and values; for tests. */
 export function resetStorage() {
     provider = null;
+    accountsAvailable.value = false;
     snapshot = null;
     listeners.clear();
 }

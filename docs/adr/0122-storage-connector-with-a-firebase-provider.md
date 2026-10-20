@@ -6,6 +6,8 @@ Date: 2026-10-07
 
 Accepted
 
+Amended by [131. Grades are server-written: XP levels, leagues and sign-in](0131-grades-are-server-written-leagues-and-sign-in.md)
+
 ## Context
 
 The name, wallet, skins and level progress lived in `localStorage`, through

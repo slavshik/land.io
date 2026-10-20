@@ -130,3 +130,4 @@
 * [128. A Rust game server replaces the Nakama scaffold](0128-a-rust-game-server-replaces-the-nakama-scaffold.md)
 * [129. Online play is a second frame source in the worker](0129-online-play-is-a-second-frame-source-in-the-worker.md)
 * [130. Host the game server on Fly.io](0130-host-the-game-server-on-fly-io.md)
+* [131. Grades are server-written: XP levels, leagues and sign-in](0131-grades-are-server-written-leagues-and-sign-in.md)

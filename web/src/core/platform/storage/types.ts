@@ -24,4 +24,50 @@ export interface StorageProvider {
     /** A signed proof of who the player is, for the game server; providers
      *  without accounts have none. */
     idToken?(): Promise<string | null>;
+    /** Signing in, for providers with accounts (ADR 131). */
+    account?: AccountApi;
+    /** The player's own grades, as the game server last wrote them. */
+    grades?(): Promise<StoredGrades | null>;
+    /** A season's best players by rating, best first. */
+    standings?(season: number, top: number): Promise<Standing[]>;
+}
+
+export type SignInMethod = "google" | "apple";
+
+export interface Account {
+    uid: string;
+    /** Signed in with nothing but this browser: lost with its site data. */
+    anonymous: boolean;
+    /** What the sign-in provider calls the player, if anything. */
+    name: string | null;
+    /** Linked sign-in methods, e.g. `google.com`. */
+    providers: string[];
+}
+
+export interface AccountApi {
+    current(): Account | null;
+    /** Returns the unsubscribe. */
+    onChange(fn: (account: Account | null) => void): () => void;
+    /**
+     * Keep this player's data with a sign-in. `linked`: this browser's
+     * player now has it. `switched`: the sign-in already had a player, who
+     * is now signed in instead (the page must reload to load their data).
+     */
+    link(method: SignInMethod): Promise<"linked" | "switched">;
+    /** Back to a fresh anonymous player in this browser. */
+    signOut(): Promise<void>;
+}
+
+export interface StoredGrades {
+    xp: number;
+    mmr: number;
+    season: number;
+}
+
+export interface Standing {
+    uid: string;
+    name: string;
+    mmr: number;
+    league: string;
+    xp: number;
 }

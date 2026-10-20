@@ -49,7 +49,8 @@ impl Record {
 
 pub trait Store: Send + Sync {
     fn load<'a>(&'a self, uid: &'a str) -> BoxFuture<'a, Record>;
-    fn save<'a>(&'a self, uid: &'a str, record: Record) -> BoxFuture<'a, ()>;
+    /// Keep `record`; `name` goes with it into the season's standings.
+    fn save<'a>(&'a self, uid: &'a str, name: &'a str, record: Record) -> BoxFuture<'a, ()>;
 }
 
 /// Grades in memory only: guests, local play and tests. Lost on restart.
@@ -64,7 +65,7 @@ impl Store for MemoryStore {
         Box::pin(async move { r })
     }
 
-    fn save<'a>(&'a self, uid: &'a str, record: Record) -> BoxFuture<'a, ()> {
+    fn save<'a>(&'a self, uid: &'a str, _name: &'a str, record: Record) -> BoxFuture<'a, ()> {
         if let Ok(mut m) = self.records.lock() {
             m.insert(uid.to_string(), record);
         }
@@ -72,10 +73,19 @@ impl Store for MemoryStore {
     }
 }
 
-/// The store the environment asks for: in memory unless a Firestore service
-/// account is configured.
+/// The store the environment asks for: Firestore with a service account (or
+/// its emulator), else memory.
 pub fn from_env() -> std::sync::Arc<dyn Store> {
-    std::sync::Arc::new(MemoryStore::default())
+    match crate::firestore::FirestoreStore::from_env() {
+        Some(f) => {
+            tracing::info!("grades kept in Firestore");
+            std::sync::Arc::new(f)
+        }
+        None => {
+            tracing::info!("grades kept in memory only");
+            std::sync::Arc::new(MemoryStore::default())
+        }
+    }
 }
 
 #[cfg(test)]
