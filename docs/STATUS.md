@@ -1,5 +1,9 @@
 # Project Status
 
+## 2026-12-24 — Repository renamed
+
+- [x] GitHub repository `paper-io` is now `land.io`; demo link at the top of the README (links checked).
+
 ## 2026-10-20 — Online rooms without bots
 
 - [x] Bot fill off in online rooms, behind `RoomConfig::bots` ([ADR 132](adr/0132-online-rooms-without-bots-for-now.md)); server tests, clippy, multiplayer spec.

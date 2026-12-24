@@ -57,7 +57,7 @@ framework is required to build, test, or contribute.
 
 ## Repository map
 
-Land.io (repository `paper-io`) is a mobile-first territorial conquest game: Rust owns the simulation;
+Land.io (repository `land.io`) is a mobile-first territorial conquest game: Rust owns the simulation;
 TypeScript handles rendering, input, UI, audio, and platform integration.
 
 | Path | Responsibility |

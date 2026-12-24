@@ -1,7 +1,8 @@
 # Land.io
 
-A Paper.io-style 3D territory conquest game, played at
-[slavshik.me/games/land.io](https://slavshik.me/games/land.io/). Rust WASM engine + Three.js renderer + a Rust multiplayer server.
+**[▶ Play the live demo](https://slavshik.me/games/land.io/)**
+
+A Paper.io-style 3D territory conquest game. Rust WASM engine + Three.js renderer + a Rust multiplayer server.
 
 ## Tech Stack
 
